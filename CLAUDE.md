@@ -47,8 +47,12 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/pages/       Sites.svelte (list, add, rename, delete), Site.svelte (the editor),
                    Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
-                   (one label), Inspector.svelte (what is selected)
-  src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection
+                   (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
+                   PanelForm and SlotForm (a device added at a free module)
+  src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
+                   every change (run() makes one and fetches the site again)
+  src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
+                   control's value and puts it back when refused
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
@@ -162,6 +166,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   inspector and table read protection, groups, colours, phases, numbering and warnings from
   the site's detail; geometry (where a label sits, which modules are free) and wording are the
   interface's own.
+- **An edit is saved the moment its control changes**, as the record's whole body with the
+  change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
+  a change can move derived values anywhere in it. A refused change shows the code's sentence
+  and puts the control back (`commit.ts`); a 404 or `site_changed` refetches the site first.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead).

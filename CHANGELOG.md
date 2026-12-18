@@ -19,6 +19,13 @@
   strip under it, every label colour-banded by its RCD's group with its number, name, details,
   rating and phase fitted to it; selecting a label, row, panel or free module shows it beside
   the drawing.
+- Editing in the inspector, each field saved as it changes: a device's kind, label, name,
+  details, rating, poles, phase, make and model, RCD and surge protector fields, its place
+  (moved a module at a time, resized, or moved to another row) and its removal; a device added
+  at a free module; a row's modules, label height and printing, its place in the panel, and its
+  deletion; a panel's name, module width and numbering, its place among the panels, a new row,
+  and its deletion; and new panels. A change the API refuses is explained and the field put
+  back.
 
 ### Fixed
 

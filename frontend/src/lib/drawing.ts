@@ -102,3 +102,9 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
     vertical,
   };
 }
+
+/** How many modules are free on `row` from `position` up to the next device or the rail's end. */
+export function freeRun(row: Row, devices: Device[], position: number): number {
+  const next = Math.min(row.modules, ...devices.filter((device) => device.position >= position).map((device) => device.position));
+  return Math.max(0, next - position);
+}

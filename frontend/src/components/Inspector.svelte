@@ -1,12 +1,18 @@
 <!--
-  What is selected, in detail: a device with the values the API derives for it (what protects
-  it, its phases, what it protects), a row, a panel, or a free module.
+  What is selected, in detail and to edit: a device with the values the API derives for it (what
+  protects it, its phases, what it protects) and its fields, a row, a panel, or a free module to
+  add a device at. Each form is kept while the same thing stays selected, so a field keeps its
+  focus when the site is fetched again after a change.
 -->
 <script lang="ts">
   import type { Device } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { ranges } from "../lib/format";
   import { DEVICE_KINDS, deviceTitle } from "../lib/words";
+  import DeviceForm from "./DeviceForm.svelte";
+  import PanelForm from "./PanelForm.svelte";
+  import RowForm from "./RowForm.svelte";
+  import SlotForm from "./SlotForm.svelte";
 
   let { editor }: { editor: SiteEditor } = $props();
 
@@ -62,15 +68,17 @@
         {#if device.second_source}<span class="tag warn">Second power source behind it</span>{/if}
       </p>
     {/if}
+    {#key device.id}<DeviceForm {editor} {device} />{/key}
   {:else if selection?.kind === "slot" && row}
     <h2>Free module {selection.position + 1}</h2>
     <p class="muted">On row {row.index + 1} of {row.panel.name}.</p>
+    {#key `${selection.rowId}:${selection.position}`}<SlotForm {editor} place={row} position={selection.position} />{/key}
   {:else if row}
     <h2>Row {row.index + 1} of {row.panel.name}</h2>
-    <p class="muted">{row.row.modules} modules, labels {row.row.label_height_mm} mm high.</p>
+    {#key row.row.id}<RowForm {editor} place={row} />{/key}
   {:else if panel}
     <h2>Panel {panel.name}</h2>
-    <p class="muted">{panel.rows.length === 1 ? "1 row" : `${panel.rows.length} rows`}, modules {panel.module_width_mm} mm wide.</p>
+    {#key panel.id}<PanelForm {editor} {panel} />{/key}
   {:else}
     <p class="muted">Select a label, a row, a panel or a free module in the drawing to see it here.</p>
   {/if}

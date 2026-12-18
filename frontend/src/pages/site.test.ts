@@ -63,7 +63,7 @@ describe("Site drawing", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
     expect(kitchen).toHaveAttribute("aria-pressed", "false");
     expect(within(inspector()).getByText("Hall, row 1, modules 4–5")).toBeInTheDocument();
-    expect(within(inspector()).getByText("3-phase")).toBeInTheDocument();
+    expect(within(inspector()).getAllByRole("definition").at(-1)).toHaveTextContent(/^3-phase$/);
 
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
     expect(within(inspector()).getByText("No RCD")).toBeInTheDocument();
@@ -82,28 +82,21 @@ describe("Site drawing", () => {
     await fireEvent.click(row);
     expect(row).toHaveAttribute("aria-pressed", "true");
     expect(within(inspector()).getByRole("heading", { name: "Row 2 of Hall" })).toBeInTheDocument();
-    expect(inspector()).toHaveTextContent("8 modules, labels 40 mm high.");
+    expect(within(inspector()).getByLabelText("Modules")).toHaveValue(8);
+    expect(within(inspector()).getByLabelText("Label height (mm)")).toHaveValue(40);
 
     const panel = screen.getByRole("button", { name: "Panel Shed" });
     await fireEvent.click(panel);
     expect(panel).toHaveAttribute("aria-pressed", "true");
     expect(row).toHaveAttribute("aria-pressed", "false");
-    expect(inspector()).toHaveTextContent("0 rows, modules 17.5 mm wide.");
-    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
-    expect(inspector()).toHaveTextContent("2 rows");
+    expect(within(inspector()).getByRole("heading", { name: "Panel Shed" })).toBeInTheDocument();
+    expect(within(inspector()).getByLabelText("Numbering")).toHaveValue("module");
 
     const slot = screen.getByRole("button", { name: "Free module 6 on row 1 of Hall" });
     await fireEvent.click(slot);
     expect(slot).toHaveAttribute("aria-pressed", "true");
     expect(within(inspector()).getByRole("heading", { name: "Free module 6" })).toBeInTheDocument();
     expect(inspector()).toHaveTextContent("On row 1 of Hall.");
-  });
-
-  it("says a panel of one row has one row", async () => {
-    const [hall] = SITE_DETAIL.panels;
-    await open({ ...SITE_DETAIL, panels: [{ ...hall!, rows: hall!.rows.slice(0, 1) }], devices: SITE_DETAIL.devices.slice(0, 3) });
-    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
-    expect(inspector()).toHaveTextContent("1 row, modules");
   });
 
   it("says when a site is empty", async () => {

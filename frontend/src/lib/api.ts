@@ -61,4 +61,18 @@ export class Api extends ApiClient {
   /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
   updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
+
+  createPanel = (siteId: number, body: PanelIn) => this.request<Panel>("POST", `/sites/${siteId}/panels`, body);
+  updatePanel = (id: number, body: PanelIn) => this.request<Panel>("PUT", `/panels/${id}`, body);
+  deletePanel = (id: number) => this.request<void>("DELETE", `/panels/${id}`);
+  /** Put a site's panels in the order of `ids`, which names each of them once. */
+  orderPanels = (siteId: number, ids: number[]) => this.request<unknown>("PUT", `/sites/${siteId}/panels/order`, { ids });
+  createRow = (panelId: number, body: RowIn) => this.request<Row>("POST", `/panels/${panelId}/rows`, body);
+  updateRow = (id: number, body: RowIn) => this.request<Row>("PUT", `/rows/${id}`, body);
+  deleteRow = (id: number) => this.request<void>("DELETE", `/rows/${id}`);
+  /** Put a panel's rows in the order of `ids`, which names each of them once. */
+  orderRows = (panelId: number, ids: number[]) => this.request<unknown>("PUT", `/panels/${panelId}/rows/order`, { ids });
+  createDevice = (siteId: number, body: DeviceIn) => this.request<Device>("POST", `/sites/${siteId}/devices`, body);
+  updateDevice = (id: number, body: DeviceIn) => this.request<Device>("PUT", `/devices/${id}`, body);
+  deleteDevice = (id: number) => this.request<void>("DELETE", `/devices/${id}`);
 }

@@ -1,0 +1,202 @@
+<!--
+  The selected device's fields, each saved the moment it changes, and its place on the rails:
+  moved a module at a time, made narrower or wider, or moved to another row. The API refuses an
+  overlap or a device past the rail's end, and the page says so.
+-->
+<script lang="ts">
+  import type { Device, DeviceIn } from "../lib/api";
+  import { RESIDUAL_KINDS } from "../lib/bodies";
+  import { commit, commitChecked } from "../lib/commit";
+  import type { SiteEditor } from "../lib/editor.svelte";
+  import { DEVICE_KINDS } from "../lib/words";
+
+  let { editor, device }: { editor: SiteEditor; device: Device } = $props();
+
+  const site = $derived(editor.site!);
+  const place = $derived(editor.row(device.row_id)!);
+  const end = $derived(device.position + device.span >= place.row.modules);
+  /** Every row of the site, for moving the device to another. */
+  const rows = $derived(site.panels.flatMap((panel) => panel.rows.map((row, index) => ({ row, name: `${panel.name}, row ${index + 1}` }))));
+
+  type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  type Change = Event & { currentTarget: Field };
+
+  /** Save `changes` from the control that changed, putting it back to `stored` if refused. */
+  function save(event: Change, changes: Partial<DeviceIn>, stored: unknown): Promise<void> {
+    return commit(event.currentTarget, () => editor.saveDevice(device, changes), String(stored ?? ""));
+  }
+
+  /** A field's text, or null when it is blank. */
+  const orNull = (event: Change) => event.currentTarget.value || null;
+
+  /** A number field's value, or null when it is blank. */
+  const numberOrNull = (event: Change) => (event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
+
+  /** Move or resize the device by its stored place. */
+  const reposition = (changes: Partial<DeviceIn>) => editor.saveDevice(device, changes);
+
+  const residual = $derived(RESIDUAL_KINDS.includes(device.kind));
+</script>
+
+<fieldset class="placement">
+  <legend>Place</legend>
+  <div class="actions">
+    <button type="button" class="secondary small" disabled={editor.busy || device.position === 0} onclick={() => reposition({ position: device.position - 1 })}
+      >Move left</button
+    >
+    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition({ position: device.position + 1 })}>Move right</button>
+    <button type="button" class="secondary small" disabled={editor.busy || device.span === 1} onclick={() => reposition({ span: device.span - 1 })}>Narrower</button>
+    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition({ span: device.span + 1 })}>Wider</button>
+  </div>
+  <div class="field-row">
+    <label class="grow"
+      >Row
+      <select value={device.row_id} onchange={(event) => save(event, { row_id: Number(event.currentTarget.value) }, device.row_id)}>
+        {#each rows as { row, name } (row.id)}<option value={row.id}>{name}</option>{/each}
+      </select>
+    </label>
+    <label
+      >First module
+      <input
+        type="number"
+        min="1"
+        max={place.row.modules}
+        value={device.position + 1}
+        onchange={(event) => save(event, { position: Number(event.currentTarget.value) - 1 }, device.position + 1)}
+      />
+    </label>
+    <label
+      >Modules wide
+      <input
+        type="number"
+        min="1"
+        max={place.row.modules}
+        value={device.span}
+        onchange={(event) => save(event, { span: Number(event.currentTarget.value) }, device.span)}
+      />
+    </label>
+  </div>
+</fieldset>
+
+<label
+  >Kind
+  <select value={device.kind} onchange={(event) => save(event, { kind: event.currentTarget.value as Device["kind"] }, device.kind)}>
+    {#each Object.entries(DEVICE_KINDS) as [kind, word] (kind)}<option value={kind}>{word}</option>{/each}
+  </select>
+</label>
+<div class="field-row">
+  <label class="grow"
+    >Label
+    <input
+      value={device.label ?? ""}
+      placeholder={device.number ?? ""}
+      maxlength="20"
+      aria-describedby="label-hint"
+      onchange={(event) => save(event, { label: orNull(event) }, device.label)}
+    />
+  </label>
+  <label class="grow"
+    >Rating
+    <input value={device.rating} maxlength="20" onchange={(event) => save(event, { rating: event.currentTarget.value }, device.rating)} />
+  </label>
+</div>
+<small id="label-hint">Left blank, the label shows the panel's number for it.</small>
+<label
+  >Name
+  <input value={device.name} maxlength="200" onchange={(event) => save(event, { name: event.currentTarget.value }, device.name)} />
+</label>
+<label
+  >Details
+  <textarea rows="2" value={device.details} maxlength="2000" onchange={(event) => save(event, { details: event.currentTarget.value }, device.details)}
+  ></textarea>
+</label>
+<div class="field-row">
+  <label
+    >Poles
+    <select value={device.poles} onchange={(event) => save(event, { poles: Number(event.currentTarget.value) }, device.poles)}>
+      {#each [1, 2, 3, 4] as poles (poles)}<option value={poles}>{poles}</option>{/each}
+    </select>
+  </label>
+  <label class="grow"
+    >Phase
+    <select value={device.phase ?? ""} onchange={(event) => save(event, { phase: orNull(event) }, device.phase)}>
+      <option value="">From its supply</option>
+      {#each [...site.phase_names, "3-phase"] as phase (phase)}<option value={phase}>{phase}</option>{/each}
+    </select>
+  </label>
+</div>
+<label
+  >Make and model
+  <input value={device.make_model} maxlength="100" onchange={(event) => save(event, { make_model: event.currentTarget.value }, device.make_model)} />
+</label>
+{#if residual}
+  <div class="field-row">
+    <label
+      >Sensitivity (mA)
+      <input
+        type="number"
+        min="1"
+        max="10000"
+        value={device.sensitivity_ma ?? ""}
+        onchange={(event) => save(event, { sensitivity_ma: numberOrNull(event) }, device.sensitivity_ma)}
+      />
+    </label>
+    <label
+      >RCD type
+      <select value={device.rcd_type ?? ""} onchange={(event) => save(event, { rcd_type: orNull(event) as Device["rcd_type"] }, device.rcd_type)}>
+        <option value="">Not known</option>
+        {#each ["AC", "A", "F", "B"] as type (type)}<option value={type}>{type}</option>{/each}
+      </select>
+    </label>
+  </div>
+  <div class="field-row">
+    <label
+      ><input
+        type="checkbox"
+        checked={device.colour === null}
+        onchange={(event) =>
+          commitChecked(
+            event.currentTarget,
+            () => editor.saveDevice(device, { colour: event.currentTarget.checked ? null : (device.group_colour ?? "#888888") }),
+            device.colour === null,
+          )}
+      /> The palette's colour</label
+    >
+    <label
+      >Colour
+      <input
+        type="color"
+        value={device.colour ?? device.group_colour ?? "#888888"}
+        disabled={device.colour === null}
+        onchange={(event) => save(event, { colour: event.currentTarget.value }, device.colour)}
+      />
+    </label>
+  </div>
+{/if}
+{#if device.kind === "spd"}
+  <div class="field-row">
+    <label
+      >Type
+      <select value={device.spd_type ?? ""} onchange={(event) => save(event, { spd_type: orNull(event) as Device["spd_type"] }, device.spd_type)}>
+        <option value="">Not known</option>
+        {#each ["1", "2", "1+2", "3"] as type (type)}<option value={type}>Type {type}</option>{/each}
+      </select>
+    </label>
+    <label
+      >Configuration
+      <select value={device.spd_config ?? ""} onchange={(event) => save(event, { spd_config: orNull(event) as Device["spd_config"] }, device.spd_config)}>
+        <option value="">Not known</option>
+        {#each ["1+1", "3+1", "4+0"] as config (config)}<option value={config}>{config}</option>{/each}
+      </select>
+    </label>
+  </div>
+  <label
+    ><input
+      type="checkbox"
+      checked={device.spd_signalling}
+      onchange={(event) =>
+        commitChecked(event.currentTarget, () => editor.saveDevice(device, { spd_signalling: event.currentTarget.checked }), device.spd_signalling)}
+    /> A remote signalling contact</label
+  >
+{/if}
+<button type="button" class="danger" disabled={editor.busy} onclick={() => editor.removeDevice(device)}>Remove the device</button>

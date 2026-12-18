@@ -1,0 +1,435 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import type { Device, SiteDetail } from "../lib/api";
+import Site from "../pages/Site.svelte";
+import { type Answer, SITE_DETAIL, device, fakeApi, refuse } from "../testing";
+
+/**
+ * The Site page over a fake API whose site is `state.site`: a write's answer can change it, and
+ * the page fetches it again after every change, as it does from the real API.
+ */
+async function open(
+  answers: (state: { site: SiteDetail }) => Record<string, Answer>,
+  confirmDelete = vi.fn(() => true),
+  initial = SITE_DETAIL,
+) {
+  const state = { site: initial };
+  const fake = fakeApi({ "GET /sites/3": () => state.site, ...answers(state) });
+  render(Site, { api: fake.api, id: 3, confirmDelete });
+  await screen.findByRole("heading", { name: "Farmhouse" });
+  const writes = () => fake.calls.filter((call) => call.method !== "GET");
+  const fetches = () => fake.calls.filter((call) => call.method === "GET").length;
+  return { ...fake, state, writes, fetches, confirmDelete };
+}
+
+/** `site` with the device `id` changed by `fields`. */
+const changed = (site: SiteDetail, id: number, fields: Partial<Device>): SiteDetail => ({
+  ...site,
+  devices: site.devices.map((each) => (each.id === id ? { ...each, ...fields } : each)),
+});
+
+const inspector = () => screen.getByRole("complementary", { name: "Selected" });
+const field = (name: string) => within(inspector()).getByLabelText(name) as HTMLInputElement;
+
+/** Type `value` into a field and leave it, which saves it. */
+async function enter(name: string, value: string): Promise<void> {
+  const input = field(name);
+  await fireEvent.input(input, { target: { value } });
+  await fireEvent.change(input);
+}
+
+describe("Editing a device", () => {
+  it("saves each field the moment it changes, as the whole record, and shows the API's answer", async () => {
+    const { writes, fetches } = await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        state.site = changed(state.site, 21, body as Partial<Device>);
+        return state.site.devices[1];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+
+    await enter("Name", "Cooker");
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({ method: "PUT", path: "/devices/21" });
+    expect(writes()[0]!.body).toEqual({
+      row_id: 10, position: 2, span: 1, kind: "breaker", poles: 1, rating: "B16", sensitivity_ma: null, rcd_type: null,
+      make_model: "", label: null, name: "Cooker", details: "", phase: "L1", colour: null, spd_type: null, spd_config: null,
+      spd_signalling: false, supply_device_id: 20, supply_node_id: null, supply_phase_map: null,
+    });
+    expect(fetches()).toBe(2);
+    expect(await screen.findByRole("button", { name: "1 Cooker" })).toHaveAttribute("aria-pressed", "true");
+
+    await enter("Label", "K1");
+    expect(writes()[1]!.body).toMatchObject({ label: "K1" });
+    await enter("Label", "");
+    expect(writes()[2]!.body).toMatchObject({ label: null });
+    await enter("Rating", "B20");
+    await enter("Details", "Hob and oven");
+    await enter("Make and model", "Hager MBN116");
+    await fireEvent.change(field("Poles"), { target: { value: "2" } });
+    await fireEvent.change(field("Phase"), { target: { value: "" } });
+    expect(writes().slice(3).map((write) => write.body)).toEqual([
+      expect.objectContaining({ rating: "B20" }),
+      expect.objectContaining({ details: "Hob and oven" }),
+      expect.objectContaining({ make_model: "Hager MBN116" }),
+      expect.objectContaining({ poles: 2 }),
+      expect.objectContaining({ phase: null }),
+    ]);
+    expect(within(inspector()).getByText("Left blank, the label shows the panel's number for it.")).toBeInTheDocument();
+  });
+
+  it("drops the fields a new kind does not take, and shows the ones it does", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /devices/20": (body: unknown) => {
+        state.site = changed(state.site, 20, body as Partial<Device>);
+        return state.site.devices[0];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    expect(field("Sensitivity (mA)").value).toBe("30");
+    expect(field("RCD type").value).toBe("A");
+    expect(field("The palette's colour").checked).toBe(true);
+    expect(field("Colour")).toBeDisabled();
+    expect(field("Colour").value).toBe("#e8a33d");
+
+    await enter("Sensitivity (mA)", "");
+    expect(writes()[0]!.body).toMatchObject({ sensitivity_ma: null });
+    await enter("Sensitivity (mA)", "100");
+    expect(writes()[1]!.body).toMatchObject({ sensitivity_ma: 100 });
+    await fireEvent.change(field("RCD type"), { target: { value: "" } });
+    expect(writes()[2]!.body).toMatchObject({ rcd_type: null });
+    await fireEvent.click(field("The palette's colour"));
+    expect(writes()[3]!.body).toMatchObject({ colour: "#e8a33d" });
+    await waitFor(() => expect(field("Colour")).toBeEnabled());
+    await fireEvent.change(field("Colour"), { target: { value: "#123456" } });
+    expect(writes()[4]!.body).toMatchObject({ colour: "#123456" });
+    await fireEvent.click(field("The palette's colour"));
+    expect(writes()[5]!.body).toMatchObject({ colour: null });
+
+    await fireEvent.change(field("Kind"), { target: { value: "spd" } });
+    expect(writes()[6]!.body).toMatchObject({ kind: "spd", sensitivity_ma: null, rcd_type: null, colour: null });
+    expect(await within(inspector()).findByLabelText("Configuration")).toBeInTheDocument();
+    expect(within(inspector()).queryByLabelText("Sensitivity (mA)")).not.toBeInTheDocument();
+    await fireEvent.change(field("Type"), { target: { value: "1+2" } });
+    await fireEvent.change(field("Configuration"), { target: { value: "3+1" } });
+    await fireEvent.click(field("A remote signalling contact"));
+    expect(writes().slice(7).map((write) => write.body)).toEqual([
+      expect.objectContaining({ spd_type: "1+2" }),
+      expect.objectContaining({ spd_config: "3+1" }),
+      expect.objectContaining({ spd_signalling: true }),
+    ]);
+  });
+
+  it("starts a group's own colour from the one it shows", async () => {
+    const rcbo = SITE_DETAIL.devices[3]!;
+    const { writes } = await open(() => ({ "PUT /devices/23": rcbo }));
+    await fireEvent.click(screen.getByRole("button", { name: "3 Garden" }));
+    await fireEvent.click(field("The palette's colour"));
+    expect(writes()[0]!.body).toMatchObject({ colour: "#5b6770" });
+  });
+
+  it("moves, resizes and re-rows a device by its stored place, and says why the API refused", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /devices/22": (body: unknown) => {
+        const fields = body as Partial<Device>;
+        if (fields.position === 1) return refuse(422, "device_overlap");
+        state.site = changed(state.site, 22, fields);
+        return state.site.devices[2];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    const button = (name: string) => within(inspector()).getByRole("button", { name });
+
+    await fireEvent.click(button("Move right"));
+    expect(writes()[0]!.body).toMatchObject({ position: 4, span: 2, row_id: 10 });
+    await waitFor(() => expect(field("First module").value).toBe("5"));
+    await fireEvent.click(button("Move left"));
+    expect(writes()[1]!.body).toMatchObject({ position: 3 });
+    await waitFor(() => expect(field("First module").value).toBe("4"));
+    await fireEvent.click(button("Narrower"));
+    expect(writes()[2]!.body).toMatchObject({ span: 1 });
+    await waitFor(() => expect(field("Modules wide").value).toBe("1"));
+    expect(button("Narrower")).toBeDisabled();
+    await fireEvent.click(button("Wider"));
+    expect(writes()[3]!.body).toMatchObject({ span: 2 });
+    await fireEvent.change(field("Row"), { target: { value: "11" } });
+    expect(writes()[4]!.body).toMatchObject({ row_id: 11 });
+    await fireEvent.change(field("Row"), { target: { value: "10" } });
+    await enter("Modules wide", "3");
+    expect(writes()[6]!.body).toMatchObject({ span: 3 });
+
+    // Refused: the page says why, and the field goes back to where the device is.
+    await enter("First module", "2");
+    expect(writes()[7]!.body).toMatchObject({ position: 1 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("That would overlap another device on the rail.");
+    await waitFor(() => expect(field("First module").value).toBe("4"));
+    expect(screen.getByRole("button", { name: "Hob" })).toHaveAttribute("aria-pressed", "true");
+
+    // The next change clears the message.
+    await fireEvent.click(button("Move right"));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("cannot move a device past either end of its rail", async () => {
+    await open(() => ({}), undefined, changed(SITE_DETAIL, 24, { position: 6 }));
+    await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Narrower" })).toBeEnabled();
+    await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
+    expect(within(inspector()).getByRole("button", { name: "Move right" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Wider" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeEnabled();
+  });
+
+  it("puts a refused checkbox back as it was", async () => {
+    const { writes } = await open(() => ({ "PUT /devices/20": refuse(422, "field_not_for_kind") }));
+    await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await fireEvent.click(field("The palette's colour"));
+    expect(writes()).toHaveLength(1);
+    expect(await screen.findByRole("alert")).toHaveTextContent("That kind of device does not take some of those details.");
+    await waitFor(() => expect(field("The palette's colour").checked).toBe(true));
+  });
+
+  it("removes a device, and lets go of the selection", async () => {
+    const { writes } = await open((state) => ({
+      "DELETE /devices/21": () => {
+        state.site = { ...state.site, devices: state.site.devices.filter((each) => each.id !== 21) };
+        return undefined;
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    expect(writes()).toEqual([{ method: "DELETE", path: "/devices/21", body: undefined }]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "1 Kitchen" })).not.toBeInTheDocument());
+    expect(inspector()).toHaveTextContent("Select a label");
+  });
+
+  it("fetches the site again when what it changes is gone, or the site moved on", async () => {
+    const { writes, fetches } = await open(() => ({ "PUT /devices/21": refuse(404, "not_found") }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await enter("Name", "Cooker");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+    expect(writes()).toHaveLength(1);
+    expect(fetches()).toBe(2);
+  });
+
+  it("keeps the message when fetching the site again fails too", async () => {
+    let gone = false;
+    const fake = fakeApi({
+      "GET /sites/3": () => (gone ? refuse(500, "boom") : SITE_DETAIL),
+      "PUT /devices/21": () => {
+        gone = true;
+        return refuse(409, "site_changed");
+      },
+    });
+    render(Site, { api: fake.api, id: 3 });
+    await fireEvent.click(await screen.findByRole("button", { name: "1 Kitchen" }));
+    await enter("Name", "Cooker");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+  });
+});
+
+describe("Adding a device at a free module", () => {
+  it("puts a device of the chosen kind and size there, and selects it", async () => {
+    const made = device({ id: 25, row_id: 10, position: 5, kind: "rcbo", span: 2, name: "Sauna", display_label: "4" });
+    const { writes } = await open((state) => ({
+      "POST /sites/3/devices": () => {
+        state.site = { ...state.site, devices: [...state.site.devices, made] };
+        return { status: 201, body: made };
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Free module 6 on row 1 of Hall" }));
+    expect(field("Modules wide")).toHaveAttribute("max", "7");
+    await fireEvent.change(field("Kind"), { target: { value: "rcbo" } });
+    await fireEvent.input(field("Modules wide"), { target: { value: "2" } });
+    await fireEvent.change(field("Poles"), { target: { value: "2" } });
+    await fireEvent.input(field("Rating"), { target: { value: "B16" } });
+    await fireEvent.input(field("Name"), { target: { value: "Sauna" } });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Add the device" }));
+
+    expect(writes()[0]).toMatchObject({ method: "POST", path: "/sites/3/devices" });
+    expect(writes()[0]!.body).toMatchObject({ row_id: 10, position: 5, kind: "rcbo", span: 2, poles: 2, rating: "B16", name: "Sauna", label: null });
+    expect(await screen.findByRole("button", { name: "4 Sauna" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(inspector()).getByRole("heading", { name: "4 Sauna" })).toBeInTheDocument();
+  });
+
+  it("stays on the free module when the device is refused", async () => {
+    await open(() => ({ "POST /sites/3/devices": refuse(422, "device_outside_row") }));
+    await fireEvent.click(screen.getByRole("button", { name: "Free module 12 on row 1 of Hall" }));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Add the device" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That would put a device past the end of its rail.");
+    expect(within(inspector()).getByRole("heading", { name: "Free module 12" })).toBeInTheDocument();
+  });
+});
+
+describe("Editing a row", () => {
+  it("saves its settings, moves it, and adds a device at its first free module", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /rows/10": (body: unknown) => {
+        const row = { ...state.site.panels[0]!.rows[0]!, ...(body as object), position: 0 };
+        state.site = { ...state.site, panels: [{ ...state.site.panels[0]!, rows: [row, state.site.panels[0]!.rows[1]!] }, state.site.panels[1]!] };
+        return row;
+      },
+      "PUT /rows/11": refuse(422, "device_outside_row"),
+      "PUT /panels/1/rows/order": [],
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    expect(within(inspector()).getByRole("button", { name: "Move up" })).toBeDisabled();
+
+    await enter("Modules", "14");
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/rows/10", body: { position: null, modules: 14, label_height_mm: 57, print: true } });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /on row 1 of Hall$/ })).toHaveLength(9));
+    await enter("Label height (mm)", "40");
+    expect(writes()[1]!.body).toMatchObject({ label_height_mm: 40 });
+    await fireEvent.click(field("Print its labels"));
+    expect(writes()[2]!.body).toMatchObject({ print: false });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move down" }));
+    expect(writes()[3]).toEqual({ method: "PUT", path: "/panels/1/rows/order", body: { ids: [11, 10] } });
+
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a device" }));
+    expect(within(inspector()).getByRole("heading", { name: "Free module 6" })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    expect(within(inspector()).getByRole("button", { name: "Move down" })).toBeDisabled();
+    await enter("Modules", "3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That would put a device past the end of its rail.");
+    await waitFor(() => expect(field("Modules").value).toBe("8"));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move up" }));
+    expect(writes().at(-1)).toEqual({ method: "PUT", path: "/panels/1/rows/order", body: { ids: [11, 10] } });
+  });
+
+  it("puts a refused print choice back", async () => {
+    await open(() => ({ "PUT /rows/11": refuse(404, "not_found") }));
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await fireEvent.click(field("Print its labels"));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(field("Print its labels").checked).toBe(false));
+  });
+
+  it("offers no free module on a full row", async () => {
+    const full = { ...SITE_DETAIL, devices: [
+        ...SITE_DETAIL.devices,
+        device({ id: 26, row_id: 11, position: 1, kind: "terminal" }),
+        device({ id: 27, row_id: 11, position: 4, span: 4, kind: "meter" }),
+      ],
+    };
+    await open(() => ({}), undefined, full);
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    expect(within(inspector()).getByRole("button", { name: "Add a device" })).toBeDisabled();
+  });
+
+  it("deletes a row with its devices once confirmed", async () => {
+    const confirmDelete = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const { writes } = await open(
+      (state) => ({
+        "DELETE /rows/11": () => {
+          const hall = state.site.panels[0]!;
+          state.site = { ...state.site, panels: [{ ...hall, rows: hall.rows.slice(0, 1) }, state.site.panels[1]!] };
+          return undefined;
+        },
+      }),
+      confirmDelete,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the row" }));
+    expect(confirmDelete).toHaveBeenCalledWith("Delete row 2 of Hall and the devices on it?");
+    expect(writes()).toEqual([]);
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the row" }));
+    expect(writes()).toEqual([{ method: "DELETE", path: "/rows/11", body: undefined }]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Row 2 of Hall" })).not.toBeInTheDocument());
+    expect(inspector()).toHaveTextContent("Select a label");
+  });
+});
+
+describe("Editing a panel", () => {
+  it("saves its settings, moves it among the panels, and adds rows like its last", async () => {
+    const newRow = { id: 12, panel_id: 1, position: 2, modules: 8, label_height_mm: 40, print: true };
+    const { writes } = await open((state) => ({
+      "PUT /panels/1": (body: unknown) => ({ ...state.site.panels[0]!, ...(body as object) }),
+      "PUT /panels/2": refuse(422, "invalid"),
+      "PUT /sites/3/panels/order": [],
+      "POST /panels/1/rows": () => {
+        const hall = state.site.panels[0]!;
+        state.site = { ...state.site, panels: [{ ...hall, rows: [...hall.rows, newRow] }, state.site.panels[1]!] };
+        return { status: 201, body: newRow };
+      },
+      "POST /panels/2/rows": () => {
+        const row = { ...newRow, id: 13, panel_id: 2, position: 0 };
+        state.site = { ...state.site, panels: [state.site.panels[0]!, { ...state.site.panels[1]!, rows: [row] }] };
+        return { status: 201, body: row };
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toBeDisabled();
+
+    await enter("Name", "Hallway");
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", position: null, module_width_mm: 17.5, numbering: "sequential" } });
+    await enter("Module width (mm)", "18");
+    expect(writes()[1]!.body).toMatchObject({ module_width_mm: 18 });
+    await fireEvent.change(field("Numbering"), { target: { value: "module" } });
+    expect(writes()[2]!.body).toMatchObject({ numbering: "module" });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move later" }));
+    expect(writes()[3]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
+    expect(writes()[4]).toEqual({ method: "POST", path: "/panels/1/rows", body: { position: null, modules: 8, label_height_mm: 40, print: true } });
+    expect(await within(inspector()).findByRole("heading", { name: "Row 3 of Hall" })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    expect(within(inspector()).getByRole("button", { name: "Move later" })).toBeDisabled();
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
+    expect(writes()[5]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
+    expect(writes()[6]!.body).toEqual({ position: null, modules: 12, label_height_mm: 57, print: true });
+    expect(await within(inspector()).findByRole("heading", { name: "Row 1 of Shed" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    await enter("Name", "  ");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
+    await waitFor(() => expect(field("Name").value).toBe("Shed"));
+  });
+
+  it("deletes a panel once confirmed", async () => {
+    const confirmDelete = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const { writes } = await open(
+      (state) => ({
+        "DELETE /panels/2": () => {
+          state.site = { ...state.site, panels: state.site.panels.slice(0, 1) };
+          return undefined;
+        },
+      }),
+      confirmDelete,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the panel" }));
+    expect(confirmDelete).toHaveBeenCalledWith("Delete the panel Shed with its rows and the devices on them?");
+    expect(writes()).toEqual([]);
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the panel" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Shed" })).not.toBeInTheDocument());
+    expect(writes()).toEqual([{ method: "DELETE", path: "/panels/2", body: undefined }]);
+  });
+
+  it("adds a panel by name and selects it", async () => {
+    const loft = { id: 5, site_id: 3, name: "Loft", position: 2, module_width_mm: 17.5, numbering: "sequential" as const, needs_warning: false, rows: [] };
+    let refused = true;
+    const { writes } = await open((state) => ({
+      "POST /sites/3/panels": () => {
+        if (refused) {
+          refused = false;
+          return refuse(422, "invalid");
+        }
+        state.site = { ...state.site, panels: [...state.site.panels, loft] };
+        return { status: 201, body: loft };
+      },
+    }));
+    const name = screen.getByLabelText("New panel") as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: "Loft" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
+    expect(name.value).toBe("Loft");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", position: null, module_width_mm: 17.5, numbering: "sequential" } });
+    expect(await screen.findByRole("region", { name: "Loft" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Panel Loft" })).toHaveAttribute("aria-pressed", "true"));
+    expect(name.value).toBe("");
+  });
+});

@@ -7,8 +7,9 @@ circuit map for the inside of the door, and a single-line wiring diagram of the 
 installation, all from one model of it.
 
 **Fusebox is in early development.** What exists so far: logins, passkeys and an account page;
-the model of an installation and its API; a Sites page that lists sites; and the start of the
-editor, which draws a site's panels to scale with their labels. Editing and printing come next;
+the model of an installation and its API; a Sites page that lists sites; and the editor, which
+draws a site's panels to scale with their labels and edits panels, rows and devices. Printing
+comes next;
 [PLAN.md](PLAN.md) describes what it will do and the milestones on the way.
 
 ## Running it
