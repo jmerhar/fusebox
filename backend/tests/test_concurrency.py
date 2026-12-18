@@ -1,10 +1,12 @@
 """Writes to one site arriving together: each is checked against the state it commits on, so
 two that are each valid alone cannot together break a rule, and undos revert one batch each.
 
-Each test holds every write, once it has read what it checks, until the others have read too or
-a moment has passed (``hold``). Writes that read without the site's lock all read the old state
-and then all write, which is the interleaving these tests exist to refuse; writes that take the
-lock first wait for it instead, and the hold only costs them the moment.
+Writes to a site's records carry the revision their client read, compared under the site's
+lock, so of two writes made from the same revision the second is refused with 409
+``site_changed``. Each test holds every write, once it has read what it checks, until the others
+have read too or a moment has passed (``hold``). Writes that read without the site's lock all
+read the old state and then all write, which is the interleaving these tests exist to refuse;
+writes that take the lock first wait for it instead, and the hold only costs them the moment.
 """
 
 import asyncio
@@ -66,19 +68,24 @@ def hold(monkeypatch) -> Callable[[object, str, int], None]:
 def refusals(responses) -> list[tuple[int, str | None]]:
     """Each response's status, and the refusal code of those refused, sorted by status."""
     return sorted(
-        (r.status_code, r.json()["detail"] if r.status_code == 422 else None) for r in responses
+        (r.status_code, r.json()["detail"] if r.status_code >= 400 else None) for r in responses
     )
+
+
+#: What the second of two writes made from the same revision answers.
+CHANGED = (409, "site_changed")
 
 
 async def test_two_feeds_that_would_close_a_cycle(client, site, row, hold) -> None:
     a = await site.device(row["id"], 0)
     b = await site.device(row["id"], 1)
+    read = await site.at()
     hold(editing, "load_site", 2)
     responses = await asyncio.gather(
-        put_device(client, a, supply_device_id=b["id"]),
-        put_device(client, b, supply_device_id=a["id"]),
+        put_device(client, a, read, supply_device_id=b["id"]),
+        put_device(client, b, read, supply_device_id=a["id"]),
     )
-    assert refusals(responses) == [(200, None), (422, "supply_cycle")]
+    assert refusals(responses) == [(200, None), CHANGED]
     supplies = [d["supply_device_id"] for d in (await site.get())["devices"]]
     assert supplies.count(None) == 1
 
@@ -86,22 +93,24 @@ async def test_two_feeds_that_would_close_a_cycle(client, site, row, hold) -> No
 async def test_two_devices_moved_to_the_same_place(client, site, row, hold) -> None:
     a = await site.device(row["id"], 0)
     b = await site.device(row["id"], 1)
+    read = await site.at()
     hold(editing, "load_site", 2)
     responses = await asyncio.gather(
-        put_device(client, a, position=5), put_device(client, b, position=5)
+        put_device(client, a, read, position=5), put_device(client, b, read, position=5)
     )
-    assert refusals(responses) == [(200, None), (422, "device_overlap")]
+    assert refusals(responses) == [(200, None), CHANGED]
     assert sorted(d["position"] for d in (await site.get())["devices"]) in ([0, 5], [1, 5])
 
 
 async def test_a_row_shrunk_while_a_device_moves_to_its_end(client, site, row, hold) -> None:
     device = await site.device(row["id"], 0)
+    read = await site.at()
     hold(editing, "load_site", 2)
     responses = await asyncio.gather(
-        put_device(client, device, position=11),
-        client.put(f"/api/rows/{row['id']}", json={"modules": 8}),
+        put_device(client, device, read, position=11),
+        client.put(f"/api/rows/{row['id']}", json={"modules": 8}, params=read),
     )
-    assert refusals(responses) == [(200, None), (422, "device_outside_row")]
+    assert refusals(responses) == [(200, None), CHANGED]
     whole = await site.get()
     assert whole["devices"][0]["position"] < whole["panels"][0]["rows"][0]["modules"]
 
@@ -109,6 +118,7 @@ async def test_a_row_shrunk_while_a_device_moves_to_its_end(client, site, row, h
 async def test_a_feed_set_while_its_supply_is_deleted(client, site, row, monkeypatch) -> None:
     rcd = await site.device(row["id"], 0, "rcd", span=2)
     breaker = await site.device(row["id"], 2)
+    read = await site.at()
     loaded, deleted = asyncio.Event(), asyncio.Event()
     putting = contextvars.ContextVar("putting", default=False)
     original = editing.load_site
@@ -125,28 +135,79 @@ async def test_a_feed_set_while_its_supply_is_deleted(client, site, row, monkeyp
     async def delete():
         """Delete the RCD once the PUT has read the site, and say so."""
         await asyncio.wait_for(loaded.wait(), HOLD)
-        response = await client.delete(f"/api/devices/{rcd['id']}")
+        response = await client.delete(f"/api/devices/{rcd['id']}", params=read)
         deleted.set()
         return response
 
     async def put():
         """Feed the breaker from the RCD."""
         putting.set(True)
-        return await put_device(client, breaker, supply_device_id=rcd["id"])
+        return await put_device(client, breaker, read, supply_device_id=rcd["id"])
 
     monkeypatch.setattr(editing, "load_site", load_site)
     responses = await asyncio.gather(delete(), put())
-    assert refusals(responses) in (
-        [(200, None), (204, None)],
-        [(204, None), (422, "supply_other_site")],
+    assert refusals(responses) in ([(200, None), CHANGED], [(204, None), CHANGED])
+    devices = {d["id"]: d for d in (await site.get())["devices"]}
+    if rcd["id"] in devices:
+        assert devices[breaker["id"]]["supply_device_id"] == rcd["id"]
+    else:
+        assert devices[breaker["id"]]["supply_device_id"] is None
+
+
+async def test_two_orders_of_the_panels(client, site, hold) -> None:
+    a, b, c = [await site.panel(name) for name in "ABC"]
+    read = await site.at()
+    url = f"/api/sites/{site.site_id}/panels/order"
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}, params=read),
+        client.put(url, json={"ids": [b["id"], c["id"], a["id"]]}, params=read),
     )
-    [left] = (await site.get())["devices"]
-    assert left["supply_device_id"] is None
+    assert refusals(responses) == [(200, None), CHANGED]
+    [done] = [r.json() for r in responses if r.status_code == 200]
+    whole = await site.get()
+    assert [p["id"] for p in whole["panels"]] == [p["id"] for p in done]
+    assert [p["position"] for p in whole["panels"]] == [0, 1, 2]
+
+
+async def test_a_panel_added_while_the_panels_are_ordered(client, site, hold) -> None:
+    a, b = await site.panel("A"), await site.panel("B")
+    read = await site.at()
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        client.put(
+            f"/api/sites/{site.site_id}/panels/order",
+            json={"ids": [b["id"], a["id"]]},
+            params=read,
+        ),
+        client.post(f"/api/sites/{site.site_id}/panels", json={"name": "C"}, params=read),
+    )
+    assert refusals(responses) in ([(200, None), CHANGED], [(201, None), CHANGED])
+    names = [p["name"] for p in (await site.get())["panels"]]
+    assert names in (["B", "A"], ["A", "B", "C"])
+
+
+async def test_a_row_added_while_the_rows_are_ordered(client, site, hold) -> None:
+    panel = await site.panel()
+    top, bottom = await site.row(panel["id"], 4), await site.row(panel["id"], 6)
+    read = await site.at()
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        client.put(
+            f"/api/panels/{panel['id']}/rows/order",
+            json={"ids": [bottom["id"], top["id"]]},
+            params=read,
+        ),
+        client.post(f"/api/panels/{panel['id']}/rows", json={"modules": 8}, params=read),
+    )
+    assert refusals(responses) in ([(200, None), CHANGED], [(201, None), CHANGED])
+    modules = [r["modules"] for r in (await site.get())["panels"][0]["rows"]]
+    assert modules in ([6, 4], [4, 6, 8])
 
 
 async def test_a_record_deleted_before_the_lock_is_not_found(client, site, row, monkeypatch):
     device = await site.device(row["id"], 0)
-    original = editing.load
+    original = editing._load_locked
     first = True
 
     async def load(db, site_id):
@@ -154,11 +215,12 @@ async def test_a_record_deleted_before_the_lock_is_not_found(client, site, row, 
         nonlocal first
         if first:
             first = False
-            await ok(client.delete(f"/api/devices/{device['id']}"), 204)
+            await ok(client.delete(f"/api/devices/{device['id']}", params=await site.at()), 204)
         return await original(db, site_id)
 
-    monkeypatch.setattr(editing, "load", load)
-    await refused(put_device(client, device, name="Gone"), 404, "not_found")
+    monkeypatch.setattr(editing, "_load_locked", load)
+    # Not found, though the site has changed since the revision the PUT carries.
+    await refused(put_device(client, device, await site.at(), name="Gone"), 404, "not_found")
 
 
 async def test_undos_together_revert_one_batch_each(client, site, row, hold) -> None:

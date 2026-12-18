@@ -1,9 +1,12 @@
 """Sites, their history and undo, through the API."""
 
+import re
+
 import httpx
 from conftest import PASSWORD
 from helpers import Builder, ok, refused
 from jigkit.auth import hash_password
+from jigkit.web.access import route_templates
 
 from fusebox.models import Change, Site, User
 
@@ -122,7 +125,9 @@ class TestRevision:
         assert (await site.get())["revision"] == 1
         panel = await site.panel("Hall")
         assert (await site.get())["revision"] == 2
-        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}))
+        await ok(
+            client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}, params=await site.at())
+        )
         assert (await site.get())["revision"] == 2
         await site.undo()
         assert (await ok(client.get("/api/sites")))[0]["revision"] == 3
@@ -131,7 +136,7 @@ class TestRevision:
         # Deleting a panel with a row and a device on it is three changes in one batch.
         row = await site.row((await site.panel("Loft"))["id"])
         await site.device(row["id"], 0)
-        await ok(client.delete(f"/api/panels/{row['panel_id']}"), 204)
+        await ok(client.delete(f"/api/panels/{row['panel_id']}", params=await site.at()), 204)
         assert (await site.get())["revision"] == 8
 
     async def test_a_put_from_an_older_revision_is_refused(self, client, user) -> None:
@@ -145,6 +150,51 @@ class TestRevision:
         assert (await client.put(url, json={"name": "Barn"})).status_code == 422
         whole = await site.get()
         assert (whole["name"], whole["phase_names"]) == ("Test house", ["L1", "L2", "L3"])
+
+    async def test_a_write_to_a_sites_records_from_an_older_revision_is_refused(
+        self, app, client, user
+    ) -> None:
+        site = await Builder.new(client)
+        hall, loft = await site.panel("Hall"), await site.panel("Loft")
+        row = await site.row(hall["id"])
+        device = await site.device(row["id"], 0)
+        node = await site.node("grid")
+        stale = await site.at()
+        await site.row(loft["id"])
+        before, history = await site.get(), await site.changes()
+        sites, panel = f"/api/sites/{site.site_id}", f"/api/panels/{hall['id']}"
+        breaker = {"row_id": row["id"], "position": 4, "kind": "breaker"}
+        panels, rows = {"ids": [loft["id"], hall["id"]]}, {"ids": [row["id"]]}
+        mains = {"kind": "grid", "name": "Mains"}
+        writes = [
+            ("POST", "/api/sites/{site_id}/panels", f"{sites}/panels", {"name": "Shed"}),
+            ("PUT", "/api/panels/{panel_id}", panel, {"name": "Hallway"}),
+            ("DELETE", "/api/panels/{panel_id}", panel, None),
+            ("PUT", "/api/sites/{site_id}/panels/order", f"{sites}/panels/order", panels),
+            ("POST", "/api/panels/{panel_id}/rows", f"{panel}/rows", {"modules": 4}),
+            ("PUT", "/api/rows/{row_id}", f"/api/rows/{row['id']}", {"modules": 14}),
+            ("DELETE", "/api/rows/{row_id}", f"/api/rows/{row['id']}", None),
+            ("PUT", "/api/panels/{panel_id}/rows/order", f"{panel}/rows/order", rows),
+            ("POST", "/api/sites/{site_id}/devices", f"{sites}/devices", breaker),
+            ("PUT", "/api/devices/{device_id}", f"/api/devices/{device['id']}", breaker),
+            ("DELETE", "/api/devices/{device_id}", f"/api/devices/{device['id']}", None),
+            ("POST", "/api/sites/{site_id}/nodes", f"{sites}/nodes", {"kind": "meter"}),
+            ("PUT", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", mains),
+            ("DELETE", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", None),
+        ]  # fmt: skip
+        for method, _, path, body in writes:
+            await refused(
+                client.request(method, path, json=body, params=stale), 409, "site_changed"
+            )
+        assert (await site.get(), await site.changes()) == (before, history)
+
+        # Every write to a site's records is among them: all but undo under a site, and every
+        # write to a panel, row, device or node.
+        records = re.compile(r"^/api/(sites/\{site_id\}/(?!undo$)|panels/|rows/|devices/|nodes/)")
+        routes = {
+            (m, path) for m, path in route_templates(app) if m != "GET" and records.match(path)
+        }
+        assert routes == {(method, template) for method, template, _, _ in writes}
 
     async def test_undoing_a_site_change_does_not_wind_the_revision_back(self, client, user):
         site = await Builder.new(client)
@@ -162,8 +212,12 @@ class TestHistory:
     async def test_every_change_is_recorded_with_who_made_it(self, client, user) -> None:
         site = await Builder.new(client)
         panel = await site.panel("Hall")
-        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hallway"}))
-        await ok(client.delete(f"/api/panels/{panel['id']}"), 204)
+        await ok(
+            client.put(
+                f"/api/panels/{panel['id']}", json={"name": "Hallway"}, params=await site.at()
+            )
+        )
+        await ok(client.delete(f"/api/panels/{panel['id']}", params=await site.at()), 204)
 
         changes = await site.changes()
         assert [(c["entity"], c["action"]) for c in changes] == [
@@ -182,7 +236,9 @@ class TestHistory:
         site = await Builder.new(client)
         panel = await site.panel("Hall")
         changed = (await ok(client.get("/api/sites")))[0]["updated_at"]
-        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}))
+        await ok(
+            client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}, params=await site.at())
+        )
 
         assert len(await site.changes()) == 2
         assert (await ok(client.get("/api/sites")))[0]["updated_at"] == changed
@@ -217,8 +273,9 @@ class TestUndo:
         row = await site.row((await site.panel())["id"])
         device = await site.device(row["id"], 0, name="Kitchen")
         url = f"/api/devices/{device['id']}"
-        await ok(client.put(url, json={"row_id": row["id"], "position": 3, "kind": "breaker"}))
-        await ok(client.delete(url), 204)
+        body = {"row_id": row["id"], "position": 3, "kind": "breaker"}
+        await ok(client.put(url, json=body, params=await site.at()))
+        await ok(client.delete(url, params=await site.at()), 204)
         assert (await site.get())["devices"] == []
 
         undone = await site.undo()

@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Path, Request, status
+from fastapi import Depends, HTTPException, Path, Query, Request, status
 from jigkit.auth import LoginThrottle
 from jigkit.auth.passkeys import Ceremonies
 from jigkit.db import create_engine, create_sessionmaker, session_scope
@@ -82,6 +82,17 @@ UserDep = Annotated[User, Depends(get_user)]
 
 #: A record's id in a path: from 1, and no larger than SQLite can bind.
 PathId = Annotated[int, Path(ge=1, le=MAX_INT)]
+
+#: The site's ``revision`` as the client read it, which every write to a site's panels, rows,
+#: devices and nodes carries: a site changed since is refused with 409 ``site_changed``.
+Revision = Annotated[
+    int,
+    Query(
+        ge=0,
+        le=MAX_INT,
+        description="The site's revision as read; 409 site_changed when it has changed since.",
+    ),
+]
 
 
 def client_address(request: Request) -> str:

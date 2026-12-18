@@ -234,6 +234,28 @@ describe("Editing a device", () => {
     expect(document.activeElement).toBe(inspector());
   });
 
+  it("sends each write from the revision the site was last fetched at", async () => {
+    const { urls } = await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        state.site = { ...changed(state.site, 21, body as Partial<Device>), revision: state.site.revision + 1 };
+        return state.site.devices[1];
+      },
+      "DELETE /devices/21": () => {
+        state.site = { ...state.site, devices: state.site.devices.filter((each) => each.id !== 21), revision: state.site.revision + 1 };
+        return undefined;
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    // Both changes are asked for before the first is answered; the second goes from the revision
+    // the first left.
+    void fireEvent.input(field("Name"), { target: { value: "Cooker" } });
+    void fireEvent.change(field("Name"));
+    void fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    await settle();
+    expect(urls.filter((url) => url.includes("/devices/"))).toEqual(["/api/devices/21?revision=4", "/api/devices/21?revision=5"]);
+  });
+
   it("fetches the site again when what it changes is gone, or the site moved on", async () => {
     const { writes, fetches } = await open(() => ({ "PUT /devices/21": refuse(404, "not_found") }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));

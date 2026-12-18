@@ -3,7 +3,9 @@ deleting.
 
 Writes to one site run one at a time. A write's first statement takes SQLite's write lock
 (``lock``), before it reads anything it checks, so it validates against the state it commits
-on: a second write to any site waits for the first to commit, then reads what that left.
+on: a second write to any site waits for the first to commit, then reads what that left. A
+write also carries the site's revision as its client read it, compared under the lock, so a
+client working from an outdated copy is refused instead of overwriting what it has not seen.
 """
 
 from collections.abc import Iterable
@@ -51,19 +53,35 @@ async def lock_template(db: AsyncSession, template_id: int) -> StickerTemplate |
     return await db.get_one(StickerTemplate, template_id)
 
 
-async def load(db: AsyncSession, site_id: int) -> SiteState:
-    """The whole site, under the write lock, or a 404."""
+def check_revision(site: Site, revision: int) -> None:
+    """409 ``site_changed`` when ``site`` has changed since its client read it at ``revision``."""
+    if site.revision != revision:
+        raise HTTPException(status.HTTP_409_CONFLICT, "site_changed")
+
+
+async def _load_locked(db: AsyncSession, site_id: int) -> SiteState:
+    """The whole site, under the write lock, whatever its revision; a 404 when it is not there."""
     return await load_site(db, await lock(db, site_id))
 
 
+async def load(db: AsyncSession, site_id: int, revision: int) -> SiteState:
+    """The whole site, under the write lock, as its client read it at ``revision``: a 404 when
+    it is not there, a 409 ``site_changed`` when it has changed since."""
+    state = await _load_locked(db, site_id)
+    check_revision(state.site, revision)
+    return state
+
+
 async def load_holding[T: (Panel, Row, Device, Node)](
-    db: AsyncSession, model: type[T], ident: int
+    db: AsyncSession, model: type[T], ident: int, revision: int
 ) -> tuple[SiteState, T]:
     """The whole site that holds a panel, row, device or node, under the write lock, and that
-    record; a 404 when either is not there.
+    record, as the client read the site at ``revision``: a 404 when either is not there, a 409
+    ``site_changed`` when the site has changed since.
 
     Only the site's id is read before the lock, and a record never moves to another site, so
-    the record returned is the one the locked load found.
+    the record returned is the one the locked load found. A record deleted meanwhile is not
+    found, whatever the revision.
     """
     if model is Row:
         owner = select(Panel.site_id).join(Row, Row.panel_id == Panel.id).where(Row.id == ident)
@@ -72,10 +90,11 @@ async def load_holding[T: (Panel, Row, Device, Node)](
     site_id = await db.scalar(owner)
     if site_id is None:
         raise not_found()
-    state = await load(db, site_id)
+    state = await _load_locked(db, site_id)
     record = state.find(model, ident)
     if record is None:
         raise not_found()
+    check_revision(state.site, revision)
     return state, record
 
 

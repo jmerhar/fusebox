@@ -33,6 +33,9 @@ export const CHANGES_PAGE = 50;
 /** The header every write carries; the API refuses a write without it. */
 export const WRITE_HEADER = writeHeader("fusebox");
 
+/** The query that carries the site's revision as read. */
+const at = (revision: number) => `?revision=${revision}`;
+
 /** One method per endpoint, on jigkit's client: JSON in and out, and failures as ApiError. */
 export class Api extends ApiClient {
   constructor(base = "/api", fetcher?: typeof fetch) {
@@ -71,20 +74,27 @@ export class Api extends ApiClient {
   undo = (siteId: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo`);
   templates = () => this.request<Template[]>("GET", "/templates");
 
-  createPanel = (siteId: number, body: PanelIn) => this.request<Panel>("POST", `/sites/${siteId}/panels`, body);
-  updatePanel = (id: number, body: PanelIn) => this.request<Panel>("PUT", `/panels/${id}`, body);
-  deletePanel = (id: number) => this.request<void>("DELETE", `/panels/${id}`);
+  // Every write to a site's panels, rows, devices and nodes carries the site's revision as read,
+  // and is refused with `site_changed` if the site has changed since.
+  createPanel = (siteId: number, body: PanelIn, revision: number) =>
+    this.request<Panel>("POST", `/sites/${siteId}/panels${at(revision)}`, body);
+  updatePanel = (id: number, body: PanelIn, revision: number) => this.request<Panel>("PUT", `/panels/${id}${at(revision)}`, body);
+  deletePanel = (id: number, revision: number) => this.request<void>("DELETE", `/panels/${id}${at(revision)}`);
   /** Put a site's panels in the order of `ids`, which names each of them once. */
-  orderPanels = (siteId: number, ids: number[]) => this.request<unknown>("PUT", `/sites/${siteId}/panels/order`, { ids });
-  createRow = (panelId: number, body: RowIn) => this.request<Row>("POST", `/panels/${panelId}/rows`, body);
-  updateRow = (id: number, body: RowIn) => this.request<Row>("PUT", `/rows/${id}`, body);
-  deleteRow = (id: number) => this.request<void>("DELETE", `/rows/${id}`);
+  orderPanels = (siteId: number, ids: number[], revision: number) =>
+    this.request<unknown>("PUT", `/sites/${siteId}/panels/order${at(revision)}`, { ids });
+  createRow = (panelId: number, body: RowIn, revision: number) => this.request<Row>("POST", `/panels/${panelId}/rows${at(revision)}`, body);
+  updateRow = (id: number, body: RowIn, revision: number) => this.request<Row>("PUT", `/rows/${id}${at(revision)}`, body);
+  deleteRow = (id: number, revision: number) => this.request<void>("DELETE", `/rows/${id}${at(revision)}`);
   /** Put a panel's rows in the order of `ids`, which names each of them once. */
-  orderRows = (panelId: number, ids: number[]) => this.request<unknown>("PUT", `/panels/${panelId}/rows/order`, { ids });
-  createDevice = (siteId: number, body: DeviceIn) => this.request<Device>("POST", `/sites/${siteId}/devices`, body);
-  updateDevice = (id: number, body: DeviceIn) => this.request<Device>("PUT", `/devices/${id}`, body);
-  deleteDevice = (id: number) => this.request<void>("DELETE", `/devices/${id}`);
-  createNode = (siteId: number, body: NodeIn) => this.request<SupplyNode>("POST", `/sites/${siteId}/nodes`, body);
-  updateNode = (id: number, body: NodeIn) => this.request<SupplyNode>("PUT", `/nodes/${id}`, body);
-  deleteNode = (id: number) => this.request<void>("DELETE", `/nodes/${id}`);
+  orderRows = (panelId: number, ids: number[], revision: number) =>
+    this.request<unknown>("PUT", `/panels/${panelId}/rows/order${at(revision)}`, { ids });
+  createDevice = (siteId: number, body: DeviceIn, revision: number) =>
+    this.request<Device>("POST", `/sites/${siteId}/devices${at(revision)}`, body);
+  updateDevice = (id: number, body: DeviceIn, revision: number) => this.request<Device>("PUT", `/devices/${id}${at(revision)}`, body);
+  deleteDevice = (id: number, revision: number) => this.request<void>("DELETE", `/devices/${id}${at(revision)}`);
+  createNode = (siteId: number, body: NodeIn, revision: number) =>
+    this.request<SupplyNode>("POST", `/sites/${siteId}/nodes${at(revision)}`, body);
+  updateNode = (id: number, body: NodeIn, revision: number) => this.request<SupplyNode>("PUT", `/nodes/${id}${at(revision)}`, body);
+  deleteNode = (id: number, revision: number) => this.request<void>("DELETE", `/nodes/${id}${at(revision)}`);
 }

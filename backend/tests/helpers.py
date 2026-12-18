@@ -19,6 +19,17 @@ async def refused(request: Awaitable[httpx.Response], status: int, detail: str) 
     assert (response.status_code, response.json().get("detail")) == (status, detail), response.text
 
 
+#: The query of a write to a record that is not there, which is not found whatever revision it
+#: carries.
+ANY_REVISION = {"revision": 0}
+
+
+async def at(client: httpx.AsyncClient, site_id: int) -> dict[str, int]:
+    """The query a write to a site's panels, rows, devices or nodes carries: the site's
+    revision as it stands now."""
+    return {"revision": (await ok(client.get(f"/api/sites/{site_id}")))["revision"]}
+
+
 class Builder:
     """Builds a site through the API, as the interface would, returning each record made."""
 
@@ -35,22 +46,26 @@ class Builder:
     async def panel(self, name: str = "Panel", **fields: Any) -> dict:
         """Add a panel."""
         body = {"name": name, **fields}
-        return await ok(self.client.post(f"/api/sites/{self.site_id}/panels", json=body), 201)
+        url = f"/api/sites/{self.site_id}/panels"
+        return await ok(self.client.post(url, json=body, params=await self.at()), 201)
 
     async def row(self, panel_id: int, modules: int = 12, **fields: Any) -> dict:
         """Add a row to a panel."""
         body = {"modules": modules, **fields}
-        return await ok(self.client.post(f"/api/panels/{panel_id}/rows", json=body), 201)
+        url = f"/api/panels/{panel_id}/rows"
+        return await ok(self.client.post(url, json=body, params=await self.at()), 201)
 
     async def device(self, row_id: int, position: int, kind: str = "breaker", **fields) -> dict:
         """Put a device on a row."""
         body = {"row_id": row_id, "position": position, "kind": kind, **fields}
-        return await ok(self.client.post(f"/api/sites/{self.site_id}/devices", json=body), 201)
+        url = f"/api/sites/{self.site_id}/devices"
+        return await ok(self.client.post(url, json=body, params=await self.at()), 201)
 
     async def node(self, kind: str, **fields: Any) -> dict:
         """Add a supply node."""
         body = {"kind": kind, **fields}
-        return await ok(self.client.post(f"/api/sites/{self.site_id}/nodes", json=body), 201)
+        url = f"/api/sites/{self.site_id}/nodes"
+        return await ok(self.client.post(url, json=body, params=await self.at()), 201)
 
     async def put(self, client: httpx.AsyncClient | None = None, **fields: Any) -> httpx.Response:
         """PUT the site's settings as ``fields``, from the revision it is at now, through
@@ -59,6 +74,10 @@ class Builder:
         revision = (await ok(browser.get(f"/api/sites/{self.site_id}")))["revision"]
         body = {"revision": revision, **fields}
         return await browser.put(f"/api/sites/{self.site_id}", json=body)
+
+    async def at(self) -> dict[str, int]:
+        """The query a write to the site's records carries: its revision as it stands now."""
+        return await at(self.client, self.site_id)
 
     async def get(self) -> dict:
         """The whole site."""

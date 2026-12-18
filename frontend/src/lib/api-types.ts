@@ -1736,7 +1736,10 @@ export interface operations {
     };
     update_device_api_devices__device_id__put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 device_id: number;
@@ -1771,7 +1774,10 @@ export interface operations {
     };
     delete_device_api_devices__device_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 device_id: number;
@@ -1829,7 +1835,10 @@ export interface operations {
     };
     update_node_api_nodes__node_id__put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 node_id: number;
@@ -1864,7 +1873,10 @@ export interface operations {
     };
     delete_node_api_nodes__node_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 node_id: number;
@@ -1893,7 +1905,10 @@ export interface operations {
     };
     update_panel_api_panels__panel_id__put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 panel_id: number;
@@ -1928,7 +1943,10 @@ export interface operations {
     };
     delete_panel_api_panels__panel_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 panel_id: number;
@@ -1957,7 +1975,10 @@ export interface operations {
     };
     create_row_api_panels__panel_id__rows_post: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 panel_id: number;
@@ -1992,7 +2013,10 @@ export interface operations {
     };
     order_rows_api_panels__panel_id__rows_order_put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 panel_id: number;
@@ -2027,7 +2051,10 @@ export interface operations {
     };
     update_row_api_rows__row_id__put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 row_id: number;
@@ -2062,7 +2089,10 @@ export interface operations {
     };
     delete_row_api_rows__row_id__delete: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 row_id: number;
@@ -2327,7 +2357,10 @@ export interface operations {
     };
     create_device_api_sites__site_id__devices_post: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 site_id: number;
@@ -2362,7 +2395,10 @@ export interface operations {
     };
     create_node_api_sites__site_id__nodes_post: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 site_id: number;
@@ -2397,7 +2433,10 @@ export interface operations {
     };
     create_panel_api_sites__site_id__panels_post: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 site_id: number;
@@ -2432,7 +2471,10 @@ export interface operations {
     };
     order_panels_api_sites__site_id__panels_order_put: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 site_id: number;

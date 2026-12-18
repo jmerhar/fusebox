@@ -61,11 +61,9 @@ async def update_site(site_id: PathId, body: SiteUpdate, user: UserDep, db: DbDe
     Renaming a phase renames it, by its place among the three, on every device and in every
     phase map, recorded with the site's change.
     """
-    state = await load(db, site_id)
+    state = await load(db, site_id, body.revision)
     await _check(db, body)
     site = state.site
-    if body.revision != site.revision:
-        raise HTTPException(status.HTTP_409_CONFLICT, "site_changed")
     recorder = Recorder(db, user, site)
     _rename_phases(state, recorder, dict(zip(site.phase_names, body.phase_names, strict=True)))
     before = snapshot(site)

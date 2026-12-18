@@ -158,6 +158,14 @@ export class SiteEditor {
     });
   }
 
+  /**
+   * The site's revision as last fetched, which every write to its records carries: read when
+   * a change's turn comes, after the change before it fetched the site again.
+   */
+  private get revision(): number {
+    return this.site!.revision;
+  }
+
   /** Revert the site's newest batch of changes, and say what it reverted. */
   async undo(): Promise<void> {
     const changes = await this.run(() => this.api.undo(this.id));
@@ -175,7 +183,7 @@ export class SiteEditor {
   /** Add a panel after the others, and select it. */
   async addPanel(name: string): Promise<boolean> {
     const body: PanelIn = { name, position: null, module_width_mm: 17.5, numbering: "sequential" };
-    const panel = await this.run(() => this.api.createPanel(this.id, body));
+    const panel = await this.run(() => this.api.createPanel(this.id, body, this.revision));
     if (panel) this.selectNew({ kind: "panel", id: panel.id });
     return panel !== undefined;
   }
@@ -184,7 +192,7 @@ export class SiteEditor {
   savePanel(panel: Panel, change: Change<Panel, PanelIn>): Promise<unknown> {
     return this.run(() => {
       const current = this.panel(panel.id) ?? panel;
-      return this.api.updatePanel(panel.id, { ...panelBody(current), ...apply(change, current) });
+      return this.api.updatePanel(panel.id, { ...panelBody(current), ...apply(change, current) }, this.revision);
     });
   }
 
@@ -192,21 +200,21 @@ export class SiteEditor {
   async movePanel(panel: Panel, by: -1 | 1): Promise<void> {
     await this.run(() => {
       const ids = this.site!.panels.map((each) => each.id);
-      return this.api.orderPanels(this.id, swap(ids, ids.indexOf(panel.id), by));
+      return this.api.orderPanels(this.id, swap(ids, ids.indexOf(panel.id), by), this.revision);
     });
   }
 
   /** Delete a panel with its rows and their devices, once confirmed. */
   async removePanel(panel: Panel): Promise<void> {
     if (!this.ask(`Delete the panel ${panel.name} with its rows and the devices on them?`)) return;
-    await this.removed(this.run(() => this.api.deletePanel(panel.id)));
+    await this.removed(this.run(() => this.api.deletePanel(panel.id, this.revision)));
   }
 
   /** Add a row under a panel's others, as wide and as tall as its last one, and select it. */
   async addRow(panel: Panel): Promise<void> {
     const last = panel.rows.at(-1);
     const body: RowIn = { position: null, modules: last?.modules ?? 12, label_height_mm: last?.label_height_mm ?? 57, print: true };
-    const row = await this.run(() => this.api.createRow(panel.id, body));
+    const row = await this.run(() => this.api.createRow(panel.id, body, this.revision));
     if (row) this.selectNew({ kind: "row", id: row.id });
   }
 
@@ -214,7 +222,7 @@ export class SiteEditor {
   saveRow(row: Row, change: Change<Row, RowIn>): Promise<unknown> {
     return this.run(() => {
       const current = this.row(row.id)?.row ?? row;
-      return this.api.updateRow(row.id, { ...rowBody(current), ...apply(change, current) });
+      return this.api.updateRow(row.id, { ...rowBody(current), ...apply(change, current) }, this.revision);
     });
   }
 
@@ -223,19 +231,19 @@ export class SiteEditor {
     await this.run(() => {
       const now = this.row(place.row.id) ?? place;
       const ids = now.panel.rows.map((row) => row.id);
-      return this.api.orderRows(now.panel.id, swap(ids, now.index, by));
+      return this.api.orderRows(now.panel.id, swap(ids, now.index, by), this.revision);
     });
   }
 
   /** Delete a row with its devices, once confirmed. */
   async removeRow(place: RowPlace): Promise<void> {
     if (!this.ask(`Delete row ${place.index + 1} of ${place.panel.name} and the devices on it?`)) return;
-    await this.removed(this.run(() => this.api.deleteRow(place.row.id)));
+    await this.removed(this.run(() => this.api.deleteRow(place.row.id, this.revision)));
   }
 
   /** Add a device, and select it; answers whether it was added. */
   async addDevice(body: DeviceIn): Promise<boolean> {
-    const device = await this.run(() => this.api.createDevice(this.id, forKind(body)));
+    const device = await this.run(() => this.api.createDevice(this.id, forKind(body), this.revision));
     if (device) this.selectNew({ kind: "device", id: device.id });
     return device !== undefined;
   }
@@ -247,18 +255,18 @@ export class SiteEditor {
   saveDevice(device: Device, change: Change<Device, DeviceIn>): Promise<unknown> {
     return this.run(() => {
       const current = this.device(device.id) ?? device;
-      return this.api.updateDevice(device.id, forKind({ ...deviceBody(current), ...apply(change, current) }));
+      return this.api.updateDevice(device.id, forKind({ ...deviceBody(current), ...apply(change, current) }), this.revision);
     });
   }
 
   /** Delete a device; what it fed loses its supply. */
   async removeDevice(device: Device): Promise<void> {
-    await this.removed(this.run(() => this.api.deleteDevice(device.id)));
+    await this.removed(this.run(() => this.api.deleteDevice(device.id, this.revision)));
   }
 
   /** Add supply equipment, and select it; answers whether it was added. */
   async addNode(body: NodeIn): Promise<boolean> {
-    const node = await this.run(() => this.api.createNode(this.id, body));
+    const node = await this.run(() => this.api.createNode(this.id, body, this.revision));
     if (node) this.selectNew({ kind: "node", id: node.id });
     return node !== undefined;
   }
@@ -267,13 +275,13 @@ export class SiteEditor {
   saveNode(node: SupplyNode, change: Change<SupplyNode, NodeIn>): Promise<unknown> {
     return this.run(() => {
       const current = this.node(node.id) ?? node;
-      return this.api.updateNode(node.id, { ...nodeBody(current), ...apply(change, current) });
+      return this.api.updateNode(node.id, { ...nodeBody(current), ...apply(change, current) }, this.revision);
     });
   }
 
   /** Delete supply equipment; what it fed, or what was connected into it, loses its supply. */
   async removeNode(node: SupplyNode): Promise<void> {
-    await this.removed(this.run(() => this.api.deleteNode(node.id)));
+    await this.removed(this.run(() => this.api.deleteNode(node.id, this.revision)));
   }
 
   /** Select what was just added, and hand the inspector the focus. */

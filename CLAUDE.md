@@ -110,7 +110,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   for the first to commit and validates against what it left, so two writes that are each
   valid alone cannot together leave a cycle or an overlap, and concurrent undos revert one
   batch each. A new write to a site loads through these, never through `get_or_404` and a load
-  of its own; creating a site needs no lock, and reads take none. A write that relies on a
+  of its own, and they compare the revision it carries under the lock (below); creating a site
+  needs no lock, and reads take none. A write that relies on a
   sticker template existing (a site naming it as its default) or on no site using it (deleting
   it) reads it through `editing.lock_template`, which takes the same lock, so the template
   cannot be deleted in between. `test_concurrency.py` holds writes after their reads to prove
@@ -152,11 +153,16 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   every id in the new order and renumber them from 0 in one batch, which undo reverts whole;
   the editor reorders through them.
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
-  `Recorder`) and every undo. `PUT /sites/{id}` sends the revision it read and is refused with
-  409 `site_changed` when it differs, so a client holding old settings cannot rename phases
-  back; the Sites page reloads its list on that refusal, and the editor fetches the site again
-  and starts its settings form over from it. The revision is not part of a
-  snapshot (`history.MAINTAINED`), so undo never winds it back.
+  `Recorder`) and every undo. Every write to a site or its records sends the revision it read:
+  `PUT /sites/{id}` in its body, and every create, update, delete and order of its panels, rows,
+  devices and nodes as the `revision` query (`deps.Revision`). `editing.load` and
+  `load_holding` compare it under the site's lock and refuse a mismatch with 409
+  `site_changed` (a record not there is 404 whatever the revision), so a client working from an
+  outdated copy cannot overwrite what another browser changed. Undo, and creating or deleting a
+  site, carry none. The Sites page reloads its list on that refusal; the editor sends the
+  revision of the site as last fetched, fetches the site again on the refusal, and starts its
+  settings form over from it. The revision is not part of a snapshot (`history.MAINTAINED`), so
+  undo never winds it back.
 - **The supply foreign keys form a cycle** (device → node → device, and device → device).
   `SupplyMixin.supply_device_id`, which both devices and nodes take, is `use_alter`, which keeps
   SQLAlchemy's table sort quiet; SQLite renders it inline anyway.

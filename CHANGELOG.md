@@ -13,7 +13,8 @@
   starting with Avery L7168; and every change recorded, with undo. A power source marks both
   what it feeds and its path back to the grid as having a second power source behind it.
   Changes to one site apply one at a time, each checked against what the last one left, and a
-  change to a site's settings made from an outdated copy of them is refused.
+  change made from an outdated copy of the site is refused, so two browsers cannot overwrite
+  each other's changes.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
   reverts.
 - A Sites page: the list of sites, adding, renaming and deleting one.

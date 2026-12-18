@@ -2279,6 +2279,19 @@
               "title": "Device Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2313,6 +2326,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Device Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -2402,6 +2428,19 @@
               "title": "Node Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2436,6 +2475,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Node Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -2493,6 +2545,19 @@
               "title": "Panel Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2527,6 +2592,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Panel Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -2584,6 +2662,19 @@
               "title": "Panel Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -2637,6 +2728,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Panel Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -2698,6 +2802,19 @@
               "title": "Row Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2732,6 +2849,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Row Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -3132,6 +3262,19 @@
               "title": "Site Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -3185,6 +3328,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }
@@ -3242,6 +3398,19 @@
               "title": "Site Id",
               "type": "integer"
             }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
           }
         ],
         "requestBody": {
@@ -3295,6 +3464,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }

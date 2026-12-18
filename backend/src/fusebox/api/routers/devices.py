@@ -1,11 +1,15 @@
-"""The devices on a site's rows and the supply nodes outside its panels."""
+"""The devices on a site's rows and the supply nodes outside its panels.
+
+Every write carries the site's revision as its client read it (``Revision``), and is refused
+with 409 ``site_changed`` when the site has changed since.
+"""
 
 from fastapi import APIRouter, status
 
 from ...history import Recorder, snapshot
 from ...models import Device, Node
 from ...validation import check_device, check_supply
-from ..deps import DbDep, PathId, UserDep
+from ..deps import DbDep, PathId, Revision, UserDep
 from ..editing import apply, load, load_holding, remove
 from ..schemas import DeviceDetail, DeviceIn, NodeDetail, NodeIn
 from ..views import device_detail, node_detail
@@ -14,9 +18,11 @@ router = APIRouter(tags=["devices"])
 
 
 @router.post("/sites/{site_id}/devices", status_code=status.HTTP_201_CREATED)
-async def create_device(site_id: PathId, body: DeviceIn, user: UserDep, db: DbDep) -> DeviceDetail:
+async def create_device(
+    site_id: PathId, body: DeviceIn, revision: Revision, user: UserDep, db: DbDep
+) -> DeviceDetail:
     """Put a device on one of the site's rows."""
-    state = await load(db, site_id)
+    state = await load(db, site_id, revision)
     device = Device(site_id=site_id)
     apply(device, body)
     check_device(state, device)
@@ -30,10 +36,10 @@ async def create_device(site_id: PathId, body: DeviceIn, user: UserDep, db: DbDe
 
 @router.put("/devices/{device_id}")
 async def update_device(
-    device_id: PathId, body: DeviceIn, user: UserDep, db: DbDep
+    device_id: PathId, body: DeviceIn, revision: Revision, user: UserDep, db: DbDep
 ) -> DeviceDetail:
     """Change a device, move it along its rail or to another row, or change its supply."""
-    state, device = await load_holding(db, Device, device_id)
+    state, device = await load_holding(db, Device, device_id, revision)
     before = snapshot(device)
     apply(device, body)
     check_device(state, device)
@@ -44,16 +50,18 @@ async def update_device(
 
 
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_device(device_id: PathId, user: UserDep, db: DbDep) -> None:
+async def delete_device(device_id: PathId, revision: Revision, user: UserDep, db: DbDep) -> None:
     """Delete a device; whatever was fed from it loses its supply."""
-    state, device = await load_holding(db, Device, device_id)
+    state, device = await load_holding(db, Device, device_id, revision)
     await remove(db, state, Recorder(db, user, state.site), devices=[device])
 
 
 @router.post("/sites/{site_id}/nodes", status_code=status.HTTP_201_CREATED)
-async def create_node(site_id: PathId, body: NodeIn, user: UserDep, db: DbDep) -> NodeDetail:
+async def create_node(
+    site_id: PathId, body: NodeIn, revision: Revision, user: UserDep, db: DbDep
+) -> NodeDetail:
     """Add supply equipment outside the panels."""
-    state = await load(db, site_id)
+    state = await load(db, site_id, revision)
     node = Node(site_id=site_id)
     apply(node, body)
     check_supply(state, node, None)
@@ -65,9 +73,11 @@ async def create_node(site_id: PathId, body: NodeIn, user: UserDep, db: DbDep) -
 
 
 @router.put("/nodes/{node_id}")
-async def update_node(node_id: PathId, body: NodeIn, user: UserDep, db: DbDep) -> NodeDetail:
+async def update_node(
+    node_id: PathId, body: NodeIn, revision: Revision, user: UserDep, db: DbDep
+) -> NodeDetail:
     """Change a node or its supply."""
-    state, node = await load_holding(db, Node, node_id)
+    state, node = await load_holding(db, Node, node_id, revision)
     before = snapshot(node)
     apply(node, body)
     check_supply(state, node, ("node", node.id))
@@ -77,7 +87,7 @@ async def update_node(node_id: PathId, body: NodeIn, user: UserDep, db: DbDep) -
 
 
 @router.delete("/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_node(node_id: PathId, user: UserDep, db: DbDep) -> None:
+async def delete_node(node_id: PathId, revision: Revision, user: UserDep, db: DbDep) -> None:
     """Delete a node; whatever was fed from it, or connected into it, loses its supply."""
-    state, node = await load_holding(db, Node, node_id)
+    state, node = await load_holding(db, Node, node_id, revision)
     await remove(db, state, Recorder(db, user, state.site), nodes=[node])

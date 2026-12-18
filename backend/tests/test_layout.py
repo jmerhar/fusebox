@@ -2,7 +2,7 @@
 them takes with it, and the derived values the site answers with."""
 
 import pytest
-from helpers import Builder, ok, refused
+from helpers import ANY_REVISION, Builder, at, ok, refused
 from sqlalchemy import func, select
 
 from fusebox.models import Change, Device
@@ -15,10 +15,12 @@ async def site(client, user) -> Builder:
     return await Builder.new(client)
 
 
-async def put_device(client, device: dict, **changes) -> dict:
-    """PUT a device with ``changes`` on top of what it holds, the way the interface sends it."""
+async def put_device(client, device: dict, query: dict | None = None, **changes) -> dict:
+    """PUT a device with ``changes`` on top of what it holds, the way the interface sends it,
+    from the site's revision in ``query``, or as it stands now."""
     body = {key: device[key] for key in DEVICE_FIELDS} | changes
-    return await client.put(f"/api/devices/{device['id']}", json=body)
+    url = f"/api/devices/{device['id']}"
+    return await client.put(url, json=body, params=query or await at(client, device["site_id"]))
 
 
 #: What a device body carries.
@@ -69,34 +71,60 @@ class TestPanelsAndRows:
         assert [r["id"] for r in whole["panels"][0]["rows"]] == [top["id"], bottom["id"]]
 
         moved = await ok(
-            client.put(f"/api/panels/{hall['id']}", json={"name": "Hall", "position": 5})
+            client.put(
+                f"/api/panels/{hall['id']}",
+                json={"name": "Hall", "position": 5},
+                params=await site.at(),
+            )
         )
-        kept = await ok(client.put(f"/api/panels/{loft['id']}", json={"name": "Attic"}))
+        kept = await ok(
+            client.put(f"/api/panels/{loft['id']}", json={"name": "Attic"}, params=await site.at())
+        )
         assert (moved["position"], kept["position"], kept["name"]) == (5, 1, "Attic")
         assert [r["id"] for r in moved["rows"]] == [top["id"], bottom["id"]]
         raised = await ok(
-            client.put(f"/api/rows/{bottom['id']}", json={"modules": 10, "position": 0})
+            client.put(
+                f"/api/rows/{bottom['id']}",
+                json={"modules": 10, "position": 0},
+                params=await site.at(),
+            )
         )
         assert (raised["position"], raised["modules"], raised["print"]) == (0, 10, True)
-        same = await ok(client.put(f"/api/rows/{top['id']}", json={"modules": 12}))
+        same = await ok(
+            client.put(f"/api/rows/{top['id']}", json={"modules": 12}, params=await site.at())
+        )
         assert same["position"] == 0
 
     async def test_a_panel_or_row_that_is_not_there(self, client, site) -> None:
-        await refused(client.post("/api/sites/99/panels", json={"name": "x"}), 404, "not_found")
-        await refused(client.put("/api/panels/99", json={"name": "x"}), 404, "not_found")
-        await refused(client.delete("/api/panels/99"), 404, "not_found")
-        await refused(client.post("/api/panels/99/rows", json={"modules": 1}), 404, "not_found")
-        await refused(client.put("/api/rows/99", json={"modules": 1}), 404, "not_found")
-        await refused(client.delete("/api/rows/99"), 404, "not_found")
+        await refused(
+            client.post("/api/sites/99/panels", json={"name": "x"}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
+        await refused(
+            client.put("/api/panels/99", json={"name": "x"}, params=ANY_REVISION), 404, "not_found"
+        )
+        await refused(client.delete("/api/panels/99", params=ANY_REVISION), 404, "not_found")
+        await refused(
+            client.post("/api/panels/99/rows", json={"modules": 1}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
+        await refused(
+            client.put("/api/rows/99", json={"modules": 1}, params=ANY_REVISION), 404, "not_found"
+        )
+        await refused(client.delete("/api/rows/99", params=ANY_REVISION), 404, "not_found")
 
     async def test_a_row_cannot_shrink_past_a_device(self, client, site) -> None:
         row = await site.row((await site.panel())["id"], 12)
         await site.device(row["id"], 8, span=2)
 
         await refused(
-            client.put(f"/api/rows/{row['id']}", json={"modules": 9}), 422, "device_outside_row"
+            client.put(f"/api/rows/{row['id']}", json={"modules": 9}, params=await site.at()),
+            422,
+            "device_outside_row",
         )
-        await ok(client.put(f"/api/rows/{row['id']}", json={"modules": 10}))
+        await ok(client.put(f"/api/rows/{row['id']}", json={"modules": 10}, params=await site.at()))
 
     async def test_deleting_a_panel_takes_its_rows_and_devices_and_cuts_their_feeds(
         self, client, site
@@ -113,7 +141,7 @@ class TestPanelsAndRows:
         )
         backup = await site.node("backup_unit", supply_device_id=rcd["id"])
 
-        await ok(client.delete(f"/api/panels/{hall['id']}"), 204)
+        await ok(client.delete(f"/api/panels/{hall['id']}", params=await site.at()), 204)
 
         whole = await site.get()
         assert [p["name"] for p in whole["panels"]] == ["Loft"]
@@ -152,7 +180,7 @@ class TestPanelsAndRows:
         rcd = await site.device(top["id"], 0, "rcd", span=2)
         fed = await site.device(bottom["id"], 0, supply_device_id=rcd["id"])
 
-        await ok(client.delete(f"/api/rows/{top['id']}"), 204)
+        await ok(client.delete(f"/api/rows/{top['id']}", params=await site.at()), 204)
 
         whole = await site.get()
         assert [r["id"] for r in whole["panels"][0]["rows"]] == [bottom["id"]]
@@ -171,7 +199,9 @@ class TestOrder:
         a, b, c = [await site.panel(name) for name in ("A", "B", "C")]
         revision = (await site.get())["revision"]
         url = f"/api/sites/{site.site_id}/panels/order"
-        ordered = await ok(client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}))
+        ordered = await ok(
+            client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}, params=await site.at())
+        )
         assert [(p["name"], p["position"]) for p in ordered] == [("C", 0), ("A", 1), ("B", 2)]
         whole = await site.get()
         assert [p["name"] for p in whole["panels"]] == ["C", "A", "B"]
@@ -185,7 +215,11 @@ class TestOrder:
         panel = await site.panel()
         top, middle, bottom = [await site.row(panel["id"], modules) for modules in (4, 6, 8)]
         url = f"/api/panels/{panel['id']}/rows/order"
-        ordered = await ok(client.put(url, json={"ids": [bottom["id"], top["id"], middle["id"]]}))
+        ordered = await ok(
+            client.put(
+                url, json={"ids": [bottom["id"], top["id"], middle["id"]]}, params=await site.at()
+            )
+        )
         assert [(r["modules"], r["position"]) for r in ordered] == [(8, 0), (4, 1), (6, 2)]
         rows = (await site.get())["panels"][0]["rows"]
         assert [r["id"] for r in rows] == [bottom["id"], top["id"], middle["id"]]
@@ -198,7 +232,7 @@ class TestOrder:
         a, b = await site.panel("A"), await site.panel("B")
         revision = (await site.get())["revision"]
         url = f"/api/sites/{site.site_id}/panels/order"
-        await ok(client.put(url, json={"ids": [a["id"], b["id"]]}))
+        await ok(client.put(url, json={"ids": [a["id"], b["id"]]}, params=await site.at()))
         assert (await site.get())["revision"] == revision
 
     async def test_an_order_must_name_each_one_once(self, client, site) -> None:
@@ -210,12 +244,34 @@ class TestOrder:
         panels = f"/api/sites/{site.site_id}/panels/order"
         rows = f"/api/panels/{a['id']}/rows/order"
         for ids in ([a["id"]], [a["id"], b["id"], a["id"]], [a["id"], b["id"], stranger["id"]], []):
-            await refused(client.put(panels, json={"ids": ids}), 422, "bad_order")
-        await refused(client.put(panels, json={"ids": [a["id"], stranger["id"]]}), 422, "bad_order")
-        await refused(client.put(rows, json={"ids": [elsewhere["id"]]}), 422, "bad_order")
-        await refused(client.put(rows, json={"ids": [top["id"], top["id"]]}), 422, "bad_order")
-        await refused(client.put("/api/sites/99/panels/order", json={"ids": []}), 404, "not_found")
-        await refused(client.put("/api/panels/99/rows/order", json={"ids": []}), 404, "not_found")
+            await refused(
+                client.put(panels, json={"ids": ids}, params=await site.at()), 422, "bad_order"
+            )
+        await refused(
+            client.put(panels, json={"ids": [a["id"], stranger["id"]]}, params=await site.at()),
+            422,
+            "bad_order",
+        )
+        await refused(
+            client.put(rows, json={"ids": [elsewhere["id"]]}, params=await site.at()),
+            422,
+            "bad_order",
+        )
+        await refused(
+            client.put(rows, json={"ids": [top["id"], top["id"]]}, params=await site.at()),
+            422,
+            "bad_order",
+        )
+        await refused(
+            client.put("/api/sites/99/panels/order", json={"ids": []}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
+        await refused(
+            client.put("/api/panels/99/rows/order", json={"ids": []}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
 
 
 class TestDeviceRules:
@@ -229,16 +285,26 @@ class TestDeviceRules:
         url = f"/api/sites/{site.site_id}/devices"
         body = {"row_id": row["id"], "kind": "breaker"}
 
-        await refused(client.post(url, json=body | {"position": 3}), 422, "device_overlap")
         await refused(
-            client.post(url, json=body | {"position": 1, "span": 2}), 422, "device_overlap"
+            client.post(url, json=body | {"position": 3}, params=await site.at()),
+            422,
+            "device_overlap",
         )
         await refused(
-            client.post(url, json=body | {"position": 11, "span": 2}), 422, "device_outside_row"
+            client.post(url, json=body | {"position": 1, "span": 2}, params=await site.at()),
+            422,
+            "device_overlap",
         )
-        await ok(client.post(url, json=body | {"position": 4}), 201)
-        await ok(client.post(url, json=body | {"position": 1}), 201)
-        assert (await client.post(url, json=body | {"position": -1})).status_code == 422
+        await refused(
+            client.post(url, json=body | {"position": 11, "span": 2}, params=await site.at()),
+            422,
+            "device_outside_row",
+        )
+        await ok(client.post(url, json=body | {"position": 4}, params=await site.at()), 201)
+        await ok(client.post(url, json=body | {"position": 1}, params=await site.at()), 201)
+        assert (
+            await client.post(url, json=body | {"position": -1}, params=await site.at())
+        ).status_code == 422
 
         await refused(put_device(client, first, position=3), 422, "device_overlap")
         await refused(put_device(client, first, span=3), 422, "device_overlap")
@@ -269,7 +335,7 @@ class TestDeviceRules:
             ("rcbo", "spd_signalling", True),
         ]:
             await refused(
-                client.post(url, json=body | {"kind": kind, field: value}),
+                client.post(url, json=body | {"kind": kind, field: value}, params=await site.at()),
                 422,
                 "field_not_for_kind",
             )
@@ -283,17 +349,17 @@ class TestDeviceRules:
         assert (spd["spd_type"], spd["spd_config"], spd["spd_signalling"]) == ("1+2", "3+1", True)
         await refused(put_device(client, rcd, kind="breaker"), 422, "field_not_for_kind")
         bad_colour = body | {"kind": "rcd", "position": 6, "colour": "red"}
-        assert (await client.post(url, json=bad_colour)).status_code == 422
+        assert (await client.post(url, json=bad_colour, params=await site.at())).status_code == 422
 
     async def test_a_phase_is_one_the_site_knows(self, client, site, row) -> None:
         for phase in ("L1", "L3", "3-phase", None):
             device = await site.device(row["id"], 0, phase=phase)
             assert device["phase"] == phase
-            await ok(client.delete(f"/api/devices/{device['id']}"), 204)
+            await ok(client.delete(f"/api/devices/{device['id']}", params=await site.at()), 204)
         url = f"/api/sites/{site.site_id}/devices"
         for phase in ("L4", "l1", "", "R"):
             body = {"row_id": row["id"], "position": 0, "kind": "breaker", "phase": phase}
-            await refused(client.post(url, json=body), 422, "bad_phase")
+            await refused(client.post(url, json=body, params=await site.at()), 422, "bad_phase")
 
     async def test_a_blank_label_is_no_label(self, site, row) -> None:
         assert (await site.device(row["id"], 0, label="  "))["label"] is None
@@ -301,9 +367,13 @@ class TestDeviceRules:
 
     async def test_a_device_that_is_not_there(self, client, site, row) -> None:
         body = {"row_id": row["id"], "position": 0, "kind": "breaker"}
-        await refused(client.post("/api/sites/99/devices", json=body), 404, "not_found")
-        await refused(client.put("/api/devices/99", json=body), 404, "not_found")
-        await refused(client.delete("/api/devices/99"), 404, "not_found")
+        await refused(
+            client.post("/api/sites/99/devices", json=body, params=ANY_REVISION), 404, "not_found"
+        )
+        await refused(
+            client.put("/api/devices/99", json=body, params=ANY_REVISION), 404, "not_found"
+        )
+        await refused(client.delete("/api/devices/99", params=ANY_REVISION), 404, "not_found")
 
 
 class TestSupply:
@@ -323,16 +393,24 @@ class TestSupply:
         body = {"row_id": row["id"], "position": 1, "kind": "breaker"}
 
         both = {"supply_device_id": device["id"], "supply_node_id": grid["id"]}
-        await refused(client.post(url, json=body | both), 422, "supply_both")
+        await refused(
+            client.post(url, json=body | both, params=await site.at()), 422, "supply_both"
+        )
         for supply in (
             {"supply_device_id": their_device["id"]},
             {"supply_node_id": their_node["id"]},
             {"supply_device_id": 999},
         ):
-            await refused(client.post(url, json=body | supply), 422, "supply_other_site")
+            await refused(
+                client.post(url, json=body | supply, params=await site.at()),
+                422,
+                "supply_other_site",
+            )
             node_body = {"kind": "switch", **supply}
             await refused(
-                client.post(f"/api/sites/{site.site_id}/nodes", json=node_body),
+                client.post(
+                    f"/api/sites/{site.site_id}/nodes", json=node_body, params=await site.at()
+                ),
                 422,
                 "supply_other_site",
             )
@@ -350,7 +428,9 @@ class TestSupply:
         await refused(put_device(client, a, supply_node_id=switch["id"]), 422, "supply_cycle")
         await refused(
             client.put(
-                f"/api/nodes/{switch['id']}", json={"kind": "switch", "supply_device_id": c["id"]}
+                f"/api/nodes/{switch['id']}",
+                json={"kind": "switch", "supply_device_id": c["id"]},
+                params=await site.at(),
             ),
             422,
             "supply_cycle",
@@ -377,13 +457,19 @@ class TestSupply:
             {},
         ):
             body_map = body | {"supply_phase_map": phase_map}
-            await refused(client.post(url, json=body_map), 422, "bad_phase_map")
+            await refused(
+                client.post(url, json=body_map, params=await site.at()), 422, "bad_phase_map"
+            )
         unfed = {"row_id": row["id"], "position": 4, "kind": "isolator"}
         crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
         await refused(
-            client.post(url, json=unfed | {"supply_phase_map": crossed}), 422, "bad_phase_map"
+            client.post(url, json=unfed | {"supply_phase_map": crossed}, params=await site.at()),
+            422,
+            "bad_phase_map",
         )
-        made = await ok(client.post(url, json=body | {"supply_phase_map": crossed}), 201)
+        made = await ok(
+            client.post(url, json=body | {"supply_phase_map": crossed}, params=await site.at()), 201
+        )
         assert made["supply_phase_map"] == crossed
 
     async def test_deleting_a_device_or_node_cuts_what_it_fed(self, client, site, row) -> None:
@@ -393,12 +479,12 @@ class TestSupply:
         fed = await site.device(row["id"], 1, supply_device_id=main["id"])
         backup = await site.node("backup_unit", supply_device_id=main["id"])
 
-        await ok(client.delete(f"/api/devices/{main['id']}"), 204)
+        await ok(client.delete(f"/api/devices/{main['id']}", params=await site.at()), 204)
         whole = await site.get()
         assert [(d["id"], d["supply_device_id"]) for d in whole["devices"]] == [(fed["id"], None)]
         assert {n["id"]: n["supply_device_id"] for n in whole["nodes"]}[backup["id"]] is None
 
-        await ok(client.delete(f"/api/nodes/{grid['id']}"), 204)
+        await ok(client.delete(f"/api/nodes/{grid['id']}", params=await site.at()), 204)
         whole = await site.get()
         assert [(n["id"], n["supply_node_id"]) for n in whole["nodes"]] == [
             (meter["id"], None),
@@ -415,15 +501,29 @@ class TestSupply:
         grid = await site.node("grid", name="Grid", details="3 × 25 A")
         assert (grid["name"], grid["details"], grid["group"]) == ("Grid", "3 × 25 A", None)
         changed = await ok(
-            client.put(f"/api/nodes/{grid['id']}", json={"kind": "grid", "name": "Mains"})
+            client.put(
+                f"/api/nodes/{grid['id']}",
+                json={"kind": "grid", "name": "Mains"},
+                params=await site.at(),
+            )
         )
         assert changed["name"] == "Mains"
         assert (
-            await client.post(f"/api/sites/{site.site_id}/nodes", json={"kind": "wind"})
+            await client.post(
+                f"/api/sites/{site.site_id}/nodes", json={"kind": "wind"}, params=await site.at()
+            )
         ).status_code == 422
-        await refused(client.post("/api/sites/99/nodes", json={"kind": "grid"}), 404, "not_found")
-        await refused(client.put("/api/nodes/99", json={"kind": "grid"}), 404, "not_found")
-        await refused(client.delete("/api/nodes/99"), 404, "not_found")
+        await refused(
+            client.post("/api/sites/99/nodes", json={"kind": "grid"}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
+        await refused(
+            client.put("/api/nodes/99", json={"kind": "grid"}, params=ANY_REVISION),
+            404,
+            "not_found",
+        )
+        await refused(client.delete("/api/nodes/99", params=ANY_REVISION), 404, "not_found")
 
 
 async def test_the_site_answers_with_every_derived_value(client, site) -> None:
@@ -506,9 +606,12 @@ async def test_numbers_past_the_databases_range_are_refused(client, site) -> Non
         ("POST", "/api/sites", template, "default_template_id"),
         ("PUT", f"/api/sites/{site.site_id}", template | {"revision": 1}, "default_template_id"),
     ):  # fmt: skip
-        response = await client.request(method, path, json=body)
+        response = await client.request(method, path, json=body, params=await site.at())
         assert response.status_code == 422, (method, path)
         assert [e["loc"] for e in response.json()["detail"]] == [["body", field]], (method, path)
+    response = await client.delete(f"/api/panels/{panel['id']}", params={"revision": huge})
+    assert response.status_code == 422
+    assert [e["loc"] for e in response.json()["detail"]] == [["query", "revision"]]
     response = await client.get(f"/api/sites/{site.site_id}/changes", params={"before": huge})
     assert response.status_code == 422
     assert [e["loc"] for e in response.json()["detail"]] == [["query", "before"]]
