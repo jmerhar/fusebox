@@ -231,14 +231,17 @@ class HostCheck:
     under its own name, so it is refused, setup included. A loopback host (``localhost``,
     127.0.0.1, ::1) is let through on any port, with its own origin: the container's health
     check, a reverse proxy that names the app by its address, and an SSH tunnel all send one,
-    and no page elsewhere can.
+    and no page elsewhere can. The public host is matched with or without its scheme's default
+    port, as a proxy may name it either way.
     """
 
     def __init__(self, app: ASGIApp, *, public_url: str) -> None:
         self.app = app
         parts = urlsplit(public_url)
-        self.host = parts.netloc.lower()
-        self.origin = f"{parts.scheme}://{self.host}"
+        default = {"http": 80, "https": 443}.get(parts.scheme)
+        name = parts.netloc.lower().removesuffix(f":{default}")
+        self.hosts = {name, f"{name}:{default}"} if ":" not in name.split("]")[-1] else {name}
+        self.origin = f"{parts.scheme}://{name}"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Pass on a request to the public host or a loopback one, refusing the rest."""
@@ -247,7 +250,7 @@ class HostCheck:
             return
         headers = Request(scope).headers
         host = headers.get("host", "").lower()
-        if host == self.host:
+        if host in self.hosts:
             origins = {self.origin}
         elif is_loopback(host):
             origins = {f"http://{host}", f"https://{host}"}

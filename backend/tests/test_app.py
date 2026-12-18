@@ -315,6 +315,15 @@ class TestThePublicHost:
         async with self.browser(app, self.PUBLIC) as browser:
             assert (await browser.get("/api/setup")).json() == {"required": True}
 
+    async def test_the_public_host_is_matched_with_its_default_port(self, app) -> None:
+        async with self.browser(app, self.PUBLIC) as browser:
+            for host in ("fusebox.example.com", "fusebox.example.com:443", "FUSEBOX.example.com"):
+                response = await browser.get("/api/health", headers={"host": host})
+                assert response.status_code == 200, host
+            for host in ("fusebox.example.com:80", "fusebox.example.com:8443"):
+                response = await browser.get("/api/health", headers={"host": host})
+                assert response.status_code == 400, host
+
     async def test_a_loopback_host_is_let_through(self, app) -> None:
         hosts = ("http://127.0.0.1:8000", "http://localhost:5173", "http://[::1]:8000")
         for base_url in hosts:
