@@ -361,7 +361,7 @@ class TestSupply:
 
     async def test_a_node_is_made_changed_and_deleted(self, client, site) -> None:
         grid = await site.node("grid", name="Grid", details="3 × 25 A")
-        assert (grid["name"], grid["details"], grid["group"]) == ("Grid", "3 × 25 A", "none")
+        assert (grid["name"], grid["details"], grid["group"]) == ("Grid", "3 × 25 A", None)
         changed = await ok(
             client.put(f"/api/nodes/{grid['id']}", json={"kind": "grid", "name": "Mains"})
         )
@@ -429,16 +429,25 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     assert {key: devices[lights["id"]][key] for key in expected_lights} == expected_lights
     assert devices[rcd["id"]]["protects"] == [lights["id"]]
     assert (devices[rcbo["id"]]["group"], devices[rcbo["id"]]["protecting_device_id"]) == (
-        "own",
+        rcbo["id"],
         rcbo["id"],
     )
     assert (devices[pump["id"]]["number"], devices[pump["id"]]["site_phase"]) == ("7", "L3")
-    assert devices[main["id"]]["group"] == "none" and devices[main["id"]]["group_colour"] is None
+    assert devices[main["id"]]["group"] is None and devices[main["id"]]["group_colour"] is None
     assert [p["needs_warning"] for p in whole["panels"]] == [True, True, False]
     nodes = {n["id"]: n for n in whole["nodes"]}
     assert (nodes[backup["id"]]["backed_up"], nodes[backup["id"]]["second_source"]) == (False, True)
     # The inverter feeds back through the backup unit to the grid connection.
     assert nodes[grid["id"]]["second_source"] is True
+
+
+async def test_an_rcd_added_left_of_the_others_takes_the_first_colour(client, site) -> None:
+    row = await site.row((await site.panel())["id"], 18)
+    rcds = [(await site.device(row["id"], p, "rcd", span=2))["id"] for p in (4, 8, 12)]
+    rcds.insert(0, (await site.device(row["id"], 0, "rcd", span=2))["id"])
+
+    colours = {d["id"]: d["group_colour"] for d in (await site.get())["devices"]}
+    assert [colours[i] for i in rcds] == list(PALETTE[:4])
 
 
 async def test_an_empty_phase_map_or_snapshot_is_stored_as_null(client, site, app) -> None:

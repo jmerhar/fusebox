@@ -58,7 +58,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 ## The model
 
 - **A site** is one installation, shared by everyone who can log in (no owners, no roles). It
-  names its three phases (L1–L3 by default) and holds panels, supply nodes and its history.
+  names its three phases (L1–L3 by default; distinct in any case) and holds panels, supply
+  nodes and its history.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a
@@ -71,15 +72,17 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   it is.
 - **Everything derived is computed in `topology.py` and nowhere else, and never stored.** That
   is: the protecting device (an RCBO protects itself, else the nearest RCD or RCBO upstream);
-  the group (an RCD heads its own group, an RCBO is "own", anything else takes its protecting
-  device's id, or "none") and its colour (the head's own colour, else the palette by the RCD's
-  order in the site, else `OWN_COLOUR` for an RCBO); what an RCD protects; the printed phase
-  (its own, else a single-phase supply device's, carried back through the link's map); the
-  site phase (through every map on the way up); backed up (a backup unit upstream); second
-  source (a source connected into its chain, itself included, or itself on a source's path back
-  to the grid: the connection point and everything upstream of it, through backup units); a
-  panel's warning; and the numbering. If the interface or a new endpoint needs one of these,
-  it asks the topology.
+  the group (the id of the RCD or RCBO heading it: an RCD's or RCBO's own, anything else its
+  protecting device's, or null) and its colour (the head's own colour, else for an RCD the
+  palette by its place in rail order among the site's RCDs, else `RCBO_COLOUR`); what an RCD or
+  RCBO protects (what it is the nearest RCD or RCBO upstream of, RCBOs and inner RCDs
+  included, apart from SPDs, meters and terminal blocks); the printed phase (its own, else
+  "3-phase" for 3 or 4 poles, else a single-phase supply device's, carried back through the
+  link's map); the site phase (through every map on the way up); backed up (a backup unit
+  upstream); second source (a source connected into its chain, itself included, or itself on
+  a source's path back to the grid: the connection point and everything upstream of it,
+  through backup units); a panel's warning; and the numbering. If the interface or a new
+  endpoint needs one of these, it asks the topology.
 
 ## Things worth knowing before changing anything
 

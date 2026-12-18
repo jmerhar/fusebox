@@ -37,7 +37,7 @@ describe("Site", () => {
   });
 
   it("shows a device outside any group without a colour", async () => {
-    const lone = { ...SITE_DETAIL.devices[1]!, group: "none" as const, group_colour: null };
+    const lone = { ...SITE_DETAIL.devices[1]!, group: null, group_colour: null };
     render(Site, { api: fakeApi({ "GET /sites/3": { ...SITE_DETAIL, devices: [lone] } }).api, id: 3 });
 
     await screen.findByRole("heading", { name: "Farmhouse" });

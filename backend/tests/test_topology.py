@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from fusebox.topology import OWN_COLOUR, PALETTE, Topology
+from fusebox.topology import PALETTE, RCBO_COLOUR, Topology
 
 
 @dataclass
@@ -45,6 +45,7 @@ class D:
     kind: str
     name: str = ""
     span: int = 1
+    poles: int = 1
     label: str | None = None
     phase: str | None = None
     colour: str | None = None
@@ -234,9 +235,10 @@ class TestTheFarmhouse:
         assert [t.group(dev(i)) for i in (f.kitchen, f.rcd1, f.charger, f.main)] == [
             f.rcd1,
             f.rcd1,
-            "own",
-            "none",
+            f.charger,
+            None,
         ]
+        assert t.group(node(f.backup)) is None
         # RCDs take the palette in their order across the site: RCD 3 has a colour of its own,
         # but still holds its place, so RCD 4 is the fourth colour and the annex's the fifth.
         assert t.colour(dev(f.kitchen)) == t.colour(dev(f.rcd1)) == PALETTE[0]
@@ -244,7 +246,7 @@ class TestTheFarmhouse:
         assert t.colour(dev(f.washer)) == t.colour(dev(f.rcd3)) == "#123456"
         assert t.colour(dev(f.dryer)) == PALETTE[3]
         assert t.colour(dev(f.studio)) == PALETTE[4]
-        assert t.colour(dev(f.charger)) == OWN_COLOUR
+        assert t.colour(dev(f.charger)) == RCBO_COLOUR
         assert t.colour(dev(f.main)) is None
         assert t.colour(node(f.backup)) is None
 
@@ -408,6 +410,21 @@ class TestPhases:
         # A rotation is not its own inverse, so this tells the map from its inverse.
         assert (t.printed_phase(fed), t.site_phase(fed)) == ("L2", "L3")
 
+    def test_a_device_of_three_or_four_poles_without_a_phase_is_on_all_three(self) -> None:
+        s = Installation()
+        row = s.row(s.panel(), 18)
+        feeder = s.device(row, 0, "isolator", span=2, phase="L2")
+        four = s.device(row, 2, "rcd", span=4, poles=4, supply_device_id=feeder)
+        behind = s.device(row, 6, "breaker", supply_device_id=four)
+        three = s.device(row, 7, "breaker", span=3, poles=3, supply_device_id=feeder)
+        two = s.device(row, 10, "rcd", span=2, poles=2, supply_device_id=feeder)
+        t = s.topology()
+
+        assert [t.printed_phase(i) for i in (four, three, two)] == ["3-phase", "3-phase", "L2"]
+        assert t.site_phase(four) == "3-phase"
+        # Behind a device on all three, nothing says which phase a single pole is on.
+        assert t.printed_phase(behind) is None
+
     def test_a_three_phase_supply_is_not_inherited(self) -> None:
         s = Installation()
         row = s.row(s.panel())
@@ -457,6 +474,23 @@ class TestColours:
         assert t.colour(dev(rcds[-1])) == PALETTE[0]
         assert t.colour(dev(rcds[1])) == PALETTE[1]
 
+    def test_the_palette_goes_by_rail_order_not_by_id(self) -> None:
+        s = Installation()
+        back, front = s.panel(), s.panel()
+        s.panels[0].position, s.panels[1].position = 1, 0
+        upper, lower = s.row(back), s.row(back)
+        # Made in the reverse of their rail order: the front panel's, then the back panel's
+        # upper row left to right, then its lower row.
+        rcds = [
+            s.device(lower, 0, "rcd"),
+            s.device(upper, 4, "rcd"),
+            s.device(upper, 0, "rcd"),
+            s.device(s.row(front), 0, "rcd"),
+        ]
+        t = s.topology()
+
+        assert [t.colour(dev(i)) for i in reversed(rcds)] == list(PALETTE[:4])
+
     def test_an_rcbo_with_a_colour_of_its_own_gives_it_to_what_it_feeds(self) -> None:
         s = Installation()
         row = s.row(s.panel())
@@ -466,6 +500,27 @@ class TestColours:
 
         assert (t.group(dev(fed)), t.colour(dev(fed))) == (rcbo, "#abcdef")
         assert t.protects(rcbo) == [fed]
+
+
+def test_what_an_rcd_protects_leaves_out_what_takes_no_part_in_protection() -> None:
+    s = Installation()
+    row = s.row(s.panel(), 18)
+    rcd = s.device(row, 0, "rcd", span=2)
+    fed = {"supply_device_id": rcd}
+    isolator = s.device(row, 2, "isolator", **fed)
+    breaker = s.device(row, 3, "breaker", **fed)
+    rcbo = s.device(row, 4, "rcbo", **fed)
+    inner = s.device(row, 5, "rcd", span=2, **fed)
+    for position, kind in ((7, "spd"), (8, "meter"), (9, "terminal")):
+        s.device(row, position, kind, **fed)
+    behind_rcbo = s.device(row, 10, "breaker", supply_device_id=rcbo)
+    behind_inner = s.device(row, 11, "breaker", supply_device_id=inner)
+    t = s.topology()
+
+    assert t.protects(rcd) == [isolator, breaker, rcbo, inner]
+    assert t.protects(rcbo) == [behind_rcbo]
+    assert t.protects(inner) == [behind_inner]
+    assert (t.protecting_device(dev(rcbo)), t.group(dev(rcbo))) == (rcbo, rcbo)
 
 
 def test_panels_number_apart_and_skip_empty_rows() -> None:

@@ -80,7 +80,7 @@ export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | 
     supply_node_id: null,
     supply_phase_map: null,
     protecting_device_id: null,
-    group: "none",
+    group: null,
     group_colour: null,
     backed_up: false,
     second_source: false,
@@ -118,7 +118,7 @@ export const SITE_DETAIL: SiteDetail = {
     device({ id: 22, row_id: 10, position: 3, kind: "breaker", name: "Hob", label: "Hob", display_label: "Hob", group: 20, group_colour: "#e8a33d" }),
   ],
   nodes: [
-    { id: 30, site_id: 3, kind: "grid", name: "", details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null, protecting_device_id: null, group: "none", group_colour: null, backed_up: false, second_source: false },
-    { id: 31, site_id: 3, kind: "backup_unit", name: "Box", details: "", supply_device_id: null, supply_node_id: 30, supply_phase_map: null, protecting_device_id: null, group: "none", group_colour: null, backed_up: false, second_source: true },
+    { id: 30, site_id: 3, kind: "grid", name: "", details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: false },
+    { id: 31, site_id: 3, kind: "backup_unit", name: "Box", details: "", supply_device_id: null, supply_node_id: 30, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: true },
   ],
 };

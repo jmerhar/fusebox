@@ -690,7 +690,7 @@ export interface components {
             /** Display Label */
             display_label: string;
             /** Group */
-            group: number | ("own" | "none");
+            group: number | null;
             /** Group Colour */
             group_colour: string | null;
             /** Id */
@@ -876,7 +876,7 @@ export interface components {
             /** Details */
             details: string;
             /** Group */
-            group: number | ("own" | "none");
+            group: number | null;
             /** Group Colour */
             group_colour: string | null;
             /** Id */

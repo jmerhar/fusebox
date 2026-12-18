@@ -98,8 +98,6 @@ SpdConfig = Literal["1+1", "3+1", "4+0"]
 #: A colour as "#rrggbb".
 Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 PhaseName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
-#: A device's or node's colour group: its protecting device's id, "own" for an RCBO, or "none".
-Group = int | Literal["own", "none"]
 
 
 class SiteIn(BaseModel):
@@ -266,8 +264,10 @@ class Derived(BaseModel):
     """What the supply graph says about a device or node (``topology.py`` computes it)."""
 
     protecting_device_id: int | None
-    group: Group
-    #: The label band colour of its group; None when nothing protects it.
+    #: The id of the RCD or RCBO heading its colour group (its own, for an RCD or RCBO); None
+    #: when it is in none.
+    group: int | None
+    #: The label band colour of its group; None when it is in none.
     group_colour: str | None
     backed_up: bool
     second_source: bool
@@ -284,7 +284,8 @@ class DeviceDetail(DeviceOut, Derived):
     printed_phase: str | None
     #: Its phase in the site's terms, through every phase map on the way up.
     site_phase: str | None
-    #: For an RCD or RCBO, the devices it protects, in rail order.
+    #: For an RCD or RCBO, the devices it protects, in rail order: those it is the nearest RCD
+    #: or RCBO upstream of, apart from surge protectors, meters and terminal blocks.
     protects: list[int]
 
 

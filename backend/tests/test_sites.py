@@ -56,7 +56,13 @@ class TestSites:
             {"name": "x", "phase_names": ["L1", "", "L3"]},
         ):
             assert (await client.post("/api/sites", json=body)).status_code == 422, body
-        for names in (["L1", "L1", "L3"], ["L1", "3-phase", "L3"], ["R", " R ", "T"]):
+        for names in (
+            ["L1", "L1", "L3"],
+            ["L1", "3-phase", "L3"],
+            ["R", " R ", "T"],
+            ["a", "A", "B"],
+            ["L1", "3-Phase", "L3"],
+        ):
             body = {"name": "x", "phase_names": names}
             await refused(client.post("/api/sites", json=body), 422, "bad_phase_names")
 

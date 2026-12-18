@@ -32,8 +32,10 @@ class Invalid(Exception):
 
 
 def check_phase_names(names: Sequence[str]) -> None:
-    """Three different names, none of them the word for all three phases."""
-    if len(set(names)) != len(names) or THREE_PHASE in names:
+    """Three names that differ in more than case, none of them the word for all three phases
+    in any case."""
+    folded = [name.casefold() for name in names]
+    if len(set(folded)) != len(folded) or THREE_PHASE in folded:
         raise Invalid("bad_phase_names")
 
 

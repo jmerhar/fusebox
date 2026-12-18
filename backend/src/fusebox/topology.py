@@ -18,13 +18,17 @@ from typing import Literal, Protocol
 
 #: One element of the supply graph.
 type Ref = tuple[Literal["device", "node"], int]
-#: A device's colour group: its protecting RCD's id, "own" for an RCBO, or "none".
-type Group = int | Literal["own", "none"]
+#: A device's colour group: the id of the RCD or RCBO that heads it, or None outside any group.
+type Group = int | None
 
 #: A device's phase when it takes all three.
 THREE_PHASE = "3-phase"
 #: Devices that protect the circuits behind them, and give them their colour group.
 PROTECTIVE_KINDS = frozenset({"rcd", "rcbo"})
+#: Devices that take no part in protection, which no RCD or RCBO lists as protected.
+UNPROTECTED_KINDS = frozenset({"spd", "meter", "terminal"})
+#: Devices of this many poles or more take all three phases.
+THREE_PHASE_POLES = 3
 #: Devices the panel's numbering counts as circuits.
 CIRCUIT_KINDS = frozenset({"breaker", "rcbo"})
 #: Nodes that generate or store power; their supply link is what they are connected into.
@@ -41,8 +45,8 @@ PALETTE = (
     "#e58fc0",
     "#b38b5d",
 )
-#: The band of an RCBO, which forms a group of its own, unless it has a colour of its own.
-OWN_COLOUR = "#a3a8ae"
+#: The band of an RCBO's group, unless the RCBO has a colour of its own.
+RCBO_COLOUR = "#a3a8ae"
 
 
 class PanelLike(Protocol):
@@ -77,6 +81,7 @@ class DeviceLike(Supplied, Protocol):
 
     row_id: int
     position: int
+    poles: int
     label: str | None
     name: str
     phase: str | None
@@ -145,75 +150,83 @@ class Topology:
         """Whether following ``ref``'s supply links leads back to it."""
         return ref in self.upstream(ref)
 
-    def protecting_device(self, ref: Ref) -> int | None:
-        """The id of the RCD or RCBO that protects ``ref``: an RCBO itself, else the nearest one
-        upstream, or None when nothing upstream is one."""
-        if ref[0] == "device" and self.devices[ref[1]].kind == "rcbo":
-            return ref[1]
+    def protector_upstream(self, ref: Ref) -> int | None:
+        """The id of the nearest RCD or RCBO upstream of ``ref``, not counting ``ref`` itself,
+        or None when there is none."""
         for kind, ident in self.upstream(ref):
             if kind == "device" and self.devices[ident].kind in PROTECTIVE_KINDS:
                 return ident
         return None
 
-    def group(self, ref: Ref) -> Group:
-        """The colour group ``ref`` belongs to.
+    def protecting_device(self, ref: Ref) -> int | None:
+        """The id of the RCD or RCBO that protects ``ref``: an RCBO itself, else the nearest one
+        upstream, or None when nothing upstream is one."""
+        if ref[0] == "device" and self.devices[ref[1]].kind == "rcbo":
+            return ref[1]
+        return self.protector_upstream(ref)
 
-        An RCBO is a group of its own ("own"), and an RCD heads the group it protects, so its
-        own label carries that group's colour; anything else takes its protecting device's
-        group, its id, or "none" when nothing protects it.
+    def group(self, ref: Ref) -> Group:
+        """The colour group ``ref`` belongs to: the id of the RCD or RCBO that heads it.
+
+        An RCD or an RCBO heads its own group, so its label carries that group's colour;
+        anything else is in its protecting device's group, or in none (None).
         """
-        if ref[0] == "device":
-            kind = self.devices[ref[1]].kind
-            if kind == "rcbo":
-                return "own"
-            if kind == "rcd":
-                return ref[1]
-        protecting = self.protecting_device(ref)
-        return "none" if protecting is None else protecting
+        if ref[0] == "device" and self.devices[ref[1]].kind in PROTECTIVE_KINDS:
+            return ref[1]
+        return self.protecting_device(ref)
 
     def colour(self, ref: Ref) -> str | None:
-        """The label band colour of ``ref``'s group, or None when it has no group.
+        """The label band colour of ``ref``'s group, or None when it is in none.
 
-        The group's head (the RCD, or the RCBO for "own") decides it: its own colour when it has
-        one, else for an RCD the palette's colour by the RCD's order in the site, and for an
-        RCBO ``OWN_COLOUR``.
+        The group's head decides it: its own colour when it has one, else for an RCD the
+        palette's colour by the RCD's place in rail order among the site's RCDs, and for an
+        RCBO ``RCBO_COLOUR``.
         """
         group = self.group(ref)
-        if group == "none":
+        if group is None:
             return None
-        head = self.devices[ref[1] if group == "own" else group]
+        head = self.devices[group]
         if head.colour:
             return head.colour
         if head.kind == "rcd":
             rcds = [device.id for device in self.rail_order() if device.kind == "rcd"]
             return PALETTE[rcds.index(head.id) % len(PALETTE)]
-        return OWN_COLOUR
+        return RCBO_COLOUR
 
     def protects(self, device_id: int) -> list[int]:
         """The ids of the devices ``device_id`` protects, in rail order; empty unless it is an
-        RCD or an RCBO. An RCBO's own circuit is not counted."""
+        RCD or an RCBO.
+
+        Those are the devices it is the nearest RCD or RCBO upstream of, an RCBO or an inner
+        RCD among them, but not the kinds that take no part in protection
+        (``UNPROTECTED_KINDS``). An RCBO's own circuit is not counted.
+        """
         return [
             device.id
             for device in self.rail_order()
-            if device.id != device_id and self.protecting_device(("device", device.id)) == device_id
+            if device.id != device_id
+            and device.kind not in UNPROTECTED_KINDS
+            and self.protector_upstream(("device", device.id)) == device_id
         ]
 
     def printed_phase(self, device_id: int) -> str | None:
         """The phase ``device_id`` is on as printed in its own panel.
 
-        Its own phase when it has one, else the effective phase of the device it is fed from
-        when that is a single phase (a breaker behind a 2-pole RCD on L3 is on L3), carried back
-        through the link's phase map when the link has one. None when nothing says.
+        Its own phase when it has one; else "3-phase" when it has three or four poles; else the
+        effective phase of the device it is fed from when that is a single phase (a breaker
+        behind a 2-pole RCD on L3 is on L3), carried back through the link's phase map when the
+        link has one. None when nothing says.
         """
         chain = [self.devices[device_id]]
         for kind, ident in self.upstream(("device", device_id)):
             if kind != "device":
                 break
             chain.append(self.devices[ident])
-        depth = next((i for i, device in enumerate(chain) if device.phase is not None), None)
+        phases = [_own_phase(device) for device in chain]
+        depth = next((i for i, phase in enumerate(phases) if phase is not None), None)
         if depth is None:
             return None
-        phase = chain[depth].phase
+        phase = phases[depth]
         if depth == 0:
             return phase
         if phase not in self.phase_names:
@@ -340,3 +353,11 @@ class Topology:
                 else:
                     numbers[device.id] = None
         return numbers
+
+
+def _own_phase(device: DeviceLike) -> str | None:
+    """The phase a device says it is on without its supply: its own, else "3-phase" for one of
+    three or four poles, else None."""
+    if device.phase is None and device.poles >= THREE_PHASE_POLES:
+        return THREE_PHASE
+    return device.phase
