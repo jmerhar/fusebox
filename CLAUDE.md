@@ -200,7 +200,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `at` answers it beside `detail`: where in the body the rule is broken, a path like FastAPI's
   `loc` without its leading `"body"`. A request FastAPI cannot validate gets its usual 422, a
   `detail` list of errors, each without its `input` and `ctx`, which may hold NaN, an exception
-  or nesting too deep to encode.
+  or nesting too deep to encode. Request bodies are strict (`schemas.In`, which every request
+  model and the document's parts take): a number or a switch sent as text, or a number sent as
+  a switch, is refused rather than converted, while a float takes a whole number. The
+  prototype's data file is read leniently (`prototype.Lenient`), as the prototype wrote it.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
   `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails

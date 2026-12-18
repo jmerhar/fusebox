@@ -21,19 +21,27 @@ class Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class In(BaseModel):
+    """A request body, taken strictly: a number only as a JSON number and a switch only as
+    true or false, so text such as "12" or "true", or a number for a switch, is refused with
+    422 rather than converted. A float takes a whole number too."""
+
+    model_config = ConfigDict(strict=True)
+
+
 class SetupState(BaseModel):
     """Whether the first account still has to be made."""
 
     required: bool
 
 
-class SetupIn(BaseModel):
+class SetupIn(In):
     name: str = Field(min_length=1, max_length=100)
     login: str = Field(min_length=1, max_length=100)
     password: str = Field(max_length=200)
 
 
-class LoginIn(BaseModel):
+class LoginIn(In):
     login: str = Field(max_length=100)
     password: str = Field(max_length=200)
 
@@ -46,11 +54,11 @@ class Me(BaseModel):
     login: str
 
 
-class MeUpdate(BaseModel):
+class MeUpdate(In):
     name: str = Field(min_length=1, max_length=100)
 
 
-class PasswordChange(BaseModel):
+class PasswordChange(In):
     current: str = Field(max_length=200)
     new: str = Field(max_length=200)
 
@@ -70,14 +78,14 @@ class PasskeyOut(Out):
     last_used_at: datetime | None
 
 
-class PasskeyIn(BaseModel):
+class PasskeyIn(In):
     """A passkey to add: the authenticator's answer, as the browser serialises it."""
 
     label: str = Field(min_length=1, max_length=100)
     credential: dict[str, Any]
 
 
-class PasskeyLogin(BaseModel):
+class PasskeyLogin(In):
     credential: dict[str, Any]
 
 
@@ -106,7 +114,7 @@ Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 PhaseName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 
 
-class SiteFields(BaseModel):
+class SiteFields(In):
     """A site's own settings: what ``SiteIn`` takes apart from its sticker template, and what an
     exported site carries."""
 
@@ -171,7 +179,7 @@ class SiteOut(Out):
     updated_at: datetime
 
 
-class PanelFields(BaseModel):
+class PanelFields(In):
     """A panel apart from its place among the site's panels."""
 
     name: str = Field(min_length=1, max_length=100)
@@ -193,7 +201,7 @@ class PanelIn(PanelFields):
     position: int | None = Field(None, ge=0, le=MAX_INT)
 
 
-class RowFields(BaseModel):
+class RowFields(In):
     """A row apart from its place in the panel."""
 
     modules: int = Field(ge=1, le=200)
@@ -209,7 +217,7 @@ class RowIn(RowFields):
     position: int | None = Field(None, ge=0, le=MAX_INT)
 
 
-class OrderIn(BaseModel):
+class OrderIn(In):
     """A new order for a site's panels or a panel's rows: each of their ids once, first to last."""
 
     ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(max_length=1000)
@@ -252,7 +260,7 @@ class PanelDetail(PanelOut):
     rows: list[RowOut]
 
 
-class SupplyIn(BaseModel):
+class SupplyIn(In):
     """What a device or node is fed from: a device or a node of the same site, or nothing."""
 
     supply_device_id: int | None = None
@@ -261,7 +269,7 @@ class SupplyIn(BaseModel):
     supply_phase_map: dict[str, str] | None = None
 
 
-class DeviceFields(BaseModel):
+class DeviceFields(In):
     """A device apart from its row and its supply: its place along the rail and what it is."""
 
     #: The first module it occupies, counted from 0 at the rail's left end.
@@ -357,7 +365,7 @@ class DeviceDetail(DeviceOut, Derived):
     protects: list[int]
 
 
-class NodeFields(BaseModel):
+class NodeFields(In):
     """Supply equipment apart from its supply."""
 
     kind: NodeKind
@@ -395,7 +403,7 @@ class SiteDetail(SiteOut):
     nodes: list[NodeDetail]
 
 
-class TemplateIn(BaseModel):
+class TemplateIn(In):
     """A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page."""
 
     name: str = Field(min_length=1, max_length=100)

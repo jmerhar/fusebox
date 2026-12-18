@@ -238,6 +238,20 @@ class TestSmallFiles:
         assert site["show_details"] is True
         assert report == []
 
+    async def test_numbers_and_switches_written_as_text_are_read(self, client, user) -> None:
+        # The file is the prototype's, read leniently; only the API's own bodies are strict.
+        rows = [{"cells": "A1", "h": "45", "print": "false"}]
+        text = data_file([circuit("A1")], rows, mw="18", details="false", offX="2.5")
+        site, report = await imported_site(client, text)
+        [panel] = site["panels"]
+        assert (panel["module_width_mm"], site["show_details"], site["nudge_x_mm"]) == (
+            18.0,
+            False,
+            2.5,
+        )
+        assert (panel["rows"][0]["label_height_mm"], panel["rows"][0]["print"]) == (45.0, False)
+        assert report == []
+
     async def test_unusable_widths_and_heights_take_the_defaults(self, client, user) -> None:
         text = data_file(
             [circuit("A1")], [{"panel": "P", "h": 0, "cells": "A1"}, {"panel": "P", "h": 301}], mw=0

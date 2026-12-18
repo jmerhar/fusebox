@@ -22,6 +22,7 @@ from pydantic_core import PydanticCustomError
 
 from .schemas import (
     DeviceFields,
+    In,
     NodeFields,
     PanelFields,
     RowFields,
@@ -38,8 +39,9 @@ VERSION = 1
 Key = Annotated[str, StringConstraints(min_length=1, max_length=50)]
 
 
-class Strict(BaseModel):
-    """A part of a document, which refuses a field it does not know rather than drop it."""
+class Strict(In):
+    """A part of a document, which refuses a field it does not know rather than drop it, and
+    takes its numbers and switches strictly (``In``)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -113,7 +115,7 @@ class SiteDocument(Strict):
         return value
 
 
-class PrototypeIn(BaseModel):
+class PrototypeIn(In):
     """The prototype's data file, as text, and the name of the site to make from it."""
 
     text: str = Field(max_length=2_000_000)

@@ -505,6 +505,14 @@ class TestRefusals:
             "body", "panels", 1, "rows", 0, "devices", 1, "position"
         ]  # fmt: skip
 
+    async def test_numbers_and_switches_written_as_text(self, client, document) -> None:
+        for field, text in (("modules", "6"), ("print", "true"), ("label_height_mm", "40")):
+            broken = copy.deepcopy(document)
+            broken["panels"][1]["rows"][0][field] = text
+            response = await client.post("/api/sites/import", json=broken)
+            assert response.status_code == 422, field
+            assert response.json()["detail"][0]["loc"] == ["body", "panels", 1, "rows", 0, field]
+
     async def test_a_key_used_twice(self, client, document) -> None:
         device_named(document, "Hob")["key"] = "d2"
         await refused_at(

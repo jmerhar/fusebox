@@ -713,6 +713,43 @@ async def test_a_panels_backed_up_and_warning_are_answered_apart(site) -> None:
     assert [p["backup_sourced"] for p in panels] == [False, False]
 
 
+async def test_numbers_and_switches_given_as_text_are_refused(client, site) -> None:
+    panel = await site.panel()
+    row = await site.row(panel["id"])
+    device = await site.device(row["id"], 0)
+    sites, rows, devices = f"/api/sites/{site.site_id}", f"/api/rows/{row['id']}", "/api/devices"
+    placed = {"row_id": row["id"], "kind": "breaker", "position": 1}
+    supplied = placed | {"supply_device_id": str(device["id"])}
+    template = {"name": "T", "page_width_mm": 100, "page_height_mm": 100}
+    template |= {"label_width_mm": 50, "label_height_mm": 50, "columns": "2", "rows": 2}
+    for method, path, body, loc in (
+        ("POST", f"/api/panels/{panel['id']}/rows", {"modules": "12"}, ["modules"]),
+        ("PUT", rows, {"modules": 12.0}, ["modules"]),
+        ("PUT", rows, {"modules": True}, ["modules"]),
+        ("PUT", rows, {"modules": 12, "print": "true"}, ["print"]),
+        ("PUT", rows, {"modules": 12, "print": 1}, ["print"]),
+        ("POST", f"{sites}/panels", {"name": "P", "module_width_mm": "17.5"}, ["module_width_mm"]),
+        ("POST", f"{sites}/devices", placed | {"position": "1"}, ["position"]),
+        ("PUT", f"{devices}/{device['id']}", placed | {"spd_signalling": 0}, ["spd_signalling"]),
+        ("PUT", f"{devices}/{device['id']}", supplied, ["supply_device_id"]),
+        ("PUT", f"{sites}/panels/order", {"ids": [str(panel["id"])]}, ["ids", 0]),
+        ("PUT", sites, {"name": "S", "revision": "3"}, ["revision"]),
+        ("PUT", sites, {"name": "S", "show_phase": "no", "revision": 3}, ["show_phase"]),
+        ("POST", "/api/templates", template, ["columns"]),
+    ):  # fmt: skip
+        response = await client.request(method, path, json=body, params=await site.at())
+        assert response.status_code == 422, (method, path, body)
+        assert [e["loc"] for e in response.json()["detail"]] == [["body", *loc]], (path, body)
+    # A whole number is a number of millimetres too.
+    made = await ok(
+        client.post(
+            f"{sites}/panels", json={"name": "P", "module_width_mm": 18}, params=await site.at()
+        ),
+        201,
+    )
+    assert made["module_width_mm"] == 18.0
+
+
 async def test_numbers_past_the_databases_range_are_refused(client, site) -> None:
     huge = 10**30
     panel = await site.panel()
