@@ -349,6 +349,7 @@ describe("Editing a device", () => {
     expect(field("Name").value).toBe("Cooker");
     const held = document.querySelector(".held") as HTMLElement;
     expect(held.inert).toBe(true);
+    expect(document.activeElement).toBe(within(alert!).getByRole("button", { name: "Fetch it again" }));
 
     // The copy may be out of date, so the next change is not sent, and its field goes back.
     await enter("Rating", "B20");

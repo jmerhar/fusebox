@@ -24,6 +24,14 @@
   const editor = $derived(new SiteEditor(api, id, confirmDelete));
   /** The name of the panel being added. */
   let panelName = $state("");
+  /** The button that fetches the site again after a fetch failed. */
+  let retry = $state<HTMLButtonElement>();
+
+  // The editing parts are held out of reach while the site could not be fetched, which takes the
+  // focus from whatever had it: it goes to the button that fetches the site again.
+  $effect(() => {
+    retry?.focus();
+  });
 
   /** Add a panel by the name typed, and clear the field. */
   async function addPanel(event: SubmitEvent): Promise<void> {
@@ -40,7 +48,7 @@
 {#if editor.stale}
   <div role="alert" class="alert bad editor-alert stale">
     <p>The site could not be fetched again, so what is shown may be out of date, and nothing can be changed until it is: {editor.stale}</p>
-    <button type="button" class="secondary small" onclick={() => editor.retry()}>Fetch it again</button>
+    <button type="button" class="secondary small" bind:this={retry} onclick={() => editor.retry()}>Fetch it again</button>
   </div>
 {/if}
 <p role="status" class="editor-alert" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
