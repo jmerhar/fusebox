@@ -114,6 +114,11 @@ describe("split", () => {
   it("puts a device wider than a part alone", () => {
     expect(split(run(1, 12, 1), 10).map(spans)).toEqual([[1], [12], [1]]);
   });
+
+  it("makes no more parts than the run needs when an early cut leaves a part short", () => {
+    // 6 modules where 4 fit: 2 then 3 + 1, not a third part for the last device.
+    expect(split(run(2, 3, 1), 4).map(spans)).toEqual([[2], [3, 1]]);
+  });
 });
 
 describe("pieces", () => {
@@ -295,6 +300,14 @@ describe("pack and layout", () => {
       "Panel 1 · Row 1 · module 5",
     ]);
     expect(layout(siteOf([[{ modules: 2, height: 60, spans: [1] }]]), LETTER).tooLarge).toHaveLength(1);
+  });
+
+  it("leaves out a warning sticker on a label too short for any", () => {
+    const site = siteOf([[{ modules: 4, spans: [1] }]], { warning: [0] });
+    // 7 mm of label leaves 3 mm of room, less than the caption alone.
+    const { pages, tooLarge } = layout(site, { ...LETTER, label_height_mm: 7 });
+    expect(tooLarge.map((p) => p.kind)).toEqual(["strip", "warning"]);
+    expect(pages).toEqual([]);
   });
 
   it("prints nothing for a site with nothing to print", () => {

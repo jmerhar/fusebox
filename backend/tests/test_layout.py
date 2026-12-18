@@ -596,6 +596,21 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     assert nodes[grid["id"]]["second_source"] is True
 
 
+async def test_a_panels_backed_up_and_warning_are_answered_apart(site) -> None:
+    """Grid → a backup unit with no source in it → the house; grid → the workshop, with a
+    generator connected into its breaker."""
+    grid = await site.node("grid")
+    backup = await site.node("backup_unit", supply_node_id=grid["id"])
+    house, workshop = await site.panel("House"), await site.panel("Workshop")
+    await site.device((await site.row(house["id"]))["id"], 0, supply_node_id=backup["id"])
+    welder = await site.device((await site.row(workshop["id"]))["id"], 0, supply_node_id=grid["id"])
+    await site.node("generator", supply_device_id=welder["id"])
+
+    panels = (await site.get())["panels"]
+
+    assert [(p["backed_up"], p["needs_warning"]) for p in panels] == [(True, False), (False, True)]
+
+
 async def test_numbers_past_the_databases_range_are_refused(client, site) -> None:
     huge = 10**30
     panel = await site.panel()

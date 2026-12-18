@@ -393,6 +393,23 @@ def test_a_panel_names_only_the_sources_behind_it() -> None:
     assert not any(t.panel_backed_up(p) for p in (main, garage, shed, barn))
 
 
+def test_a_panel_partly_behind_a_backup_unit_is_backed_up() -> None:
+    """One panel holds the main switch, ahead of the backup unit, and the house switch behind
+    it; a second panel is fed from the main switch alone."""
+    s = Installation()
+    hall, garage = s.panel(), s.panel()
+    hall_row = s.row(hall)
+    grid = s.node("grid")
+    main = s.device(hall_row, 0, "isolator", span=2, supply_node_id=grid)
+    backup = s.node("backup_unit", supply_device_id=main)
+    house = s.device(hall_row, 2, "isolator", span=2, supply_node_id=backup)
+    s.device(s.row(garage), 0, "breaker", supply_device_id=main)
+    t = s.topology()
+
+    assert (t.backed_up(dev(main)), t.backed_up(dev(house))) == (False, True)
+    assert (t.panel_backed_up(hall), t.panel_backed_up(garage)) == (True, False)
+
+
 class TestTheChain:
     def test_follows_devices_and_nodes_nearest_first(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
