@@ -166,7 +166,7 @@ async def remove(
             recorder.updated(entity, item, before)
     await db.flush()
     topology = state.topology()
-    doomed_devices.sort(key=lambda device: -len(topology.upstream(("device", device.id))))
+    doomed_devices.sort(key=lambda device: -topology.depth(("device", device.id)))
     for entity, item in [
         *(("device", device) for device in doomed_devices),
         *(("node", node) for node in doomed_nodes),

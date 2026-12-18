@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from fusebox.state import SiteState
+from fusebox.api.views import derived, panel_derived
+from fusebox.diagram import layout
 from fusebox.topology import PALETTE, RCBO_COLOUR, Topology
-from fusebox.validation import Lookup
 
 
 @dataclass
@@ -456,6 +456,15 @@ class TestTheChain:
         assert t.upstream(node(f.grid)) == []
         assert t.parent(dev(f.main)) == node(f.meter)
 
+    def test_downstream_is_everything_fed_through_an_element(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        fed = t.downstream(dev(f.annex_switch))
+        circuits = (f.studio, f.heater, f.shed, f.pump)
+        assert fed == {dev(f.annex_main), dev(f.annex_rcd), *(dev(i) for i in circuits)}
+        assert t.downstream(dev(f.annex_switch)) is fed
+        assert t.downstream(dev(f.studio)) == set()
+
     def test_a_link_to_something_the_site_does_not_hold_is_no_link(self) -> None:
         s = Installation()
         row = s.row(s.panel())
@@ -475,13 +484,13 @@ class TestTheChain:
         t = s.topology()
 
         assert t.upstream(dev(first)) == [dev(second), node(1), dev(first)]
-        assert t.in_cycle(dev(first))
-        assert t.in_cycle(node(1))
-        assert not t.in_cycle(dev(outside))
+        assert dev(first) in t.in_cycles
+        assert node(1) in t.in_cycles
+        assert dev(outside) not in t.in_cycles
         assert t.protecting_device(dev(outside)) is None
         assert t.site_phase(first) == "L2"
 
-    def test_the_checks_find_the_cycles_the_topology_finds(self) -> None:
+    def test_the_cycles_found_in_one_walk_are_those_each_walk_closes(self) -> None:
         # A cycle through a node, a device feeding itself and a pair feeding each other, with
         # chains leading into them, met before the cycles they lead into, and one apart.
         s = Installation()
@@ -497,12 +506,10 @@ class TestTheChain:
         s.device(row, 7, "breaker", supply_node_id=2)
         s.node("grid")
         t = s.topology()
-        state = SiteState(s, s.panels, s.rows, s.devices, s.nodes)  # type: ignore[arg-type]
         refs = [dev(d.id) for d in s.devices] + [node(n.id) for n in s.nodes]
 
-        found = Lookup(state).in_cycles
-        assert found == {ref for ref in refs if t.in_cycle(ref)}
-        assert found == {dev(2), node(1), dev(3), dev(4), dev(6), dev(7)}
+        assert t.in_cycles == {ref for ref in refs if ref in t.upstream(ref)}
+        assert t.in_cycles == {dev(2), node(1), dev(3), dev(4), dev(6), dev(7)}
 
     def test_sources_on_and_off_cycles_are_behind_what_the_rule_says(self) -> None:
         # The cycles above, with a branch off each, and a source connected into a cycle, into a
@@ -614,6 +621,22 @@ class TestPhases:
 
         assert s.topology().site_phase(fed) == "S"
 
+    def test_the_maps_of_every_link_on_the_way_up_apply_nearest_first(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        feeder = s.device(row, 0, "isolator", span=3, poles=3)
+        rotated = {"L1": "L2", "L2": "L3", "L3": "L1"}
+        swapped = {"L1": "L3", "L2": "L2", "L3": "L1"}
+        middle = s.device(
+            row, 3, "isolator", span=3, poles=3, supply_device_id=feeder, supply_phase_map=swapped
+        )
+        fed = s.device(row, 6, "breaker", phase="L1", supply_device_id=middle,
+                       supply_phase_map=rotated)  # fmt: skip
+
+        # Its own rotation first (L1 to L2), then the middle's swap (L2 stays L2); the other
+        # way round, L1 would come out.
+        assert s.topology().site_phase(fed) == "L2"
+
 
 class TestColours:
     def test_the_palette_repeats_after_its_last_colour(self) -> None:
@@ -686,3 +709,91 @@ def test_panels_number_apart_and_skip_empty_rows() -> None:
 
     assert [t.number(a), t.number(b), t.number(c)] == ["1", "11", "9"]
     assert [d.id for d in t.rail_order()] == [a, c, b]
+
+
+class Watched:
+    """A record that counts every read of its fields into ``reads``."""
+
+    def __init__(self, record: object, reads: list[int]) -> None:
+        self._record = record
+        self._reads = reads
+
+    def __getattr__(self, name: str) -> Any:
+        """The record's field, counted."""
+        self._reads[0] += 1
+        return getattr(self._record, name)
+
+
+class TestScale:
+    """Deriving every value of a site reads each record a bounded number of times, however deep
+    its supply chains run: the work grows with the site, not with its size times its depth."""
+
+    #: The most reads of the site's records per device or node: about twice what it takes,
+    #: and a tenth of what one walk up the chain for each element reads at this depth.
+    READS_PER_ELEMENT = 100
+    #: Devices in each site, half the most a site holds.
+    SIZE = 1000
+
+    @staticmethod
+    def reads(s: Installation) -> float:
+        """The reads of ``s``'s records, per device and node, that deriving everything the API
+        answers takes, and laying out the wiring diagram."""
+        count = [0]
+
+        def watched[T](records: list[T]) -> list[T]:
+            return [Watched(record, count) for record in records]  # type: ignore[misc]
+
+        t = Topology(
+            s.phase_names,
+            watched(s.panels),
+            watched(s.rows),
+            watched(s.devices),
+            watched(s.nodes),
+        )
+        for device in t.rail_order():
+            derived(t, dev(device.id))
+        for item in s.nodes:
+            derived(t, node(item.id))
+        for panel in s.panels:
+            panel_derived(t, panel.id)
+        layout(t)
+        return count[0] / (len(s.devices) + len(s.nodes))
+
+    def site(self, deep: bool) -> tuple[Installation, int]:
+        """A site of ``SIZE`` devices over ten panels behind a backup unit, with a battery
+        connected into its last device, and every third link crossing phases: one chain, each
+        device fed from the one before (``deep``), or every device fed from the first. Returns
+        the site and its last device."""
+        s = Installation()
+        grid = s.node("grid")
+        backup = s.node("backup_unit", supply_node_id=grid)
+        panels = [s.panel() for _ in range(10)]
+        rotated = {"L1": "L2", "L2": "L3", "L3": "L1"}
+        first = last = 0
+        for index in range(self.SIZE):
+            if index % 20 == 0:
+                row = s.row(panels[index // 20 % 10], 20)
+            supply = {"supply_device_id": last if deep else first} if index else {}
+            last = s.device(
+                row, index % 20, "rcd" if index == 0 else "breaker",
+                phase="L1" if index == 0 else None,
+                supply_node_id=None if index else backup,
+                supply_phase_map=rotated if index % 3 == 1 else None,
+                **supply,
+            )  # fmt: skip
+            first = first or last
+        s.node("battery", supply_device_id=last)
+        return s, last
+
+    def test_a_chain_as_deep_as_the_site_costs_what_a_wide_site_does(self) -> None:
+        deep, last = self.site(deep=True)
+        wide, _ = self.site(deep=False)
+        t = deep.topology()
+
+        assert t.depth(dev(last)) == self.SIZE + 1
+        assert t.protecting_device(dev(last)) == 1
+        # 999 links, every third crossing phases: 333 rotations of L1, a whole number of turns.
+        assert (t.printed_phase(last), t.site_phase(last)) == ("L1", "L1")
+        assert t.sources(dev(1)) == [3]
+        assert self.reads(deep) <= self.READS_PER_ELEMENT
+        assert self.reads(wide) <= self.READS_PER_ELEMENT

@@ -165,6 +165,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   devices and 200 nodes (`validation.MAX_DEVICES`, `MAX_NODES`), many times a large house;
   creating one past that is refused, and so is an import holding more. Checks of many records
   at once (an import) share one `validation.Lookup`, so they gather the site's indexes once.
+- **Deriving a whole site takes time in proportion to its size, however deep its chains run.**
+  A `Topology` keeps what it works out for each element: a value that follows from what feeds
+  an element goes through `Topology._fold`, which works it out once per element from the top
+  of the chain down, and what is gathered over the whole site (what each RCD protects, the
+  sources behind each element) is gathered in one pass. Never walk `upstream` for every
+  element. `TestScale` in `test_topology.py` counts the reads of the records for a chain as
+  deep as a site allows and fails when that grows with the depth. Cycle detection is
+  `Topology.in_cycles`, which the supply check reads too.
 - **Writes to a site run one at a time.** A write's first statement takes SQLite's write lock
   (`editing.lock`, a no-op `UPDATE site` on its site), and only then does it read anything it
   checks; `editing.load` and `load_holding` do both, and undo calls `lock`. A second write waits

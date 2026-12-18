@@ -15,13 +15,17 @@ devices and nodes number their ids apart.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import cached_property
 from typing import Literal, Protocol
 
 #: One element of the supply graph.
 type Ref = tuple[Literal["device", "node"], int]
 #: A device's colour group: the id of the RCD or RCBO that heads it, or None outside any group.
 type Group = int | None
+#: How ``Topology._fold`` works out an element's value: from the element, what feeds it, and the
+#: value of that (None for both at the top of a chain).
+type Step[T] = Callable[[Ref, Ref | None, T | None], T]
 
 #: A device's phase when it takes all three.
 THREE_PHASE = "3-phase"
@@ -94,8 +98,11 @@ class Topology:
     """A site's derived values, over its loaded panels, rows, devices and nodes.
 
     Built once per read of a site and queried for each element; it holds the lookups the
-    queries share. Supply links to an element the site does not hold are treated as no link,
-    and a cycle in the links ends a walk where it closes, so a damaged graph still answers.
+    queries share. What one element's value takes from what feeds it is worked out once per
+    element and kept (``_fold``), so deriving every value of a site costs time in proportion to
+    its size, however deep its supply chains run. Supply links to an element the site does not
+    hold are treated as no link, and a cycle in the links ends a walk where it closes, so a
+    damaged graph still answers.
     """
 
     def __init__(
@@ -111,7 +118,15 @@ class Topology:
         self.rows = {row.id: row for row in rows}
         self.devices = {device.id: device for device in devices}
         self.nodes = {node.id: node for node in nodes}
+        self._parents: dict[Ref, Ref | None] = {}
         self._upstream: dict[Ref, list[Ref]] = {}
+        self._downstream: dict[Ref, frozenset[Ref]] = {}
+        self._depths: dict[Ref, int] = {}
+        self._protectors: dict[Ref, int | None] = {}
+        self._backed: dict[Ref, bool] = {}
+        self._behind_sourced: dict[Ref, bool] = {}
+        self._phases: dict[Ref, str | None] = {}
+        self._site_maps: dict[Ref, dict[str, str | None] | None] = {}
         self._order: list[DeviceLike] | None = None
         self._numbers: dict[int, str | None] | None = None
         self._entries: list[tuple[Ref, int]] | None = None
@@ -126,18 +141,22 @@ class Topology:
 
     def parent(self, ref: Ref) -> Ref | None:
         """What ``ref`` is fed from (or, for a source, connected into), if anything."""
-        item = self.item(ref)
-        if item.supply_device_id is not None and item.supply_device_id in self.devices:
-            return ("device", item.supply_device_id)
-        if item.supply_node_id is not None and item.supply_node_id in self.nodes:
-            return ("node", item.supply_node_id)
-        return None
+        if ref not in self._parents:
+            item = self.item(ref)
+            found: Ref | None = None
+            if item.supply_device_id is not None and item.supply_device_id in self.devices:
+                found = ("device", item.supply_device_id)
+            elif item.supply_node_id is not None and item.supply_node_id in self.nodes:
+                found = ("node", item.supply_node_id)
+            self._parents[ref] = found
+        return self._parents[ref]
 
     def upstream(self, ref: Ref) -> list[Ref]:
         """The chain ``ref`` is fed through, nearest first, not counting ``ref`` itself.
 
         On a cycle the walk stops where it closes, so ``ref`` appears in its own chain exactly
-        when it lies on one (``in_cycle``).
+        when it lies on one (``in_cycles``). It takes time in proportion to the chain's length;
+        the queries that every element is asked go through ``_fold`` instead.
         """
         if ref not in self._upstream:
             chain: list[Ref] = []
@@ -150,9 +169,62 @@ class Topology:
             self._upstream[ref] = chain
         return self._upstream[ref]
 
-    def in_cycle(self, ref: Ref) -> bool:
-        """Whether following ``ref``'s supply links leads back to it."""
-        return ref in self.upstream(ref)
+    @cached_property
+    def in_cycles(self) -> frozenset[Ref]:
+        """Every device and node whose supply links lead back to it, found in one walk over
+        the site, each link followed once."""
+        refs: list[Ref] = [("device", ident) for ident in self.devices]
+        refs.extend(("node", ident) for ident in self.nodes)
+        walking, done = 1, 2
+        seen: dict[Ref, int] = {}
+        found: set[Ref] = set()
+        for start in refs:
+            walk: list[Ref] = []
+            ref: Ref | None = start
+            while ref is not None and ref not in seen:
+                seen[ref] = walking
+                walk.append(ref)
+                ref = self.parent(ref)
+            if ref is not None and seen[ref] == walking:
+                found.update(walk[walk.index(ref) :])
+            for walked in walk:
+                seen[walked] = done
+        return frozenset(found)
+
+    def _fold[T](self, cache: dict[Ref, T], ref: Ref, step: Step[T]) -> T:
+        """``ref``'s value in ``cache``: ``step`` of ``ref``, what feeds it, and that one's
+        value (None for both at the top of a chain).
+
+        The values are worked out from the top of ``ref``'s chain down and kept for every
+        element on the way, so each element is worked out once, whichever is asked first. An
+        element on a cycle takes the value its own walk (``upstream``) folds to, from where the
+        walk closes, as though nothing fed the element there.
+        """
+        path: list[Ref] = []
+        current: Ref | None = ref
+        while current is not None and current not in cache:
+            if current in self.in_cycles:
+                chain = [current, *self.upstream(current)]
+                value = step(chain[-1], None, None)
+                for index in range(len(chain) - 2, -1, -1):
+                    value = step(chain[index], chain[index + 1], value)
+                cache[current] = value
+                break
+            path.append(current)
+            current = self.parent(current)
+        for element in reversed(path):
+            parent = self.parent(element)
+            cache[element] = step(element, parent, None if parent is None else cache[parent])
+        return cache[ref]
+
+    def depth(self, ref: Ref) -> int:
+        """How many elements ``ref`` is fed through: the length of its ``upstream`` chain."""
+
+        def step(_element: Ref, parent: Ref | None, above: int | None) -> int:
+            """One more than what feeds it, which is 0 at the top."""
+            return 0 if parent is None or above is None else above + 1
+
+        return self._fold(self._depths, ref, step)
 
     def children(self, ref: Ref) -> list[Ref]:
         """What is fed from ``ref`` or connected into it: its devices in rail order, then its
@@ -168,6 +240,20 @@ class Topology:
                 if parent is not None:
                     self._children.setdefault(parent, []).append(element)
         return self._children.get(ref, [])
+
+    def downstream(self, ref: Ref) -> frozenset[Ref]:
+        """Everything fed through ``ref``, however far down: what is fed from it or connected
+        into it, what is fed from those, and so on; ``ref`` itself only when it is on a cycle."""
+        if ref not in self._downstream:
+            found: set[Ref] = set()
+            waiting = [ref]
+            while waiting:
+                for child in self.children(waiting.pop()):
+                    if child not in found:
+                        found.add(child)
+                        waiting.append(child)
+            self._downstream[ref] = frozenset(found)
+        return self._downstream[ref]
 
     def is_feed(self, ref: Ref) -> bool:
         """Whether ``ref``'s supply link is a cable between two places rather than wiring
@@ -200,10 +286,14 @@ class Topology:
     def protector_upstream(self, ref: Ref) -> int | None:
         """The id of the nearest RCD or RCBO upstream of ``ref``, not counting ``ref`` itself,
         or None when there is none."""
-        for kind, ident in self.upstream(ref):
-            if kind == "device" and self.devices[ident].kind in PROTECTIVE_KINDS:
-                return ident
-        return None
+
+        def step(_element: Ref, parent: Ref | None, above: int | None) -> int | None:
+            """What feeds it when that is an RCD or RCBO, else the nearest one above that."""
+            if parent is None or parent[0] != "device":
+                return above
+            return parent[1] if self.devices[parent[1]].kind in PROTECTIVE_KINDS else above
+
+        return self._fold(self._protectors, ref, step)
 
     def protecting_device(self, ref: Ref) -> int | None:
         """The id of the RCD or RCBO that protects ``ref``: an RCBO itself, else the nearest one
@@ -236,9 +326,14 @@ class Topology:
         if head.colour:
             return head.colour
         if head.kind == "rcd":
-            rcds = [device.id for device in self.rail_order() if device.kind == "rcd"]
-            return PALETTE[rcds.index(head.id) % len(PALETTE)]
+            return PALETTE[self._rcd_places[head.id] % len(PALETTE)]
         return RCBO_COLOUR
+
+    @cached_property
+    def _rcd_places(self) -> dict[int, int]:
+        """Each RCD's place in rail order among the site's RCDs, from 0, by its id."""
+        rcds = (device.id for device in self.rail_order() if device.kind == "rcd")
+        return {ident: place for place, ident in enumerate(rcds)}
 
     def protects(self, device_id: int) -> list[int]:
         """The ids of the devices ``device_id`` protects, in rail order; empty unless it is an
@@ -248,13 +343,19 @@ class Topology:
         RCD among them, but not the kinds that take no part in protection
         (``UNPROTECTED_KINDS``). An RCBO's own circuit is not counted.
         """
-        return [
-            device.id
-            for device in self.rail_order()
-            if device.id != device_id
-            and device.kind not in UNPROTECTED_KINDS
-            and self.protector_upstream(("device", device.id)) == device_id
-        ]
+        return list(self._protected.get(device_id, ()))
+
+    @cached_property
+    def _protected(self) -> dict[int, list[int]]:
+        """What each RCD and RCBO protects (``protects``), gathered in one pass over the site."""
+        protected: dict[int, list[int]] = {}
+        for device in self.rail_order():
+            if device.kind in UNPROTECTED_KINDS:
+                continue
+            protector = self.protector_upstream(("device", device.id))
+            if protector is not None and protector != device.id:
+                protected.setdefault(protector, []).append(device.id)
+        return protected
 
     def printed_phase(self, device_id: int) -> str | None:
         """The phase ``device_id`` is on as printed in its own panel.
@@ -264,27 +365,25 @@ class Topology:
         behind a 2-pole RCD on L3 is on L3), carried back through the link's phase map when the
         link has one. None when nothing says.
         """
-        chain = [self.devices[device_id]]
-        for kind, ident in self.upstream(("device", device_id)):
-            if kind != "device":
-                break
-            chain.append(self.devices[ident])
-        phases = [_own_phase(device) for device in chain]
-        depth = next((i for i, phase in enumerate(phases) if phase is not None), None)
-        if depth is None:
-            return None
-        phase = phases[depth]
-        if depth == 0:
-            return phase
-        if phase not in self.phase_names:
-            return None
-        for child in reversed(chain[:depth]):
-            if child.supply_phase_map:
-                back = {parent: own for own, parent in child.supply_phase_map.items()}
-                phase = back.get(phase)
-                if phase is None:
-                    return None
-        return phase
+
+        def step(element: Ref, parent: Ref | None, above: str | None) -> str | None:
+            """A device's own phase, else the one it takes from the device it is fed from."""
+            if element[0] == "node":
+                return None
+            device = self.devices[element[1]]
+            own = _own_phase(device)
+            if own is not None:
+                return own
+            if parent is None or parent[0] == "node" or above is None:
+                return None
+            if _own_phase(self.devices[parent[1]]) is not None and above not in self.phase_names:
+                return None
+            if device.supply_phase_map:
+                back = {supply: fed for fed, supply in device.supply_phase_map.items()}
+                return back.get(above)
+            return above
+
+        return self._fold(self._phases, ("device", device_id), step)
 
     def site_phase(self, device_id: int) -> str | None:
         """``device_id``'s printed phase in the site's terms: mapped through the phase map of
@@ -292,23 +391,35 @@ class Topology:
         phase = self.printed_phase(device_id)
         if phase is None or phase == THREE_PHASE:
             return phase
-        ref: Ref = ("device", device_id)
-        for element in [ref, *self.upstream(ref)]:
-            if self.parent(element) is None:
-                break
+
+        def step(
+            element: Ref, parent: Ref | None, above: dict[str, str | None] | None
+        ) -> dict[str, str | None] | None:
+            """Each phase of ``element``'s in the site's terms, through its own link's map and
+            every one above it: None when no link on the way has a map, and a phase a map on
+            the way does not cover comes out as None."""
             phase_map = self.item(element).supply_phase_map
-            if phase_map:
-                phase = phase_map.get(phase)
-                if phase is None:
-                    return None
-        return phase
+            if parent is None or not phase_map:
+                return above
+            if above is None:
+                return dict(phase_map.items())
+            return {fed: above.get(supply) for fed, supply in phase_map.items()}
+
+        mapping = self._fold(self._site_maps, ("device", device_id), step)
+        return phase if mapping is None else mapping.get(phase)
 
     def backed_up(self, ref: Ref) -> bool:
         """Whether a backup unit is upstream of ``ref``."""
-        return any(
-            kind == "node" and self.nodes[ident].kind == "backup_unit"
-            for kind, ident in self.upstream(ref)
-        )
+
+        def step(_element: Ref, parent: Ref | None, above: bool | None) -> bool:
+            """Whether what feeds it is a backup unit, or has one upstream."""
+            if parent is None:
+                return False
+            return (parent[0] == "node" and self.nodes[parent[1]].kind == "backup_unit") or bool(
+                above
+            )
+
+        return self._fold(self._backed, ref, step)
 
     def second_source(self, ref: Ref) -> bool:
         """Whether ``ref`` can be live from a power source (an inverter, a battery…) with its
@@ -324,9 +435,17 @@ class Topology:
         connection point and everything upstream of that, through any backup unit, which
         exports through the main switch while the grid is on.
         """
-        return [
-            node_id for entry, node_id in self._source_entries() if ref in self._behind_of(entry)
-        ]
+        return list(self._sources.get(ref, ()))
+
+    @cached_property
+    def _sources(self) -> dict[Ref, list[int]]:
+        """The sources behind each element (``sources``), gathered once for the site: each
+        connection point's reach is walked once, so the work is the size of the answers."""
+        found: dict[Ref, list[int]] = {}
+        for entry, node_id in self._source_entries():
+            for ref in self._behind_of(entry):
+                found.setdefault(ref, []).append(node_id)
+        return found
 
     def _source_entries(self) -> list[tuple[Ref, int]]:
         """Each source node that is connected into something, as (connection point, node id)."""
@@ -340,31 +459,27 @@ class Topology:
 
     def _behind_of(self, entry: Ref) -> set[Ref]:
         """What a source connected into ``entry`` is behind: ``entry``, everything upstream of it
-        and everything fed through it. Gathered once for each connection point, so naming the
-        sources of every element costs one set lookup per source."""
+        and everything fed through it. Gathered once for each connection point."""
         if entry not in self._behind:
-            fed = {entry}
-            waiting = [entry]
-            while waiting:
-                for child in self.children(waiting.pop()):
-                    if child not in fed:
-                        fed.add(child)
-                        waiting.append(child)
-            self._behind[entry] = fed.union(self.upstream(entry))
+            self._behind[entry] = {entry, *self.downstream(entry), *self.upstream(entry)}
         return self._behind[entry]
 
-    def _panel_devices(self, panel_id: int) -> list[Ref]:
-        """The devices in a panel, in rail order."""
-        return [
-            ("device", device.id)
-            for device in self.rail_order()
-            if self.rows[device.row_id].panel_id == panel_id
-        ]
+    @cached_property
+    def _panel_devices(self) -> dict[int, list[Ref]]:
+        """The devices in each panel, in rail order, by the panel's id."""
+        devices: dict[int, list[Ref]] = {}
+        for device in self.rail_order():
+            devices.setdefault(self.panel_of(device.id), []).append(("device", device.id))
+        return devices
 
     def warning_sources(self, panel_id: int) -> list[int]:
         """The ids of the source nodes behind anything in a panel, in the site's order of
         nodes: what its second-power-source warning names."""
-        behind = {node_id for ref in self._panel_devices(panel_id) for node_id in self.sources(ref)}
+        behind = {
+            node_id
+            for ref in self._panel_devices.get(panel_id, ())
+            for node_id in self._sources.get(ref, ())
+        }
         return [node_id for node_id in self.nodes if node_id in behind]
 
     def has_source(self) -> bool:
@@ -377,17 +492,23 @@ class Topology:
 
     def panel_backed_up(self, panel_id: int) -> bool:
         """Whether a backup unit is upstream of anything in a panel."""
-        return any(self.backed_up(ref) for ref in self._panel_devices(panel_id))
+        return any(self.backed_up(ref) for ref in self._panel_devices.get(panel_id, ()))
 
     def panel_backup_sourced(self, panel_id: int) -> bool:
         """Whether a backup unit that has a source is upstream of anything in a panel: one
         with a source connected into it or into anything downstream of it, which keeps the
         panel live with the grid supply switched off."""
         sourced = self._sourced_backups()
+
+        def step(_element: Ref, parent: Ref | None, above: bool | None) -> bool:
+            """Whether what feeds it is such a backup unit, or has one upstream."""
+            if parent is None:
+                return False
+            return (parent[0] == "node" and parent[1] in sourced) or bool(above)
+
         return any(
-            kind == "node" and ident in sourced
-            for ref in self._panel_devices(panel_id)
-            for kind, ident in self.upstream(ref)
+            self._fold(self._behind_sourced, ref, step)
+            for ref in self._panel_devices.get(panel_id, ())
         )
 
     def _sourced_backups(self) -> set[int]:
@@ -396,8 +517,11 @@ class Topology:
         if self._sourced is None:
             paths: set[Ref] = set()
             for entry, _ in self._source_entries():
-                paths.add(entry)
-                paths.update(self.upstream(entry))
+                # Everything upstream of an element already met is already met.
+                current: Ref | None = entry
+                while current is not None and current not in paths:
+                    paths.add(current)
+                    current = self.parent(current)
             self._sourced = {
                 ident
                 for ident, node in self.nodes.items()
@@ -438,33 +562,28 @@ class Topology:
         return self.number(device_id) or device.name
 
     def _number_all(self) -> dict[int, str | None]:
-        """Every device's number, panel by panel."""
+        """Every device's number, in one pass along the rails, each panel counting apart."""
+        offsets: dict[int, int] = {}
+        filled: dict[int, int] = {}
+        for row in sorted(self.rows.values(), key=lambda row: (row.position, row.id)):
+            offsets[row.id] = filled.get(row.panel_id, 0)
+            filled[row.panel_id] = offsets[row.id] + row.modules
+        circuits: dict[int, int] = {}
+        rcds: dict[int, int] = {}
         numbers: dict[int, str | None] = {}
-        for panel in self.panels.values():
-            rows = sorted(
-                (row for row in self.rows.values() if row.panel_id == panel.id),
-                key=lambda row: (row.position, row.id),
-            )
-            offsets: dict[int, int] = {}
-            offset = 0
-            for row in rows:
-                offsets[row.id] = offset
-                offset += row.modules
-            circuits = rcds = 0
-            for device in self.rail_order():
-                if device.row_id not in offsets:
-                    continue
-                if device.kind in CIRCUIT_KINDS:
-                    circuits += 1
-                    if panel.numbering == "module":
-                        numbers[device.id] = str(offsets[device.row_id] + device.position + 1)
-                    else:
-                        numbers[device.id] = str(circuits)
-                elif device.kind == "rcd":
-                    rcds += 1
-                    numbers[device.id] = f"RCD {rcds}"
+        for device in self.rail_order():
+            panel = self.panels[self.rows[device.row_id].panel_id]
+            if device.kind in CIRCUIT_KINDS:
+                circuits[panel.id] = circuits.get(panel.id, 0) + 1
+                if panel.numbering == "module":
+                    numbers[device.id] = str(offsets[device.row_id] + device.position + 1)
                 else:
-                    numbers[device.id] = None
+                    numbers[device.id] = str(circuits[panel.id])
+            elif device.kind == "rcd":
+                rcds[panel.id] = rcds.get(panel.id, 0) + 1
+                numbers[device.id] = f"RCD {rcds[panel.id]}"
+            else:
+                numbers[device.id] = None
         return numbers
 
 

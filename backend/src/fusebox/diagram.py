@@ -444,7 +444,8 @@ def _regions(topology: Topology, boxes: dict[Ref, Box], order: list[Ref]) -> lis
         ref for ref in order if ref[0] == "node" and topology.nodes[ref[1]].kind == "backup_unit"
     ]
     for unit in units:
-        behind = [box for ref, box in boxes.items() if unit in topology.upstream(ref)]
+        fed = topology.downstream(unit)
+        behind = [box for ref, box in boxes.items() if ref in fed]
         beside = [
             box for box in behind if box.placement == "beside" and topology.parent(box.ref) == unit
         ]

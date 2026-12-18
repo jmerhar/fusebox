@@ -17,6 +17,7 @@ from fusebox.api.document import (
     TemplateDocument,
 )
 from fusebox.models import Change, Device, Node, Panel, Row, Site, StickerTemplate
+from fusebox.validation import MAX_DEVICES
 
 #: A template no test server has until an import brings it.
 POSTCARD = {
@@ -312,6 +313,35 @@ class TestRoundTrip:
         assert (lamp["printed_phase"], lamp["site_phase"]) == ("R", "S")
         assert lamp["number"] == "5"
         assert any(device["second_source"] for device in copy_["devices"])
+
+    async def test_a_supply_chain_as_deep_as_a_site_holds(self, client, user) -> None:
+        # Every device fed from the one before, over ten panels of ten full rows: as deep as a
+        # site's supply chain runs, imported, answered, drawn and exported.
+        def device(index: int) -> dict:
+            supply = {"supply": f"d{index - 1}"} if index else {"supply": "grid"}
+            kind = {"kind": "rcd", "phase": "L2"} if index == 0 else {"kind": "breaker"}
+            return {"key": f"d{index}", "position": index % 20, **kind, **supply}
+
+        rows = [
+            {"modules": 20, "devices": [device(r * 20 + i) for i in range(20)]}
+            for r in range(MAX_DEVICES // 20)
+        ]
+        panels = [{"name": f"Board {p}", "rows": rows[p * 10 : p * 10 + 10]} for p in range(10)]
+        document = {
+            "format": "fusebox-site",
+            "version": 1,
+            "site": {"name": "Long chain"},
+            "panels": panels,
+            "nodes": [{"key": "grid", "kind": "grid"}],
+        }
+        site_id = (await import_document(client, document))["site"]["id"]
+        site = await ok(client.get(f"/api/sites/{site_id}"))
+        diagram = await ok(client.get(f"/api/sites/{site_id}/diagram"))
+
+        first, last = site["devices"][0], site["devices"][-1]
+        assert len(site["devices"]) == len(diagram["boxes"]) - 1 == MAX_DEVICES
+        assert (last["protecting_device_id"], last["site_phase"]) == (first["id"], "L2")
+        assert devices_of(await export(client, site_id))[-1]["supply"] == f"d{MAX_DEVICES - 1}"
 
     async def test_a_site_without_a_template_takes_the_first_as_a_new_site_does(
         self, client, user

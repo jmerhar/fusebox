@@ -79,28 +79,6 @@ class Lookup:
         """The site's derived values."""
         return self.state.topology()
 
-    @cached_property
-    def in_cycles(self) -> frozenset[Ref]:
-        """Every device and node whose supply links lead back to it, found in one walk over
-        the site, each link followed once."""
-        refs: list[Ref] = [("device", device.id) for device in self.state.devices]
-        refs.extend(("node", node.id) for node in self.state.nodes)
-        walking, done = 1, 2
-        seen: dict[Ref, int] = {}
-        found: set[Ref] = set()
-        for start in refs:
-            walk: list[Ref] = []
-            ref: Ref | None = start
-            while ref is not None and ref not in seen:
-                seen[ref] = walking
-                walk.append(ref)
-                ref = self.topology.parent(ref)
-            if ref is not None and seen[ref] == walking:
-                found.update(walk[walk.index(ref) :])
-            for walked in walk:
-                seen[walked] = done
-        return frozenset(found)
-
 
 def check_room(state: SiteState, model: type[Device | Node]) -> None:
     """The site has room for one more device (``too_many_devices``) or node
@@ -154,7 +132,7 @@ def check_supply(
         fed = item.supply_device_id is not None or item.supply_node_id is not None
         if not fed or sorted(phase_map) != names or sorted(phase_map.values()) != names:
             raise Invalid("bad_phase_map")
-    if ref is not None and ref in lookup.in_cycles:
+    if ref is not None and ref in lookup.topology.in_cycles:
         raise Invalid("supply_cycle")
 
 
