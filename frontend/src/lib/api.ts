@@ -33,7 +33,6 @@ export class Api extends ApiClient {
   updateAccount = (body: Schemas["MeUpdate"]) => this.request<Me>("PUT", "/account", body);
   changePassword = (current: string, next: string) =>
     this.request<void>("PUT", "/account/password", { current, new: next });
-  testNotification = () => this.request<void>("POST", "/account/test-notification");
 
   passkeys = () => this.request<Passkey[]>("GET", "/auth/passkeys");
   passkeyOptions = () => this.request<Record<string, unknown>>("POST", "/auth/passkeys/options");

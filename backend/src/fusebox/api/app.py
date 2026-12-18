@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from jigkit.logging import configure_logging
-from jigkit.notify import Sender
 from jigkit.web import (
     health_router,
     install_security_headers,
@@ -30,11 +29,8 @@ BACKGROUND = "#f7f6f2"
 THEME = "#2f6f5e"
 
 
-def create_app(settings: Settings | None = None, sender: Sender | None = None) -> FastAPI:
-    """Build the application for ``settings``, or the environment's when none are given.
-
-    ``sender`` delivers notifications; Apprise unless a test passes its own.
-    """
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the application for ``settings``, or the environment's when none are given."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -42,7 +38,7 @@ def create_app(settings: Settings | None = None, sender: Sender | None = None) -
         # Again here, since a reloading development server runs the application in a process of
         # its own that never runs __main__.
         configure_logging(settings)
-        services = build_services(settings, sender)
+        services = build_services(settings)
         app.state.services = services
         try:
             yield

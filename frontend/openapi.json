@@ -95,18 +95,13 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "notifications": {
-            "title": "Notifications",
-            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
           "login",
-          "language",
-          "notifications"
+          "language"
         ],
         "title": "Me",
         "type": "object"
@@ -495,21 +490,6 @@
           }
         },
         "summary": "Change Password",
-        "tags": [
-          "account"
-        ]
-      }
-    },
-    "/api/account/test-notification": {
-      "post": {
-        "description": "Send a notification to NOTIFY_URL, to check it arrives.",
-        "operationId": "test_notification_api_account_test_notification_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Test Notification",
         "tags": [
           "account"
         ]

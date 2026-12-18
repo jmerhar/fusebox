@@ -9,7 +9,6 @@ from fastapi import Depends, HTTPException, Request, status
 from jigkit.auth import LoginThrottle
 from jigkit.auth.passkeys import Ceremonies
 from jigkit.db import create_engine, create_sessionmaker, session_scope
-from jigkit.notify import AppriseSender, Sender
 from jigkit.refusals import NOT_AUTHENTICATED
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -26,7 +25,6 @@ class Services:
     engine: AsyncEngine
     sessionmaker: async_sessionmaker[AsyncSession]
     throttle: LoginThrottle
-    sender: Sender
     #: Passkey challenges waiting for the authenticator's answer.
     ceremonies: Ceremonies = field(default_factory=Ceremonies)
     #: Held while the first account is made, so two browsers racing through setup cannot both
@@ -34,7 +32,7 @@ class Services:
     setup_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
-def build_services(settings: Settings, sender: Sender | None = None) -> Services:
+def build_services(settings: Settings) -> Services:
     """Build the services for ``settings``. Opens no connection until one is used."""
     engine = create_engine(settings.resolved_database_url)
     return Services(
@@ -42,7 +40,6 @@ def build_services(settings: Settings, sender: Sender | None = None) -> Services
         engine=engine,
         sessionmaker=create_sessionmaker(engine),
         throttle=LoginThrottle(settings.login_attempts_per_minute),
-        sender=sender or AppriseSender(),
     )
 
 

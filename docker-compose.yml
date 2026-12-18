@@ -36,10 +36,6 @@ services:
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
       COOKIE_SECURE: ${COOKIE_SECURE:-}
       LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-10}
-      # Where notifications go, as an Apprise URL, such as
-      #   NOTIFY_URL=mailto://user:password@smtp.example.com:587/?to=me@example.com
-      # or NOTIFY_URL_FILE naming a file that holds one (a Docker secret). Unset, none are sent.
-      NOTIFY_URL: ${NOTIFY_URL:-}
     ports:
       # Loopback, for a reverse proxy to publish. Until the first account is made, the first
       # person to open the interface makes it, so finish setup before anyone else can reach it.

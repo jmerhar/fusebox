@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import httpx
 import pytest
@@ -21,41 +20,28 @@ from fusebox.auth import WRITE_HEADER_VALUE
 from fusebox.config import Settings
 from fusebox.models import Base
 
-if TYPE_CHECKING:
-    from jigkit.testing.notify import RecordingSender
-
 # jigkit's fixtures (data_dir, no_network). Named here rather than imported, so pytest registers
 # the plugin before anything in it is imported.
 pytest_plugins = ["jigkit.testing"]
 
 #: The password every test account is made with.
 PASSWORD = "correct horse battery"
-#: Where the tests' notifications go; RecordingSender keeps them instead.
-NOTIFY_URL = "ntfy://ntfy.test/fusebox"
 
 
 @pytest.fixture
 def settings(data_dir: Path) -> Settings:
     """Settings pointed at the throwaway directory, serving no built interface."""
-    return Settings(data_dir=data_dir, static_dir=None, notify_url=NOTIFY_URL)
+    return Settings(data_dir=data_dir, static_dir=None)
 
 
 @pytest.fixture
-def sender() -> RecordingSender:
-    """Keeps the notifications the application sends."""
-    from jigkit.testing.notify import RecordingSender
-
-    return RecordingSender()
-
-
-@pytest.fixture
-async def app(settings: Settings, sender: RecordingSender) -> AsyncIterator[FastAPI]:
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
     """The application with its lifespan running and its schema created from the models.
 
     ``create_all`` rather than the migrations: test_migrations.py checks separately that the
     migrations produce exactly this schema.
     """
-    application = create_app(settings, sender)
+    application = create_app(settings)
     async with application.router.lifespan_context(application):
         async with application.state.services.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)

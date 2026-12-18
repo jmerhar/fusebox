@@ -20,7 +20,6 @@ async def test_setup_is_needed_until_someone_exists(client: httpx.AsyncClient) -
         "name": "Ana",
         "login": "ana",
         "language": "pt-PT",
-        "notifications": True,
     }
     assert (await client.get("/api/auth/me")).json()["login"] == "ana"
     assert (await client.get("/api/setup")).json() == {"required": False}

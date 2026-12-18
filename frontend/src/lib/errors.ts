@@ -10,8 +10,6 @@ const BY_CODE: Record<string, () => string> = {
   already_set_up: m.error_already_set_up,
   password_too_short: m.error_password_too_short,
   wrong_password: m.error_wrong_password,
-  notifications_off: m.error_notifications_off,
-  notification_failed: m.error_notification_failed,
   passkey_rejected: m.error_passkey_rejected,
   passkey_unknown: m.error_passkey_unknown,
   passkey_expired: m.error_passkey_expired,

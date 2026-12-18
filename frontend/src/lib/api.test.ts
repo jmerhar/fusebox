@@ -11,7 +11,6 @@ describe("Api", () => {
     await api.me();
     await api.updateAccount({ name: "A", language: null });
     await api.changePassword("old", "new");
-    await api.testNotification();
     await api.passkeys();
     await api.passkeyOptions();
     await api.addPasskey("Phone", { id: "c" });
@@ -31,7 +30,6 @@ describe("Api", () => {
       "GET /auth/me",
       "PUT /account",
       "PUT /account/password",
-      "POST /account/test-notification",
       "GET /auth/passkeys",
       "POST /auth/passkeys/options",
       "POST /auth/passkeys",

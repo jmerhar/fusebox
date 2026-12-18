@@ -41,8 +41,6 @@ class Me(BaseModel):
     name: str
     login: str
     language: str | None
-    #: Whether a test notification can be sent: NOTIFY_URL is set.
-    notifications: bool
 
 
 class MeUpdate(BaseModel):

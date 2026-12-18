@@ -63,20 +63,6 @@ describe("Account", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The current password is not right.");
   });
 
-  it("sends a test notification where notifications are set up", async () => {
-    account({});
-    await fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Test notification sent.");
-    document.body.innerHTML = "";
-
-    account({ "POST /account/test-notification": refuse(502, "notification_failed") });
-    await fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The notification could not be sent.");
-    document.body.innerHTML = "";
-
-    account({}, { ...ME, notifications: false });
-    expect(screen.queryByRole("button", { name: "Send a test notification" })).not.toBeInTheDocument();
-  });
 
   it("lists the passkeys, or says why it could not", async () => {
     account({ "GET /auth/passkeys": [{ id: 1, label: "Phone", created_at: "2026-10-18T14:05:00Z", last_used_at: null }] });

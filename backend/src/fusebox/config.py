@@ -7,7 +7,6 @@ be given as ``X`` or ``X_FILE`` but not both.
 """
 
 from functools import lru_cache
-from pathlib import Path
 
 from jigkit.settings import AppSettings
 
@@ -19,11 +18,6 @@ class Settings(AppSettings):
     log_filename = "fusebox.log"
 
     login_attempts_per_minute: int = 10
-
-    # Where notifications go, as an Apprise URL (mailto://, signal://, ntfy:// and many more). It
-    # can carry a password, so it can instead be read from a file, such as a Docker secret.
-    notify_url: str | None = None
-    notify_url_file: Path | None = None
 
 
 @lru_cache

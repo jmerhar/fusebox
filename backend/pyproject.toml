@@ -9,9 +9,9 @@ description = "Document an electrical installation's distribution boards and pri
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
-    # Settings, database, migrations, logging, logins, passkeys, notifications and the web
+    # Settings, database, migrations, logging, logins, passkeys and the web
     # building blocks. Pinned exactly; Dependabot proposes each new release.
-    "jigkit[auth,db,notify,passkeys,web]==0.25.1",
+    "jigkit[auth,db,passkeys,web]==0.25.1",
     "fastapi>=0.141,<1",
     "uvicorn[standard]>=0.52",
     "sqlalchemy[asyncio]>=2.0.52",

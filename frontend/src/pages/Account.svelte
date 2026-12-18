@@ -60,15 +60,6 @@
     }
   }
 
-  async function sendTest(): Promise<void> {
-    try {
-      await api.testNotification();
-      done(m.notify_sent());
-    } catch (failure) {
-      failed(failure);
-    }
-  }
-
   onMount(async () => {
     try {
       passkeys = await api.passkeys();
@@ -101,9 +92,6 @@
   </label>
   <div class="actions">
     <button type="submit">{m.save()}</button>
-    {#if me.notifications}
-      <button type="button" class="secondary" onclick={sendTest}>{m.notify_test()}</button>
-    {/if}
   </div>
 </form>
 

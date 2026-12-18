@@ -52,4 +52,4 @@ async def set_up(
         token = await SESSIONS.open(db, user.id, request.headers.get("user-agent", ""))
         await db.commit()
     cookies.issue(response, request, services.settings, token)
-    return cookies.describe(user, services.settings)
+    return cookies.describe(user)
