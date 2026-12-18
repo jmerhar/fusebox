@@ -36,6 +36,8 @@ const BY_CODE: Record<string, string> = {
   device_overlap: "That would overlap another device on the rail.",
   device_outside_row: "That would put a device past the end of its rail.",
   field_not_for_kind: "That kind of device does not take some of those details.",
+  too_many_devices: "A site holds at most 2000 devices.",
+  too_many_nodes: "A site holds at most 200 pieces of supply equipment.",
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
   prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",

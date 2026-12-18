@@ -13,7 +13,9 @@ from typing import Any
 
 import pytest
 
+from fusebox.state import SiteState
 from fusebox.topology import PALETTE, RCBO_COLOUR, Topology
+from fusebox.validation import Lookup
 
 
 @dataclass
@@ -393,6 +395,29 @@ class TestTheChain:
         assert not t.in_cycle(dev(outside))
         assert t.protecting_device(dev(outside)) is None
         assert t.site_phase(first) == "L2"
+
+    def test_the_checks_find_the_cycles_the_topology_finds(self) -> None:
+        # A cycle through a node, a device feeding itself and a pair feeding each other, with
+        # chains leading into them, met before the cycles they lead into, and one apart.
+        s = Installation()
+        row = s.row(s.panel(), 24)
+        s.device(row, 0, "breaker", supply_device_id=2)
+        s.device(row, 1, "breaker", supply_node_id=1)
+        s.device(row, 2, "breaker", supply_device_id=2)
+        s.node("switch", supply_device_id=3)
+        s.device(row, 3, "breaker", supply_device_id=4)
+        s.device(row, 4, "breaker", supply_device_id=4)
+        s.device(row, 5, "breaker", supply_device_id=7)
+        s.device(row, 6, "breaker", supply_device_id=6)
+        s.device(row, 7, "breaker", supply_node_id=2)
+        s.node("grid")
+        t = s.topology()
+        state = SiteState(s, s.panels, s.rows, s.devices, s.nodes)  # type: ignore[arg-type]
+        refs = [dev(d.id) for d in s.devices] + [node(n.id) for n in s.nodes]
+
+        found = Lookup(state).in_cycles
+        assert found == {ref for ref in refs if t.in_cycle(ref)}
+        assert found == {dev(2), node(1), dev(3), dev(4), dev(6), dev(7)}
 
     def test_an_rcbo_on_a_cycle_does_not_protect_itself(self) -> None:
         s = Installation()

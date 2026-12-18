@@ -87,7 +87,8 @@ class SiteDocument(Strict):
     version: Literal[1]
     site: SiteSettingsDocument
     panels: list[PanelDocument] = Field(default_factory=list, max_length=100)
-    nodes: list[NodeDocument] = Field(default_factory=list, max_length=500)
+    #: As many as a site holds (``validation.MAX_NODES``), which the import checks.
+    nodes: list[NodeDocument] = Field(default_factory=list)
 
 
 class PrototypeIn(BaseModel):

@@ -5,6 +5,7 @@ import pytest
 from helpers import ANY_REVISION, Builder, at, ok, refused
 from sqlalchemy import func, select
 
+from fusebox import validation
 from fusebox.models import Change, Device
 from fusebox.topology import PALETTE
 
@@ -615,6 +616,29 @@ async def test_numbers_past_the_databases_range_are_refused(client, site) -> Non
     response = await client.get(f"/api/sites/{site.site_id}/changes", params={"before": huge})
     assert response.status_code == 422
     assert [e["loc"] for e in response.json()["detail"]] == [["query", "before"]]
+
+
+async def test_a_site_holds_as_many_devices_and_nodes_as_a_site_can(
+    client, site, monkeypatch
+) -> None:
+    monkeypatch.setattr(validation, "MAX_DEVICES", 2)
+    monkeypatch.setattr(validation, "MAX_NODES", 1)
+    row = await site.row((await site.panel())["id"])
+    first = await site.device(row["id"], 0)
+    await site.device(row["id"], 1)
+    await site.node("grid")
+    body = {"row_id": row["id"], "position": 2, "kind": "breaker"}
+    devices, nodes = f"/api/sites/{site.site_id}/devices", f"/api/sites/{site.site_id}/nodes"
+    full = await site.at()
+    # The revision is checked before the room: a full site written from an outdated copy is
+    # refused for being outdated.
+    await refused(client.post(devices, json=body, params=ANY_REVISION), 409, "site_changed")
+    await refused(client.post(devices, json=body, params=full), 422, "too_many_devices")
+    await refused(client.post(nodes, json={"kind": "meter"}, params=full), 422, "too_many_nodes")
+    # A full site still takes changes to what it holds.
+    assert (await ok(put_device(client, first, name="Lamp")))["name"] == "Lamp"
+    await ok(client.delete(f"/api/devices/{first['id']}", params=await site.at()), 204)
+    await ok(client.post(devices, json=body, params=await site.at()), 201)
 
 
 async def test_an_rcd_added_left_of_the_others_takes_the_first_colour(client, site) -> None:

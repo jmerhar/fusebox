@@ -6,15 +6,21 @@ code as its ``detail``.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from .models import Device, Node, Row
 from .state import SiteState
-from .topology import PROTECTIVE_KINDS, THREE_PHASE, Ref
+from .topology import PROTECTIVE_KINDS, THREE_PHASE, Ref, Topology
 
 if TYPE_CHECKING:
     from .api.schemas import TemplateIn
+
+#: The most devices and the most supply nodes a site holds, each far more than a house has.
+MAX_DEVICES = 2000
+MAX_NODES = 200
 
 #: Fields that only some kinds of device carry, and those kinds.
 KIND_FIELDS: dict[str, frozenset[str]] = {
@@ -37,6 +43,74 @@ class Invalid(Exception):
         self.at = list(at) if at is not None else None
 
 
+class Lookup:
+    """What the checks ask of a site loaded whole, each part gathered the first time it is
+    asked for, so checking many records gathers it once. It holds while the site's records
+    and their supplies stay as they were when it was first asked."""
+
+    def __init__(self, state: SiteState) -> None:
+        self.state = state
+
+    @cached_property
+    def device_ids(self) -> frozenset[int]:
+        """The ids of the site's devices."""
+        return frozenset(device.id for device in self.state.devices)
+
+    @cached_property
+    def node_ids(self) -> frozenset[int]:
+        """The ids of the site's nodes."""
+        return frozenset(node.id for node in self.state.nodes)
+
+    @cached_property
+    def rows(self) -> dict[int, Row]:
+        """The site's rows by id."""
+        return {row.id: row for row in self.state.rows}
+
+    @cached_property
+    def on_row(self) -> dict[int, list[Device]]:
+        """The devices on each of the site's rows, by the row's id."""
+        devices: dict[int, list[Device]] = defaultdict(list)
+        for device in self.state.devices:
+            devices[device.row_id].append(device)
+        return devices
+
+    @cached_property
+    def topology(self) -> Topology:
+        """The site's derived values."""
+        return self.state.topology()
+
+    @cached_property
+    def in_cycles(self) -> frozenset[Ref]:
+        """Every device and node whose supply links lead back to it, found in one walk over
+        the site, each link followed once."""
+        refs: list[Ref] = [("device", device.id) for device in self.state.devices]
+        refs.extend(("node", node.id) for node in self.state.nodes)
+        walking, done = 1, 2
+        seen: dict[Ref, int] = {}
+        found: set[Ref] = set()
+        for start in refs:
+            walk: list[Ref] = []
+            ref: Ref | None = start
+            while ref is not None and ref not in seen:
+                seen[ref] = walking
+                walk.append(ref)
+                ref = self.topology.parent(ref)
+            if ref is not None and seen[ref] == walking:
+                found.update(walk[walk.index(ref) :])
+            for walked in walk:
+                seen[walked] = done
+        return frozenset(found)
+
+
+def check_room(state: SiteState, model: type[Device | Node]) -> None:
+    """The site has room for one more device (``too_many_devices``) or node
+    (``too_many_nodes``)."""
+    if model is Device and len(state.devices) >= MAX_DEVICES:
+        raise Invalid("too_many_devices")
+    if model is Node and len(state.nodes) >= MAX_NODES:
+        raise Invalid("too_many_nodes")
+
+
 def check_template(template: TemplateIn) -> None:
     """The grid of labels, with its margins and gaps, fits on the page."""
     width = template.margin_left_mm + template.columns * template.label_width_mm
@@ -56,23 +130,23 @@ def check_phase_names(names: Sequence[str]) -> None:
         raise Invalid("bad_phase_names")
 
 
-def check_supply(state: SiteState, item: Device | Node, ref: Ref | None) -> None:
+def check_supply(
+    state: SiteState, item: Device | Node, ref: Ref | None, lookup: Lookup | None = None
+) -> None:
     """``item``'s supply names at most one device or node, of its own site, with a phase map
     that permutes the site's phases, and leads to no cycle.
 
     ``ref`` is the item's own reference, or None for one not saved yet, which nothing can be
     fed from and so cannot close a cycle. ``item`` must already be among ``state``'s records
-    when it has a ``ref``, so the cycle check sees its new supply.
+    when it has a ``ref``, so the cycle check sees its new supply. ``lookup``, when given, is
+    the site's, shared between the checks of many records.
     """
+    lookup = lookup or Lookup(state)
     if item.supply_device_id is not None and item.supply_node_id is not None:
         raise Invalid("supply_both")
-    if item.supply_device_id is not None and item.supply_device_id not in {
-        device.id for device in state.devices
-    }:
+    if item.supply_device_id is not None and item.supply_device_id not in lookup.device_ids:
         raise Invalid("supply_other_site")
-    if item.supply_node_id is not None and item.supply_node_id not in {
-        node.id for node in state.nodes
-    }:
+    if item.supply_node_id is not None and item.supply_node_id not in lookup.node_ids:
         raise Invalid("supply_other_site")
     phase_map = item.supply_phase_map
     if phase_map is not None:
@@ -80,24 +154,26 @@ def check_supply(state: SiteState, item: Device | Node, ref: Ref | None) -> None
         fed = item.supply_device_id is not None or item.supply_node_id is not None
         if not fed or sorted(phase_map) != names or sorted(phase_map.values()) != names:
             raise Invalid("bad_phase_map")
-    if ref is not None and state.topology().in_cycle(ref):
+    if ref is not None and ref in lookup.in_cycles:
         raise Invalid("supply_cycle")
 
 
-def check_device(state: SiteState, device: Device) -> None:
+def check_device(state: SiteState, device: Device, lookup: Lookup | None = None) -> None:
     """``device``'s fields suit its kind, its phase is one the site knows, and it sits on a row
-    of its own site inside the row's modules without overlapping another device."""
+    of its own site inside the row's modules without overlapping another device. ``lookup``,
+    when given, is the site's, shared between the checks of many records."""
+    lookup = lookup or Lookup(state)
     for field, kinds in KIND_FIELDS.items():
         if device.kind not in kinds and getattr(device, field) not in (None, False):
             raise Invalid("field_not_for_kind")
     if device.phase is not None and device.phase not in [*state.site.phase_names, THREE_PHASE]:
         raise Invalid("bad_phase")
-    row = next((row for row in state.rows if row.id == device.row_id), None)
+    row = lookup.rows.get(device.row_id)
     if row is None:
         raise Invalid("row_other_site")
     if device.position + device.span > row.modules:
         raise Invalid("device_outside_row")
-    for other in state.row_devices(row.id):
+    for other in lookup.on_row[row.id]:
         if other is not device and (
             other.position < device.position + device.span
             and device.position < other.position + other.span

@@ -15,7 +15,8 @@ describe("errorMessage", () => {
       "passkey_expired", "passkey_exists", "not_found", "site_changed", "nothing_to_undo", "template_in_use",
       "template_not_found", "template_does_not_fit", "bad_phase_names", "bad_phase", "bad_phase_map",
       "supply_both", "supply_other_site", "supply_cycle", "row_other_site", "device_overlap",
-      "device_outside_row", "field_not_for_kind", "invalid",
+      "device_outside_row", "field_not_for_kind", "too_many_devices", "too_many_nodes", "duplicate_key",
+      "unknown_key", "prototype_unreadable", "invalid",
     ];
     for (const code of codes) {
       expect(errorMessage(new ApiError(422, code)), code).not.toMatch(/^Something went wrong/);

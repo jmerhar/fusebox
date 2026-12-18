@@ -483,6 +483,36 @@ class TestRefusals:
         document["nodes"][0]["supply"] = "n3"
         await refused_at(client, document, "supply_cycle", ["nodes", 0])
 
+    async def test_the_limits_are_two_thousand_devices_and_two_hundred_nodes(
+        self, client, document
+    ) -> None:
+        devices = [{"key": f"d{i}", "position": i, "kind": "breaker"} for i in range(200)]
+        rows = [{"modules": 200, "devices": devices}] * 10
+        big = {
+            "format": "fusebox-site",
+            "version": 1,
+            "site": {"name": "Big"},
+            "panels": [{"name": "P", "rows": rows}],
+        }
+        # 2000 devices, but with their keys repeated row after row: refused for that, not size.
+        await refused_at(
+            client, big, "duplicate_key", ["panels", 0, "rows", 1, "devices", 0, "key"]
+        )
+        one_more = [*rows, {"modules": 1, "devices": devices[:1]}]
+        await refused_at(
+            client,
+            big | {"panels": [{"name": "P", "rows": one_more}]},
+            "too_many_devices",
+            ["panels"],
+        )
+        nodes = [{"key": f"n{i}", "kind": "other"} for i in range(201)]
+        await refused_at(client, document | {"nodes": nodes}, "too_many_nodes", ["nodes"])
+        nodes.pop()
+        nodes[-1]["key"] = "n0"
+        await refused_at(
+            client, document | {"nodes": nodes}, "duplicate_key", ["nodes", 199, "key"]
+        )
+
     async def test_a_template_whose_labels_do_not_fit(self, client, document) -> None:
         document["site"]["default_template"] = POSTCARD | {"columns": 3}
         await refused_at(client, document, "template_does_not_fit", ["site", "default_template"])

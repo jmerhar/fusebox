@@ -1,6 +1,6 @@
 """A site loaded whole: its settings, panels, rows, devices and nodes.
 
-A site is small (a few panels, at most a few hundred devices), so a write loads all of it,
+A site is small (a few panels, at most 2000 devices and 200 nodes), so a write loads all of it,
 checks the change against the whole, and answers with derived values that may have moved
 anywhere in it.
 """

@@ -1874,7 +1874,6 @@
             "items": {
               "$ref": "#/components/schemas/NodeDocument"
             },
-            "maxItems": 500,
             "title": "Nodes",
             "type": "array"
           },
@@ -3917,7 +3916,7 @@
     },
     "/api/sites/{site_id}/devices": {
       "post": {
-        "description": "Put a device on one of the site's rows.",
+        "description": "Put a device on one of the site's rows; ``too_many_devices`` when the site holds as\nmany as a site can.",
         "operationId": "create_device_api_sites__site_id__devices_post",
         "parameters": [
           {
@@ -4030,7 +4029,7 @@
     },
     "/api/sites/{site_id}/nodes": {
       "post": {
-        "description": "Add supply equipment outside the panels.",
+        "description": "Add supply equipment outside the panels; ``too_many_nodes`` when the site holds as\nmany as a site can.",
         "operationId": "create_node_api_sites__site_id__nodes_post",
         "parameters": [
           {

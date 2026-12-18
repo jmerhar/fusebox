@@ -16,7 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..history import Recorder
 from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate, User
 from ..state import SiteState
-from ..validation import Invalid, check_device, check_phase_names, check_supply, check_template
+from ..validation import (
+    MAX_DEVICES,
+    MAX_NODES,
+    Invalid,
+    Lookup,
+    check_device,
+    check_phase_names,
+    check_supply,
+    check_template,
+)
 from .document import (
     FORMAT,
     VERSION,
@@ -149,8 +158,13 @@ async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> S
 
     Every record is made before any is checked, so the checks see the whole site as the
     document describes it; a broken rule raises ``Invalid`` with where it is broken, and the
-    request's transaction, rolled back, leaves nothing behind.
+    request's transaction, rolled back, leaves nothing behind. A document holding more devices
+    or nodes than a site can is refused before anything is made.
     """
+    if sum(len(row.devices) for panel in document.panels for row in panel.rows) > MAX_DEVICES:
+        raise Invalid("too_many_devices", at=("panels",))
+    if len(document.nodes) > MAX_NODES:
+        raise Invalid("too_many_nodes", at=("nodes",))
     check_keys(document)
     at(("site", "phase_names"), check_phase_names, document.site.phase_names)
     site = Site(
@@ -198,12 +212,13 @@ async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> S
         item.supply_device_id = target.id if isinstance(target, Device) else None
         item.supply_node_id = target.id if isinstance(target, Node) else None
         item.supply_phase_map = item_document.supply_phase_map
+    lookup = Lookup(state)
     for location, item, _ in items:
         if isinstance(item, Device):
-            at(location, check_device, state, item)
-            at(location, check_supply, state, item, ("device", item.id))
+            at(location, check_device, state, item, lookup)
+            at(location, check_supply, state, item, ("device", item.id), lookup)
         else:
-            at(location, check_supply, state, item, ("node", item.id))
+            at(location, check_supply, state, item, ("node", item.id), lookup)
     await db.flush()
 
     recorder = Recorder(db, user, site)

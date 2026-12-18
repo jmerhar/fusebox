@@ -112,7 +112,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **A write loads the whole site** (`state.load_site`), applies the change to the loaded rows,
   checks it with `validation.py` against the whole, and answers with derived values recomputed
   from the same state. Sites are small; do not optimise this into partial loads without a
-  reason, because the cycle and overlap checks need the whole.
+  reason, because the cycle and overlap checks need the whole. A site holds at most 2000
+  devices and 200 nodes (`validation.MAX_DEVICES`, `MAX_NODES`), many times a large house;
+  creating one past that is refused, and so is an import holding more. Checks of many records
+  at once (an import) share one `validation.Lookup`, so they gather the site's indexes once.
 - **Writes to a site run one at a time.** A write's first statement takes SQLite's write lock
   (`editing.lock`, a no-op `UPDATE site` on its site), and only then does it read anything it
   checks; `editing.load` and `load_holding` do both, and undo calls `lock`. A second write waits
@@ -132,8 +135,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   supply), `bad_phase`, `bad_phase_names`, `device_overlap`, `device_outside_row`,
   `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
   only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`,
-  `bad_order` (a new order of panels or rows that does not name each of them once); and for an
-  import, `duplicate_key`, `unknown_key` and `prototype_unreadable`. An `Invalid` raised with
+  `bad_order` (a new order of panels or rows that does not name each of them once),
+  `too_many_devices`, `too_many_nodes`; and for an import, `duplicate_key`, `unknown_key` and
+  `prototype_unreadable`. An `Invalid` raised with
   `at` answers it beside `detail`: where in the body the rule is broken, a path like FastAPI's
   `loc` without its leading `"body"`.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`

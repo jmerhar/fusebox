@@ -573,7 +573,8 @@ export interface paths {
         put?: never;
         /**
          * Create Device
-         * @description Put a device on one of the site's rows.
+         * @description Put a device on one of the site's rows; ``too_many_devices`` when the site holds as
+         *     many as a site can.
          */
         post: operations["create_device_api_sites__site_id__devices_post"];
         delete?: never;
@@ -613,7 +614,8 @@ export interface paths {
         put?: never;
         /**
          * Create Node
-         * @description Add supply equipment outside the panels.
+         * @description Add supply equipment outside the panels; ``too_many_nodes`` when the site holds as
+         *     many as a site can.
          */
         post: operations["create_node_api_sites__site_id__nodes_post"];
         delete?: never;

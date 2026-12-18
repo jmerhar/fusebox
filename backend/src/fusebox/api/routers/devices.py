@@ -8,7 +8,7 @@ from fastapi import APIRouter, status
 
 from ...history import Recorder, snapshot
 from ...models import Device, Node
-from ...validation import check_device, check_supply
+from ...validation import check_device, check_room, check_supply
 from ..deps import DbDep, PathId, Revision, UserDep
 from ..editing import apply, load, load_holding, remove
 from ..schemas import DeviceDetail, DeviceIn, NodeDetail, NodeIn
@@ -21,8 +21,10 @@ router = APIRouter(tags=["devices"])
 async def create_device(
     site_id: PathId, body: DeviceIn, revision: Revision, user: UserDep, db: DbDep
 ) -> DeviceDetail:
-    """Put a device on one of the site's rows."""
+    """Put a device on one of the site's rows; ``too_many_devices`` when the site holds as
+    many as a site can."""
     state = await load(db, site_id, revision)
+    check_room(state, Device)
     device = Device(site_id=site_id)
     apply(device, body)
     check_device(state, device)
@@ -60,8 +62,10 @@ async def delete_device(device_id: PathId, revision: Revision, user: UserDep, db
 async def create_node(
     site_id: PathId, body: NodeIn, revision: Revision, user: UserDep, db: DbDep
 ) -> NodeDetail:
-    """Add supply equipment outside the panels."""
+    """Add supply equipment outside the panels; ``too_many_nodes`` when the site holds as
+    many as a site can."""
     state = await load(db, site_id, revision)
+    check_room(state, Node)
     node = Node(site_id=site_id)
     apply(node, body)
     check_supply(state, node, None)
