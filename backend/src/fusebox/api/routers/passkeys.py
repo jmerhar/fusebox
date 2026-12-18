@@ -146,17 +146,18 @@ async def log_in_with_passkey(
     ceremony = services.ceremonies.finish(request.cookies.get(CEREMONY_COOKIE))
     if ceremony is None or ceremony.owner_id is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "passkey_expired")
+    # Counted as failed before anything is awaited, so attempts sent together each count
+    # before the next is checked; a success forgets the address's failures.
+    services.throttle.failed(address)
     try:
         answer = parse_login(body.credential)
     except PasskeyRejected:
-        services.throttle.failed(address)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "passkey_rejected") from None
     passkey = (
         await db.execute(select(Passkey).where(Passkey.credential_id == answer.credential_id))
     ).scalar_one_or_none()
     handle = answer.user_handle
     if passkey is None or (handle and handle != passkey.user.webauthn_handle):
-        services.throttle.failed(address)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "passkey_unknown")
     try:
         passkey.sign_count = verify_login(
@@ -167,7 +168,6 @@ async def log_in_with_passkey(
             sign_count=passkey.sign_count,
         )
     except PasskeyRejected:
-        services.throttle.failed(address)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "passkey_rejected") from None
     services.throttle.succeeded(address)
     passkey.last_used_at = utcnow()

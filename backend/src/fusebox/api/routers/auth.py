@@ -1,10 +1,9 @@
 """Logging in and out, and the browsers logged in."""
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from jigkit.auth import burn_password_check, verify_password
 from sqlalchemy import select
 
-from ...auth import SESSION_COOKIE, SESSIONS
+from ...auth import SESSION_COOKIE, SESSIONS, password_matches
 from ...models import Session, User
 from .. import cookies
 from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address
@@ -26,13 +25,15 @@ async def log_in(
     address = client_address(request)
     if services.throttle.blocked(address):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts")
+    # Counted as failed before anything is awaited, so attempts sent together each count
+    # before the next is checked; a success forgets the address's failures.
+    services.throttle.failed(address)
     user = (
         await db.execute(select(User).where(User.login == body.login.strip().lower()))
     ).scalar_one_or_none()
-    if user is None:
-        burn_password_check(body.password)
-    if user is None or not verify_password(user.password_hash, body.password):
-        services.throttle.failed(address)
+    password_hash = user.password_hash if user is not None else None
+    matches = await password_matches(services.password_checks, password_hash, body.password)
+    if user is None or not matches:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_login")
     services.throttle.succeeded(address)
     token = await SESSIONS.open(db, user.id, request.headers.get("user-agent", ""))

@@ -1,10 +1,10 @@
 """First-run setup: the first account, made by whoever opens a new installation first."""
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
-from jigkit.auth import PasswordTooShort, hash_password
+from jigkit.auth import PasswordTooShort
 from sqlalchemy import func, select
 
-from ...auth import SESSIONS
+from ...auth import SESSIONS, new_password_hash
 from ...models import User
 from .. import cookies
 from ..deps import DbDep, ServicesDep
@@ -36,7 +36,7 @@ async def set_up(
         if await _anyone(db):
             raise HTTPException(status.HTTP_409_CONFLICT, "already_set_up")
         try:
-            password_hash = hash_password(body.password)
+            password_hash = await new_password_hash(services.password_checks, body.password)
         except PasswordTooShort:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "password_too_short"

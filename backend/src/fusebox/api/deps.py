@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated
 
+from anyio import CapacityLimiter
 from fastapi import Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.routing import APIRoute
 from jigkit.auth import LoginThrottle
@@ -13,7 +14,7 @@ from jigkit.db import create_engine, create_sessionmaker, session_scope
 from jigkit.refusals import NOT_AUTHENTICATED
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from ..auth import SESSION_COOKIE, SESSIONS
+from ..auth import SESSION_COOKIE, SESSIONS, password_limiter
 from ..config import Settings
 from ..models import Session, User
 from .schemas import MAX_INT
@@ -32,6 +33,8 @@ class Services:
     #: Held while the first account is made, so two browsers racing through setup cannot both
     #: make one.
     setup_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    #: Holds the password checks to a few at once.
+    password_checks: CapacityLimiter = field(default_factory=password_limiter)
 
 
 def build_services(settings: Settings) -> Services:

@@ -1,9 +1,15 @@
 """First-run setup, logging in and out, and the browsers logged in."""
 
 import asyncio
+import time
+from pathlib import Path
 
 import httpx
+import pytest
 from conftest import PASSWORD
+
+import fusebox.auth
+from fusebox.config import Settings
 
 
 async def test_setup_is_needed_until_someone_exists(client: httpx.AsyncClient) -> None:
@@ -92,3 +98,64 @@ async def test_another_browser_can_be_logged_out(client, user, new_client) -> No
         assert (await client.delete(f"/api/auth/sessions/{other['id']}")).status_code == 204
         assert (await phone.get("/api/auth/me")).status_code == 401
         assert (await client.delete(f"/api/auth/sessions/{other['id']}")).status_code == 404
+
+
+class TestAttemptsSentTogether:
+    """Failed logins sent at once from one address count against its limit as they arrive."""
+
+    @pytest.fixture
+    def settings(self, data_dir: Path) -> Settings:
+        return Settings(data_dir=data_dir, static_dir=None, login_attempts_per_minute=3)
+
+    async def test_with_a_password(self, user, new_client) -> None:
+        async def attempt() -> int:
+            async with new_client() as browser:
+                body = {"login": "ana", "password": "wrong password"}
+                return (await browser.post("/api/auth/login", json=body)).status_code
+
+        answers = await asyncio.gather(*(attempt() for _ in range(9)))
+        assert sorted(answers) == [401] * 3 + [429] * 6
+
+    async def test_a_success_clears_the_count(self, user, new_client) -> None:
+        async with new_client() as browser:
+            wrong = {"login": "ana", "password": "wrong password"}
+            for _ in range(2):
+                assert (await browser.post("/api/auth/login", json=wrong)).status_code == 401
+            right = {"login": "ana", "password": PASSWORD}
+            assert (await browser.post("/api/auth/login", json=right)).status_code == 200
+            for _ in range(3):
+                assert (await browser.post("/api/auth/login", json=wrong)).status_code == 401
+            assert (await browser.post("/api/auth/login", json=wrong)).status_code == 429
+
+
+async def test_a_password_check_leaves_the_server_answering(user, new_client, monkeypatch) -> None:
+    def slow_check(password_hash: str, password: str) -> bool:
+        time.sleep(0.5)
+        return False
+
+    monkeypatch.setattr(fusebox.auth, "verify_password", slow_check)
+    finished = []
+
+    async def log_in() -> None:
+        async with new_client() as browser:
+            body = {"login": "ana", "password": "wrong password"}
+            await browser.post("/api/auth/login", json=body)
+            finished.append("login")
+
+    async def check_health() -> None:
+        await asyncio.sleep(0.1)
+        async with new_client() as browser:
+            await browser.get("/api/health")
+            finished.append("health")
+
+    await asyncio.gather(log_in(), check_health())
+    assert finished == ["health", "login"]
+
+
+async def test_a_login_naming_nobody_spends_a_password_check(user, new_client, monkeypatch) -> None:
+    burned = []
+    monkeypatch.setattr(fusebox.auth, "burn_password_check", burned.append)
+    async with new_client() as browser:
+        await browser.post("/api/auth/login", json={"login": "bea", "password": PASSWORD})
+
+    assert burned == [PASSWORD]

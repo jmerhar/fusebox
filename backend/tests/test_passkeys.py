@@ -1,7 +1,13 @@
 """Adding passkeys and logging in with them, against jigkit's software authenticator."""
 
+import asyncio
+import contextlib
+from pathlib import Path
+
 import pytest
 from jigkit.testing.passkeys import SoftAuthenticator
+
+from fusebox.config import Settings
 
 ORIGIN = "http://fusebox.test"
 
@@ -115,3 +121,31 @@ async def test_failures_count_against_the_throttle(user, settings, new_client) -
         response = await browser.post("/api/auth/passkey-login", json={"credential": {"id": "x"}})
 
     assert (response.status_code, response.json()["detail"]) == (429, "too_many_attempts")
+
+
+class TestAttemptsSentTogether:
+    """Failed passkey logins sent at once from one address count against its limit as they
+    arrive."""
+
+    @pytest.fixture
+    def settings(self, data_dir: Path) -> Settings:
+        return Settings(data_dir=data_dir, static_dir=None, login_attempts_per_minute=3)
+
+    async def test_with_a_passkey_nobody_has(self, client, user, new_client) -> None:
+        stranger = SoftAuthenticator(origin=ORIGIN)
+        stranger.register((await client.post("/api/auth/passkeys/options")).json())
+        browsers, answers = [], []
+        async with contextlib.AsyncExitStack() as stack:
+            for _ in range(9):
+                browser = await stack.enter_async_context(new_client())
+                options = (await browser.post("/api/auth/passkey-login/options")).json()
+                answers.append(stranger.authenticate(options))
+                browsers.append(browser)
+            responses = await asyncio.gather(
+                *(
+                    browser.post("/api/auth/passkey-login", json={"credential": answer})
+                    for browser, answer in zip(browsers, answers, strict=True)
+                )
+            )
+
+        assert sorted(response.status_code for response in responses) == [401] * 3 + [429] * 6
