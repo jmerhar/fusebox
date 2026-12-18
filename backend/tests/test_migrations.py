@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import sqlalchemy as sa
+from conftest import L7168
 from jigkit.testing.migrations import MigrationProject
 
 from fusebox.models import Base
@@ -35,19 +36,4 @@ def test_the_migrations_seed_the_avery_l7168_template(data_dir: Path) -> None:
     finally:
         engine.dispose()
 
-    assert [dict(row) for row in rows] == [
-        {
-            "id": 1,
-            "name": "Avery L7168",
-            "page_width_mm": 210.0,
-            "page_height_mm": 297.0,
-            "label_width_mm": 199.6,
-            "label_height_mm": 143.5,
-            "columns": 1,
-            "rows": 2,
-            "margin_left_mm": 5.2,
-            "margin_top_mm": 5.0,
-            "gap_x_mm": 0.0,
-            "gap_y_mm": 0.0,
-        }
-    ]
+    assert [dict(row) for row in rows] == [{"id": 1, **L7168}]

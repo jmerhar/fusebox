@@ -3,7 +3,8 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.responses import JSONResponse
 from jigkit.logging import configure_logging
 from jigkit.web import (
     health_router,
@@ -17,8 +18,9 @@ from sqlalchemy import text
 from .. import __summary__, __version__
 from ..auth import WRITE_HEADER_VALUE
 from ..config import Settings, get_settings
-from .deps import build_services
-from .routers import account, auth, notes, passkeys, setup
+from ..validation import Invalid
+from .deps import build_services, get_session
+from .routers import account, auth, devices, notes, panels, passkeys, setup, sites, templates
 
 API_PREFIX = "/api"
 #: The app's name and description for its manifest, in English: the interface's language.
@@ -62,6 +64,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # setup and the two logins are the only routes open without one.
     for module in (setup, auth, passkeys, account, notes):
         app.include_router(module.router, prefix=API_PREFIX)
+    # The installation's routers need a session for every route, whether or not a route names
+    # the user; tests/test_access.py sweeps the schema for any route that answers without one.
+    for module in (sites, panels, devices, templates):
+        app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
+    app.add_exception_handler(Invalid, refuse_invalid)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
     # SameSite=Lax session cookie this is the second of two locks against cross-site writes.
     install_write_guard(
@@ -77,3 +84,9 @@ async def check_database(request: Request) -> None:
     """Run a trivial query, raising if the database cannot answer."""
     async with request.app.state.services.engine.connect() as connection:
         await connection.execute(text("SELECT 1"))
+
+
+async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:
+    """Answer a change that breaks one of a site's rules with 422 and the rule's code."""
+    assert isinstance(failure, Invalid)
+    return JSONResponse({"detail": failure.code}, status.HTTP_422_UNPROCESSABLE_CONTENT)

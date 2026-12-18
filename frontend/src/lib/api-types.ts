@@ -255,6 +255,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Device
+         * @description Change a device, move it along its rail or to another row, or change its supply.
+         */
+        put: operations["update_device_api_devices__device_id__put"];
+        post?: never;
+        /**
+         * Delete Device
+         * @description Delete a device; whatever was fed from it loses its supply.
+         */
+        delete: operations["delete_device_api_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -270,6 +294,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Node
+         * @description Change a node or its supply.
+         */
+        put: operations["update_node_api_nodes__node_id__put"];
+        post?: never;
+        /**
+         * Delete Node
+         * @description Delete a node; whatever was fed from it, or connected into it, loses its supply.
+         */
+        delete: operations["delete_node_api_nodes__node_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -323,6 +371,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panels/{panel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Panel
+         * @description Change a panel: its name, place among the site's panels, module width or numbering.
+         */
+        put: operations["update_panel_api_panels__panel_id__put"];
+        post?: never;
+        /**
+         * Delete Panel
+         * @description Delete a panel with its rows and the devices on them; whatever else they fed loses its
+         *     supply.
+         */
+        delete: operations["delete_panel_api_panels__panel_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panels/{panel_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Row
+         * @description Add a row to a panel, under the others unless a position is given.
+         */
+        post: operations["create_row_api_panels__panel_id__rows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rows/{row_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Row
+         * @description Change a row: its place in the panel, modules, label height, or whether it prints.
+         *
+         *     It cannot shrink past a device on it: 422 ``device_outside_row``.
+         */
+        put: operations["update_row_api_rows__row_id__put"];
+        post?: never;
+        /**
+         * Delete Row
+         * @description Delete a row and the devices on it; whatever else they fed loses its supply.
+         */
+        delete: operations["delete_row_api_rows__row_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup": {
         parameters: {
             query?: never;
@@ -350,10 +469,405 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sites
+         * @description Every site, by name.
+         */
+        get: operations["list_sites_api_sites_get"];
+        put?: never;
+        /**
+         * Create Site
+         * @description Add a site, with nothing in it yet.
+         */
+        post: operations["create_site_api_sites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Site
+         * @description The whole site, with every derived value, for the editor.
+         */
+        get: operations["get_site_api_sites__site_id__get"];
+        /**
+         * Update Site
+         * @description Change a site's settings.
+         *
+         *     Renaming a phase renames it, by its place among the three, on every device and in every
+         *     phase map, recorded with the site's change.
+         */
+        put: operations["update_site_api_sites__site_id__put"];
+        post?: never;
+        /**
+         * Delete Site
+         * @description Delete a site with everything in it and its history. This cannot be undone.
+         */
+        delete: operations["delete_site_api_sites__site_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Changes
+         * @description A site's changes, newest first, a page at a time: pass the last one's id as ``before``
+         *     for the next page.
+         */
+        get: operations["list_changes_api_sites__site_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Device
+         * @description Put a device on one of the site's rows.
+         */
+        post: operations["create_device_api_sites__site_id__devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Node
+         * @description Add supply equipment outside the panels.
+         */
+        post: operations["create_node_api_sites__site_id__nodes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/panels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Panel
+         * @description Add a panel to a site, last unless a position is given.
+         */
+        post: operations["create_panel_api_sites__site_id__panels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Change
+         * @description Revert the site's newest change not yet undone: everything one request changed.
+         *
+         *     The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
+         *     creation is left.
+         */
+        post: operations["undo_change_api_sites__site_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description Every template, by name.
+         */
+        get: operations["list_templates_api_templates_get"];
+        put?: never;
+        /**
+         * Create Template
+         * @description Add a sheet by its dimensions.
+         */
+        post: operations["create_template_api_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Template
+         * @description Change a template.
+         */
+        put: operations["update_template_api_templates__template_id__put"];
+        post?: never;
+        /**
+         * Delete Template
+         * @description Delete a template; 409 ``template_in_use`` while a site has it as its default.
+         */
+        delete: operations["delete_template_api_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ChangeOut
+         * @description One recorded change: the record as stored before and after it, None where it did not
+         *     exist.
+         */
+        ChangeOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "update" | "delete";
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Batch */
+            batch: string;
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Entity
+             * @enum {string}
+             */
+            entity: "site" | "panel" | "row" | "device" | "node";
+            /** Entity Id */
+            entity_id: number;
+            /** Id */
+            id: number;
+            /** Site Id */
+            site_id: number;
+            /** Undone */
+            undone: boolean;
+            /** User Id */
+            user_id: number | null;
+            /** User Name */
+            user_name?: string | null;
+        };
+        /**
+         * DeviceDetail
+         * @description A device with the values derived from its panel and its supply.
+         */
+        DeviceDetail: {
+            /** Backed Up */
+            backed_up: boolean;
+            /** Colour */
+            colour: string | null;
+            /** Details */
+            details: string;
+            /** Display Label */
+            display_label: string;
+            /** Group */
+            group: number | ("own" | "none");
+            /** Group Colour */
+            group_colour: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breaker" | "rcd" | "rcbo" | "spd" | "isolator" | "meter" | "terminal" | "other";
+            /** Label */
+            label: string | null;
+            /** Make Model */
+            make_model: string;
+            /** Name */
+            name: string;
+            /** Number */
+            number: string | null;
+            /** Phase */
+            phase: string | null;
+            /** Poles */
+            poles: number;
+            /** Position */
+            position: number;
+            /** Printed Phase */
+            printed_phase: string | null;
+            /** Protecting Device Id */
+            protecting_device_id: number | null;
+            /** Protects */
+            protects: number[];
+            /** Rating */
+            rating: string;
+            /** Rcd Type */
+            rcd_type: ("AC" | "A" | "F" | "B") | null;
+            /** Row Id */
+            row_id: number;
+            /** Second Source */
+            second_source: boolean;
+            /** Sensitivity Ma */
+            sensitivity_ma: number | null;
+            /** Site Id */
+            site_id: number;
+            /** Site Phase */
+            site_phase: string | null;
+            /** Span */
+            span: number;
+            /** Spd Config */
+            spd_config: ("1+1" | "3+1" | "4+0") | null;
+            /** Spd Signalling */
+            spd_signalling: boolean;
+            /** Spd Type */
+            spd_type: ("1" | "2" | "1+2" | "3") | null;
+            /** Supply Device Id */
+            supply_device_id: number | null;
+            /** Supply Node Id */
+            supply_node_id: number | null;
+            /** Supply Phase Map */
+            supply_phase_map: {
+                [key: string]: string;
+            } | null;
+        };
+        /** DeviceIn */
+        DeviceIn: {
+            /** Colour */
+            colour?: string | null;
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breaker" | "rcd" | "rcbo" | "spd" | "isolator" | "meter" | "terminal" | "other";
+            /** Label */
+            label?: string | null;
+            /**
+             * Make Model
+             * @default
+             */
+            make_model: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Phase */
+            phase?: string | null;
+            /**
+             * Poles
+             * @default 1
+             */
+            poles: number;
+            /** Position */
+            position: number;
+            /**
+             * Rating
+             * @default
+             */
+            rating: string;
+            /** Rcd Type */
+            rcd_type?: ("AC" | "A" | "F" | "B") | null;
+            /** Row Id */
+            row_id: number;
+            /** Sensitivity Ma */
+            sensitivity_ma?: number | null;
+            /**
+             * Span
+             * @default 1
+             */
+            span: number;
+            /** Spd Config */
+            spd_config?: ("1+1" | "3+1" | "4+0") | null;
+            /**
+             * Spd Signalling
+             * @default false
+             */
+            spd_signalling: boolean;
+            /** Spd Type */
+            spd_type?: ("1" | "2" | "1+2" | "3") | null;
+            /** Supply Device Id */
+            supply_device_id?: number | null;
+            /** Supply Node Id */
+            supply_node_id?: number | null;
+            /** Supply Phase Map */
+            supply_phase_map?: {
+                [key: string]: string;
+            } | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -397,6 +911,69 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * NodeDetail
+         * @description A node with the values derived from its supply.
+         */
+        NodeDetail: {
+            /** Backed Up */
+            backed_up: boolean;
+            /** Details */
+            details: string;
+            /** Group */
+            group: number | ("own" | "none");
+            /** Group Colour */
+            group_colour: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "grid" | "meter" | "backup_unit" | "inverter" | "microinverters" | "battery" | "generator" | "switch" | "other";
+            /** Name */
+            name: string;
+            /** Protecting Device Id */
+            protecting_device_id: number | null;
+            /** Second Source */
+            second_source: boolean;
+            /** Site Id */
+            site_id: number;
+            /** Supply Device Id */
+            supply_device_id: number | null;
+            /** Supply Node Id */
+            supply_node_id: number | null;
+            /** Supply Phase Map */
+            supply_phase_map: {
+                [key: string]: string;
+            } | null;
+        };
+        /** NodeIn */
+        NodeIn: {
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "grid" | "meter" | "backup_unit" | "inverter" | "microinverters" | "battery" | "generator" | "switch" | "other";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Supply Device Id */
+            supply_device_id?: number | null;
+            /** Supply Node Id */
+            supply_node_id?: number | null;
+            /** Supply Phase Map */
+            supply_phase_map?: {
+                [key: string]: string;
+            } | null;
+        };
         /** NoteIn */
         NoteIn: {
             /**
@@ -425,6 +1002,49 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * PanelDetail
+         * @description A panel with its rows, and whether it needs the second-power-source warning.
+         */
+        PanelDetail: {
+            /** Id */
+            id: number;
+            /** Module Width Mm */
+            module_width_mm: number;
+            /** Name */
+            name: string;
+            /** Needs Warning */
+            needs_warning: boolean;
+            /**
+             * Numbering
+             * @enum {string}
+             */
+            numbering: "sequential" | "module";
+            /** Position */
+            position: number;
+            /** Rows */
+            rows: components["schemas"]["RowOut"][];
+            /** Site Id */
+            site_id: number;
+        };
+        /** PanelIn */
+        PanelIn: {
+            /**
+             * Module Width Mm
+             * @default 17.5
+             */
+            module_width_mm: number;
+            /** Name */
+            name: string;
+            /**
+             * Numbering
+             * @default sequential
+             * @enum {string}
+             */
+            numbering: "sequential" | "module";
+            /** Position */
+            position?: number | null;
         };
         /**
          * PasskeyIn
@@ -466,6 +1086,38 @@ export interface components {
             /** New */
             new: string;
         };
+        /** RowIn */
+        RowIn: {
+            /**
+             * Label Height Mm
+             * @default 57
+             */
+            label_height_mm: number;
+            /** Modules */
+            modules: number;
+            /** Position */
+            position?: number | null;
+            /**
+             * Print
+             * @default true
+             */
+            print: boolean;
+        };
+        /** RowOut */
+        RowOut: {
+            /** Id */
+            id: number;
+            /** Label Height Mm */
+            label_height_mm: number;
+            /** Modules */
+            modules: number;
+            /** Panel Id */
+            panel_id: number;
+            /** Position */
+            position: number;
+            /** Print */
+            print: boolean;
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -504,6 +1156,158 @@ export interface components {
         SetupState: {
             /** Required */
             required: boolean;
+        };
+        /**
+         * SiteDetail
+         * @description A whole site in one answer: its settings, panels with their rows, devices in rail order,
+         *     and nodes, each with its derived values.
+         */
+        SiteDetail: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Template Id */
+            default_template_id: number | null;
+            /** Devices */
+            devices: components["schemas"]["DeviceDetail"][];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Nodes */
+            nodes: components["schemas"]["NodeDetail"][];
+            /** Panels */
+            panels: components["schemas"]["PanelDetail"][];
+            /** Phase Names */
+            phase_names: string[];
+            /** Show Details */
+            show_details: boolean;
+            /** Show Phase */
+            show_phase: boolean;
+            /** Show Rating */
+            show_rating: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SiteIn */
+        SiteIn: {
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Name */
+            name: string;
+            /** Phase Names */
+            phase_names?: string[];
+            /**
+             * Show Details
+             * @default true
+             */
+            show_details: boolean;
+            /**
+             * Show Phase
+             * @default true
+             */
+            show_phase: boolean;
+            /**
+             * Show Rating
+             * @default true
+             */
+            show_rating: boolean;
+        };
+        /** SiteOut */
+        SiteOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Template Id */
+            default_template_id: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Phase Names */
+            phase_names: string[];
+            /** Show Details */
+            show_details: boolean;
+            /** Show Phase */
+            show_phase: boolean;
+            /** Show Rating */
+            show_rating: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** TemplateIn */
+        TemplateIn: {
+            /** Columns */
+            columns: number;
+            /**
+             * Gap X Mm
+             * @default 0
+             */
+            gap_x_mm: number;
+            /**
+             * Gap Y Mm
+             * @default 0
+             */
+            gap_y_mm: number;
+            /** Label Height Mm */
+            label_height_mm: number;
+            /** Label Width Mm */
+            label_width_mm: number;
+            /**
+             * Margin Left Mm
+             * @default 0
+             */
+            margin_left_mm: number;
+            /**
+             * Margin Top Mm
+             * @default 0
+             */
+            margin_top_mm: number;
+            /** Name */
+            name: string;
+            /** Page Height Mm */
+            page_height_mm: number;
+            /** Page Width Mm */
+            page_width_mm: number;
+            /** Rows */
+            rows: number;
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Columns */
+            columns: number;
+            /** Gap X Mm */
+            gap_x_mm: number;
+            /** Gap Y Mm */
+            gap_y_mm: number;
+            /** Id */
+            id: number;
+            /** Label Height Mm */
+            label_height_mm: number;
+            /** Label Width Mm */
+            label_width_mm: number;
+            /** Margin Left Mm */
+            margin_left_mm: number;
+            /** Margin Top Mm */
+            margin_top_mm: number;
+            /** Name */
+            name: string;
+            /** Page Height Mm */
+            page_height_mm: number;
+            /** Page Width Mm */
+            page_width_mm: number;
+            /** Rows */
+            rows: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -870,6 +1674,70 @@ export interface operations {
             };
         };
     };
+    update_device_api_devices__device_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_device_api_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_health_get: {
         parameters: {
             query?: never;
@@ -895,6 +1763,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    update_node_api_nodes__node_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_node_api_nodes__node_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1016,6 +1948,169 @@ export interface operations {
             };
         };
     };
+    update_panel_api_panels__panel_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                panel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_panel_api_panels__panel_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                panel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_row_api_panels__panel_id__rows_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                panel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_row_api_rows__row_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_row_api_rows__row_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     setup_state_api_setup_get: {
         parameters: {
             query?: never;
@@ -1057,6 +2152,442 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sites_api_sites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOut"][];
+                };
+            };
+        };
+    };
+    create_site_api_sites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_site_api_sites__site_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_site_api_sites__site_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_site_api_sites__site_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_changes_api_sites__site_id__changes_get: {
+        parameters: {
+            query?: {
+                /** @description Only changes older than this change's id. */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_device_api_sites__site_id__devices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_node_api_sites__site_id__nodes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_panel_api_sites__site_id__panels_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_change_api_sites__site_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_api_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+        };
+    };
+    create_template_api_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_template_api_templates__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_template_api_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

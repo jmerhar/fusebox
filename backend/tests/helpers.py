@@ -1,0 +1,65 @@
+"""Small helpers the API tests share."""
+
+from collections.abc import Awaitable
+from typing import Any
+
+import httpx
+
+
+async def ok(request: Awaitable[httpx.Response], status: int = 200) -> Any:
+    """The JSON body of a response that must have ``status``."""
+    response = await request
+    assert response.status_code == status, response.text
+    return response.json() if response.content else None
+
+
+async def refused(request: Awaitable[httpx.Response], status: int, detail: str) -> None:
+    """Assert a request is refused with ``status`` and the code ``detail``."""
+    response = await request
+    assert (response.status_code, response.json().get("detail")) == (status, detail), response.text
+
+
+class Builder:
+    """Builds a site through the API, as the interface would, returning each record made."""
+
+    def __init__(self, client: httpx.AsyncClient, site_id: int) -> None:
+        self.client = client
+        self.site_id = site_id
+
+    @classmethod
+    async def new(cls, client: httpx.AsyncClient, name: str = "Test house", **fields: Any):
+        """A new site, and a builder for it."""
+        site = await ok(client.post("/api/sites", json={"name": name, **fields}), 201)
+        return cls(client, site["id"])
+
+    async def panel(self, name: str = "Panel", **fields: Any) -> dict:
+        """Add a panel."""
+        body = {"name": name, **fields}
+        return await ok(self.client.post(f"/api/sites/{self.site_id}/panels", json=body), 201)
+
+    async def row(self, panel_id: int, modules: int = 12, **fields: Any) -> dict:
+        """Add a row to a panel."""
+        body = {"modules": modules, **fields}
+        return await ok(self.client.post(f"/api/panels/{panel_id}/rows", json=body), 201)
+
+    async def device(self, row_id: int, position: int, kind: str = "breaker", **fields) -> dict:
+        """Put a device on a row."""
+        body = {"row_id": row_id, "position": position, "kind": kind, **fields}
+        return await ok(self.client.post(f"/api/sites/{self.site_id}/devices", json=body), 201)
+
+    async def node(self, kind: str, **fields: Any) -> dict:
+        """Add a supply node."""
+        body = {"kind": kind, **fields}
+        return await ok(self.client.post(f"/api/sites/{self.site_id}/nodes", json=body), 201)
+
+    async def get(self) -> dict:
+        """The whole site."""
+        return await ok(self.client.get(f"/api/sites/{self.site_id}"))
+
+    async def changes(self) -> list[dict]:
+        """The site's changes, newest first."""
+        return await ok(self.client.get(f"/api/sites/{self.site_id}/changes"))
+
+    async def undo(self, status: int = 200) -> Any:
+        """Undo the newest change."""
+        return await ok(self.client.post(f"/api/sites/{self.site_id}/undo"), status)

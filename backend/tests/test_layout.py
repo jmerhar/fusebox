@@ -1,0 +1,450 @@
+"""Panels, rows, devices and supply nodes through the API: the rules they keep, what deleting
+them takes with it, and the derived values the site answers with."""
+
+import pytest
+from helpers import Builder, ok, refused
+from sqlalchemy import func, select
+
+from fusebox.models import Change, Device
+from fusebox.topology import PALETTE
+
+
+@pytest.fixture
+async def site(client, user) -> Builder:
+    """An empty site."""
+    return await Builder.new(client)
+
+
+async def put_device(client, device: dict, **changes) -> dict:
+    """PUT a device with ``changes`` on top of what it holds, the way the interface sends it."""
+    body = {key: device[key] for key in DEVICE_FIELDS} | changes
+    return await client.put(f"/api/devices/{device['id']}", json=body)
+
+
+#: What a device body carries.
+DEVICE_FIELDS = (
+    "row_id",
+    "position",
+    "span",
+    "kind",
+    "poles",
+    "rating",
+    "sensitivity_ma",
+    "rcd_type",
+    "make_model",
+    "label",
+    "name",
+    "details",
+    "phase",
+    "colour",
+    "spd_type",
+    "spd_config",
+    "spd_signalling",
+    "supply_device_id",
+    "supply_node_id",
+    "supply_phase_map",
+)
+
+
+class TestPanelsAndRows:
+    async def test_panels_and_rows_are_made_in_order_and_changed(self, client, site) -> None:
+        hall = await site.panel("Hall")
+        loft = await site.panel("Loft", module_width_mm=18, numbering="module")
+        first = await site.panel("First", position=0)
+        assert (hall["position"], loft["position"], first["position"]) == (0, 1, 0)
+        assert (hall["module_width_mm"], hall["numbering"], hall["rows"]) == (
+            17.5,
+            "sequential",
+            [],
+        )
+        assert hall["needs_warning"] is False
+
+        top = await site.row(hall["id"], 12)
+        bottom = await site.row(hall["id"], 8, label_height_mm=40, print=False)
+        assert (top["position"], bottom["position"]) == (0, 1)
+        assert (bottom["label_height_mm"], bottom["print"]) == (40, False)
+
+        whole = await site.get()
+        assert [p["name"] for p in whole["panels"]] == ["Hall", "First", "Loft"]
+        assert [r["id"] for r in whole["panels"][0]["rows"]] == [top["id"], bottom["id"]]
+
+        moved = await ok(
+            client.put(f"/api/panels/{hall['id']}", json={"name": "Hall", "position": 5})
+        )
+        kept = await ok(client.put(f"/api/panels/{loft['id']}", json={"name": "Attic"}))
+        assert (moved["position"], kept["position"], kept["name"]) == (5, 1, "Attic")
+        assert [r["id"] for r in moved["rows"]] == [top["id"], bottom["id"]]
+        raised = await ok(
+            client.put(f"/api/rows/{bottom['id']}", json={"modules": 10, "position": 0})
+        )
+        assert (raised["position"], raised["modules"], raised["print"]) == (0, 10, True)
+        same = await ok(client.put(f"/api/rows/{top['id']}", json={"modules": 12}))
+        assert same["position"] == 0
+
+    async def test_a_panel_or_row_that_is_not_there(self, client, site) -> None:
+        await refused(client.post("/api/sites/99/panels", json={"name": "x"}), 404, "not_found")
+        await refused(client.put("/api/panels/99", json={"name": "x"}), 404, "not_found")
+        await refused(client.delete("/api/panels/99"), 404, "not_found")
+        await refused(client.post("/api/panels/99/rows", json={"modules": 1}), 404, "not_found")
+        await refused(client.put("/api/rows/99", json={"modules": 1}), 404, "not_found")
+        await refused(client.delete("/api/rows/99"), 404, "not_found")
+
+    async def test_a_row_cannot_shrink_past_a_device(self, client, site) -> None:
+        row = await site.row((await site.panel())["id"], 12)
+        await site.device(row["id"], 8, span=2)
+
+        await refused(
+            client.put(f"/api/rows/{row['id']}", json={"modules": 9}), 422, "device_outside_row"
+        )
+        await ok(client.put(f"/api/rows/{row['id']}", json={"modules": 10}))
+
+    async def test_deleting_a_panel_takes_its_rows_and_devices_and_cuts_their_feeds(
+        self, client, site
+    ) -> None:
+        hall, loft = await site.panel("Hall"), await site.panel("Loft")
+        hall_row = await site.row(hall["id"])
+        loft_row = await site.row(loft["id"])
+        main = await site.device(hall_row["id"], 0, "isolator", span=2)
+        rcd = await site.device(hall_row["id"], 2, "rcd", span=2, supply_device_id=main["id"])
+        circuit = await site.device(hall_row["id"], 4, supply_device_id=rcd["id"])
+        crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
+        sub = await site.device(
+            loft_row["id"], 0, "isolator", supply_device_id=main["id"], supply_phase_map=crossed
+        )
+        backup = await site.node("backup_unit", supply_device_id=rcd["id"])
+
+        await ok(client.delete(f"/api/panels/{hall['id']}"), 204)
+
+        whole = await site.get()
+        assert [p["name"] for p in whole["panels"]] == ["Loft"]
+        [left] = whole["devices"]
+        assert (left["id"], left["supply_device_id"], left["supply_phase_map"]) == (
+            sub["id"],
+            None,
+            None,
+        )
+        [node] = whole["nodes"]
+        assert (node["id"], node["supply_device_id"]) == (backup["id"], None)
+        assert [(c["entity"], c["action"]) for c in (await site.changes())[:7]] == [
+            ("panel", "delete"),
+            ("row", "delete"),
+            ("device", "delete"),
+            ("device", "delete"),
+            ("device", "delete"),
+            ("node", "update"),
+            ("device", "update"),
+        ]
+
+        # One undo puts all of it back, feeds included.
+        undone = await site.undo()
+        assert len(undone) == 7
+        whole = await site.get()
+        assert [p["name"] for p in whole["panels"]] == ["Hall", "Loft"]
+        by_id = {d["id"]: d for d in whole["devices"]}
+        assert by_id[sub["id"]]["supply_device_id"] == main["id"]
+        assert by_id[sub["id"]]["supply_phase_map"] == crossed
+        assert by_id[rcd["id"]]["protects"] == [circuit["id"]]
+        assert whole["nodes"][0]["supply_device_id"] == rcd["id"]
+
+    async def test_deleting_a_row_takes_its_devices(self, client, site) -> None:
+        panel = await site.panel()
+        top, bottom = await site.row(panel["id"]), await site.row(panel["id"])
+        rcd = await site.device(top["id"], 0, "rcd", span=2)
+        fed = await site.device(bottom["id"], 0, supply_device_id=rcd["id"])
+
+        await ok(client.delete(f"/api/rows/{top['id']}"), 204)
+
+        whole = await site.get()
+        assert [r["id"] for r in whole["panels"][0]["rows"]] == [bottom["id"]]
+        assert [(d["id"], d["supply_device_id"]) for d in whole["devices"]] == [(fed["id"], None)]
+        await site.undo()
+        assert len((await site.get())["devices"]) == 2
+
+    async def test_undoing_a_panels_creation(self, client, site) -> None:
+        await site.panel()
+        await site.undo()
+        assert (await site.get())["panels"] == []
+
+
+class TestDeviceRules:
+    @pytest.fixture
+    async def row(self, site) -> dict:
+        """A row of 12 modules."""
+        return await site.row((await site.panel())["id"], 12)
+
+    async def test_devices_stay_inside_their_row_without_overlapping(self, client, site, row):
+        first = await site.device(row["id"], 2, span=2)
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {"row_id": row["id"], "kind": "breaker"}
+
+        await refused(client.post(url, json=body | {"position": 3}), 422, "device_overlap")
+        await refused(
+            client.post(url, json=body | {"position": 1, "span": 2}), 422, "device_overlap"
+        )
+        await refused(
+            client.post(url, json=body | {"position": 11, "span": 2}), 422, "device_outside_row"
+        )
+        await ok(client.post(url, json=body | {"position": 4}), 201)
+        await ok(client.post(url, json=body | {"position": 1}), 201)
+        assert (await client.post(url, json=body | {"position": -1})).status_code == 422
+
+        await refused(put_device(client, first, position=3), 422, "device_overlap")
+        await refused(put_device(client, first, span=3), 422, "device_overlap")
+        moved = await ok(put_device(client, first, position=10))
+        assert moved["position"] == 10
+
+    async def test_a_device_moves_to_another_row_of_its_site_only(self, client, site, row):
+        other = await site.row((await site.panel("Other"))["id"], 4)
+        device = await site.device(row["id"], 0)
+        elsewhere = await Builder.new(client, "Elsewhere")
+        foreign = await elsewhere.row((await elsewhere.panel())["id"])
+
+        assert (await ok(put_device(client, device, row_id=other["id"])))["row_id"] == other["id"]
+        await refused(put_device(client, device, row_id=foreign["id"]), 422, "row_other_site")
+        await refused(
+            put_device(client, device, row_id=other["id"], position=4), 422, "device_outside_row"
+        )
+
+    async def test_fields_that_only_some_kinds_carry(self, client, site, row) -> None:
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {"row_id": row["id"], "position": 0}
+        for kind, field, value in [
+            ("breaker", "sensitivity_ma", 30),
+            ("isolator", "rcd_type", "A"),
+            ("breaker", "colour", "#ff0000"),
+            ("rcd", "spd_type", "2"),
+            ("breaker", "spd_config", "3+1"),
+            ("rcbo", "spd_signalling", True),
+        ]:
+            await refused(
+                client.post(url, json=body | {"kind": kind, field: value}),
+                422,
+                "field_not_for_kind",
+            )
+        rcd = await site.device(
+            row["id"], 0, "rcd", span=2, sensitivity_ma=30, rcd_type="A", colour="#ff0000"
+        )
+        spd = await site.device(
+            row["id"], 2, "spd", span=2, spd_type="1+2", spd_config="3+1", spd_signalling=True
+        )
+        assert (rcd["sensitivity_ma"], rcd["rcd_type"], rcd["colour"]) == (30, "A", "#ff0000")
+        assert (spd["spd_type"], spd["spd_config"], spd["spd_signalling"]) == ("1+2", "3+1", True)
+        await refused(put_device(client, rcd, kind="breaker"), 422, "field_not_for_kind")
+        bad_colour = body | {"kind": "rcd", "position": 6, "colour": "red"}
+        assert (await client.post(url, json=bad_colour)).status_code == 422
+
+    async def test_a_phase_is_one_the_site_knows(self, client, site, row) -> None:
+        for phase in ("L1", "L3", "3-phase", None):
+            device = await site.device(row["id"], 0, phase=phase)
+            assert device["phase"] == phase
+            await ok(client.delete(f"/api/devices/{device['id']}"), 204)
+        url = f"/api/sites/{site.site_id}/devices"
+        for phase in ("L4", "l1", "", "R"):
+            body = {"row_id": row["id"], "position": 0, "kind": "breaker", "phase": phase}
+            await refused(client.post(url, json=body), 422, "bad_phase")
+
+    async def test_a_blank_label_is_no_label(self, site, row) -> None:
+        assert (await site.device(row["id"], 0, label="  "))["label"] is None
+        assert (await site.device(row["id"], 1, label=" 7a "))["label"] == "7a"
+
+    async def test_a_device_that_is_not_there(self, client, site, row) -> None:
+        body = {"row_id": row["id"], "position": 0, "kind": "breaker"}
+        await refused(client.post("/api/sites/99/devices", json=body), 404, "not_found")
+        await refused(client.put("/api/devices/99", json=body), 404, "not_found")
+        await refused(client.delete("/api/devices/99"), 404, "not_found")
+
+
+class TestSupply:
+    @pytest.fixture
+    async def row(self, site) -> dict:
+        """A row of 24 modules."""
+        return await site.row((await site.panel())["id"], 24)
+
+    async def test_names_one_device_or_node_of_the_same_site(self, client, site, row) -> None:
+        device = await site.device(row["id"], 0, "isolator")
+        grid = await site.node("grid")
+        elsewhere = await Builder.new(client, "Elsewhere")
+        their_row = await elsewhere.row((await elsewhere.panel())["id"])
+        their_device = await elsewhere.device(their_row["id"], 0)
+        their_node = await elsewhere.node("grid")
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {"row_id": row["id"], "position": 1, "kind": "breaker"}
+
+        both = {"supply_device_id": device["id"], "supply_node_id": grid["id"]}
+        await refused(client.post(url, json=body | both), 422, "supply_both")
+        for supply in (
+            {"supply_device_id": their_device["id"]},
+            {"supply_node_id": their_node["id"]},
+            {"supply_device_id": 999},
+        ):
+            await refused(client.post(url, json=body | supply), 422, "supply_other_site")
+            node_body = {"kind": "switch", **supply}
+            await refused(
+                client.post(f"/api/sites/{site.site_id}/nodes", json=node_body),
+                422,
+                "supply_other_site",
+            )
+        fed = await site.device(row["id"], 1, supply_node_id=grid["id"])
+        assert fed["supply_node_id"] == grid["id"]
+
+    async def test_makes_no_cycle(self, client, site, row) -> None:
+        a = await site.device(row["id"], 0, "isolator")
+        b = await site.device(row["id"], 1, "rcd", supply_device_id=a["id"])
+        switch = await site.node("switch", supply_device_id=b["id"])
+        c = await site.device(row["id"], 2, supply_node_id=switch["id"])
+
+        await refused(put_device(client, a, supply_device_id=a["id"]), 422, "supply_cycle")
+        await refused(put_device(client, a, supply_device_id=c["id"]), 422, "supply_cycle")
+        await refused(put_device(client, a, supply_node_id=switch["id"]), 422, "supply_cycle")
+        await refused(
+            client.put(
+                f"/api/nodes/{switch['id']}", json={"kind": "switch", "supply_device_id": c["id"]}
+            ),
+            422,
+            "supply_cycle",
+        )
+        grid = await site.node("grid")
+        assert (await ok(put_device(client, a, supply_node_id=grid["id"])))[
+            "supply_node_id"
+        ] == grid["id"]
+
+    async def test_a_phase_map_permutes_the_sites_phases(self, client, site, row) -> None:
+        feeder = await site.device(row["id"], 0, "isolator", span=4)
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {
+            "row_id": row["id"],
+            "position": 4,
+            "kind": "isolator",
+            "supply_device_id": feeder["id"],
+        }
+        for phase_map in (
+            {"L1": "L1", "L2": "L2"},
+            {"L1": "L1", "L2": "L1", "L3": "L3"},
+            {"L1": "L1", "L2": "L2", "L3": "L4"},
+            {"L1": "L1", "L2": "L2", "L4": "L3"},
+            {},
+        ):
+            body_map = body | {"supply_phase_map": phase_map}
+            await refused(client.post(url, json=body_map), 422, "bad_phase_map")
+        unfed = {"row_id": row["id"], "position": 4, "kind": "isolator"}
+        crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
+        await refused(
+            client.post(url, json=unfed | {"supply_phase_map": crossed}), 422, "bad_phase_map"
+        )
+        made = await ok(client.post(url, json=body | {"supply_phase_map": crossed}), 201)
+        assert made["supply_phase_map"] == crossed
+
+    async def test_deleting_a_device_or_node_cuts_what_it_fed(self, client, site, row) -> None:
+        grid = await site.node("grid")
+        meter = await site.node("meter", supply_node_id=grid["id"])
+        main = await site.device(row["id"], 0, "isolator", supply_node_id=meter["id"])
+        fed = await site.device(row["id"], 1, supply_device_id=main["id"])
+        backup = await site.node("backup_unit", supply_device_id=main["id"])
+
+        await ok(client.delete(f"/api/devices/{main['id']}"), 204)
+        whole = await site.get()
+        assert [(d["id"], d["supply_device_id"]) for d in whole["devices"]] == [(fed["id"], None)]
+        assert {n["id"]: n["supply_device_id"] for n in whole["nodes"]}[backup["id"]] is None
+
+        await ok(client.delete(f"/api/nodes/{grid['id']}"), 204)
+        whole = await site.get()
+        assert [(n["id"], n["supply_node_id"]) for n in whole["nodes"]] == [
+            (meter["id"], None),
+            (backup["id"], None),
+        ]
+
+        await site.undo()
+        await site.undo()
+        whole = await site.get()
+        assert {d["id"]: d["supply_device_id"] for d in whole["devices"]}[fed["id"]] == main["id"]
+        assert {n["id"]: n["supply_node_id"] for n in whole["nodes"]}[meter["id"]] == grid["id"]
+
+    async def test_a_node_is_made_changed_and_deleted(self, client, site) -> None:
+        grid = await site.node("grid", name="Grid", details="3 × 25 A")
+        assert (grid["name"], grid["details"], grid["group"]) == ("Grid", "3 × 25 A", "none")
+        changed = await ok(
+            client.put(f"/api/nodes/{grid['id']}", json={"kind": "grid", "name": "Mains"})
+        )
+        assert changed["name"] == "Mains"
+        assert (
+            await client.post(f"/api/sites/{site.site_id}/nodes", json={"kind": "wind"})
+        ).status_code == 422
+        await refused(client.post("/api/sites/99/nodes", json={"kind": "grid"}), 404, "not_found")
+        await refused(client.put("/api/nodes/99", json={"kind": "grid"}), 404, "not_found")
+        await refused(client.delete("/api/nodes/99"), 404, "not_found")
+
+
+async def test_the_site_answers_with_every_derived_value(client, site) -> None:
+    """A small house: grid → backup unit (with an inverter) → main switch → an RCD on L3 and an
+    RCBO; a sub-panel numbered by module, fed with L1 and L3 crossed."""
+    grid = await site.node("grid")
+    backup = await site.node("backup_unit", supply_node_id=grid["id"])
+    await site.node("inverter", supply_node_id=backup["id"])
+    house = await site.panel("House")
+    shed = await site.panel("Shed", numbering="module")
+    row = await site.row(house["id"], 12)
+    shed_top, shed_row = await site.row(shed["id"], 4), await site.row(shed["id"], 6)
+    main = await site.device(
+        row["id"], 0, "isolator", span=4, name="Main", phase="3-phase", supply_node_id=backup["id"]
+    )
+    rcd = await site.device(row["id"], 4, "rcd", span=2, phase="L3", supply_device_id=main["id"])
+    lights = await site.device(row["id"], 6, name="Lights", supply_device_id=rcd["id"])
+    rcbo = await site.device(
+        row["id"], 7, "rcbo", name="Oven", phase="L1", supply_device_id=main["id"]
+    )
+    crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
+    feed = await site.device(
+        shed_top["id"], 0, "isolator", span=4, name="Shed feed", phase="3-phase",
+        supply_device_id=main["id"], supply_phase_map=crossed,
+    )  # fmt: skip
+    pump = await site.device(
+        shed_row["id"], 2, name="Pump", phase="L1", supply_device_id=feed["id"]
+    )
+    unfed = await site.panel("Garage")
+    await site.device((await site.row(unfed["id"]))["id"], 0, "breaker", name="Spare")
+
+    whole = await site.get()
+    devices = {d["id"]: d for d in whole["devices"]}
+
+    assert [d["display_label"] for d in whole["devices"]] == [
+        "Main",
+        "RCD 1",
+        "1",
+        "2",
+        "Shed feed",
+        "7",
+        "1",
+    ]
+    expected_lights = {
+        "number": "1",
+        "protecting_device_id": rcd["id"],
+        "group": rcd["id"],
+        "group_colour": PALETTE[0],
+        "printed_phase": "L3",
+        "site_phase": "L3",
+        "backed_up": True,
+        "second_source": True,
+        "protects": [],
+    }
+    assert {key: devices[lights["id"]][key] for key in expected_lights} == expected_lights
+    assert devices[rcd["id"]]["protects"] == [lights["id"]]
+    assert (devices[rcbo["id"]]["group"], devices[rcbo["id"]]["protecting_device_id"]) == (
+        "own",
+        rcbo["id"],
+    )
+    assert (devices[pump["id"]]["number"], devices[pump["id"]]["site_phase"]) == ("7", "L3")
+    assert devices[main["id"]]["group"] == "none" and devices[main["id"]]["group_colour"] is None
+    assert [p["needs_warning"] for p in whole["panels"]] == [True, True, False]
+    nodes = {n["id"]: n for n in whole["nodes"]}
+    assert (nodes[backup["id"]]["backed_up"], nodes[backup["id"]]["second_source"]) == (False, True)
+    assert nodes[grid["id"]]["second_source"] is False
+
+
+async def test_an_empty_phase_map_or_snapshot_is_stored_as_null(client, site, app) -> None:
+    row = await site.row((await site.panel())["id"])
+    await site.device(row["id"], 0)
+
+    async with app.state.services.sessionmaker() as db:
+        unmapped = select(func.count()).where(Device.supply_phase_map.is_(None))
+        assert await db.scalar(unmapped) == 1
+        assert await db.scalar(select(func.count()).where(Change.before.is_(None))) == 4

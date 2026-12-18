@@ -18,7 +18,7 @@ from jigkit.web import WRITE_HEADER
 from fusebox.api.app import create_app
 from fusebox.auth import WRITE_HEADER_VALUE
 from fusebox.config import Settings
-from fusebox.models import Base
+from fusebox.models import Base, StickerTemplate
 
 # jigkit's fixtures (data_dir, no_network). Named here rather than imported, so pytest registers
 # the plugin before anything in it is imported.
@@ -26,6 +26,20 @@ pytest_plugins = ["jigkit.testing"]
 
 #: The password every test account is made with.
 PASSWORD = "correct horse battery"
+#: The template the initial migration seeds, which ``app`` seeds too.
+L7168 = {
+    "name": "Avery L7168",
+    "page_width_mm": 210.0,
+    "page_height_mm": 297.0,
+    "label_width_mm": 199.6,
+    "label_height_mm": 143.5,
+    "columns": 1,
+    "rows": 2,
+    "margin_left_mm": 5.2,
+    "margin_top_mm": 5.0,
+    "gap_x_mm": 0.0,
+    "gap_y_mm": 0.0,
+}
 
 
 @pytest.fixture
@@ -36,15 +50,18 @@ def settings(data_dir: Path) -> Settings:
 
 @pytest.fixture
 async def app(settings: Settings) -> AsyncIterator[FastAPI]:
-    """The application with its lifespan running and its schema created from the models.
+    """The application with its lifespan running and its schema created from the models, with
+    the template the migrations seed.
 
     ``create_all`` rather than the migrations: test_migrations.py checks separately that the
-    migrations produce exactly this schema.
+    migrations produce exactly this schema and seed that template.
     """
     application = create_app(settings)
     async with application.router.lifespan_context(application):
         async with application.state.services.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
+        async with application.state.services.sessionmaker.begin() as db:
+            db.add(StickerTemplate(id=1, **L7168))
         yield application
 
 

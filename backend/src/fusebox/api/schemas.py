@@ -2,9 +2,11 @@
 through the OpenAPI schema (`make openapi`), so a change here shows up there as a type error."""
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from ..models import DEFAULT_PHASE_NAMES
 
 
 class Out(BaseModel):
@@ -84,3 +86,293 @@ class NoteOut(Out):
     body: str
     created_at: datetime
     updated_at: datetime
+
+
+# Sites, their panels, rows, devices and supply nodes.
+
+#: The kinds of device a row holds.
+DeviceKind = Literal["breaker", "rcd", "rcbo", "spd", "isolator", "meter", "terminal", "other"]
+#: The kinds of supply equipment outside the panels.
+NodeKind = Literal[
+    "grid",
+    "meter",
+    "backup_unit",
+    "inverter",
+    "microinverters",
+    "battery",
+    "generator",
+    "switch",
+    "other",
+]
+Numbering = Literal["sequential", "module"]
+RcdType = Literal["AC", "A", "F", "B"]
+SpdType = Literal["1", "2", "1+2", "3"]
+SpdConfig = Literal["1+1", "3+1", "4+0"]
+#: A colour as "#rrggbb".
+Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+PhaseName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+#: A device's or node's colour group: its protecting device's id, "own" for an RCBO, or "none".
+Group = int | Literal["own", "none"]
+
+
+class SiteIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    #: The three phases' names, in order. Renaming one renames it on every device and phase map.
+    phase_names: list[PhaseName] = Field(
+        default_factory=lambda: list(DEFAULT_PHASE_NAMES), min_length=3, max_length=3
+    )
+    show_details: bool = True
+    show_phase: bool = True
+    show_rating: bool = True
+    default_template_id: int | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        """Names are kept without surrounding spaces, and cannot be only spaces."""
+        return _stripped(value)
+
+
+class SiteOut(Out):
+    id: int
+    name: str
+    phase_names: list[str]
+    show_details: bool
+    show_phase: bool
+    show_rating: bool
+    default_template_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class PanelIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
+    position: int | None = Field(None, ge=0)
+    module_width_mm: float = Field(17.5, gt=0, le=100)
+    numbering: Numbering = "sequential"
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        """Names are kept without surrounding spaces, and cannot be only spaces."""
+        return _stripped(value)
+
+
+class RowIn(BaseModel):
+    #: Where it goes among the panel's rows; None puts a new one last and leaves one in place.
+    position: int | None = Field(None, ge=0)
+    modules: int = Field(ge=1, le=200)
+    label_height_mm: float = Field(57.0, gt=0, le=300)
+    print: bool = True
+
+
+class RowOut(Out):
+    id: int
+    panel_id: int
+    position: int
+    modules: int
+    label_height_mm: float
+    print: bool
+
+
+class PanelOut(Out):
+    id: int
+    site_id: int
+    name: str
+    position: int
+    module_width_mm: float
+    numbering: Numbering
+
+
+class PanelDetail(PanelOut):
+    """A panel with its rows, and whether it needs the second-power-source warning."""
+
+    needs_warning: bool
+    rows: list[RowOut]
+
+
+class SupplyIn(BaseModel):
+    """What a device or node is fed from: a device or a node of the same site, or nothing."""
+
+    supply_device_id: int | None = None
+    supply_node_id: int | None = None
+    #: Each of the site's phase names, as the fed side knows them, to its supply's phase.
+    supply_phase_map: dict[str, str] | None = None
+
+
+class DeviceIn(SupplyIn):
+    row_id: int
+    #: The first module it occupies, counted from 0 at the rail's left end.
+    position: int = Field(ge=0)
+    span: int = Field(1, ge=1, le=200)
+    kind: DeviceKind
+    poles: int = Field(1, ge=1, le=4)
+    rating: str = Field("", max_length=20)
+    #: RCDs and RCBOs only.
+    sensitivity_ma: int | None = Field(None, ge=1, le=10_000)
+    #: RCDs and RCBOs only.
+    rcd_type: RcdType | None = None
+    make_model: str = Field("", max_length=100)
+    #: Printed in place of the number the panel's numbering gives; blank means that number.
+    label: str | None = Field(None, max_length=20)
+    name: str = Field("", max_length=200)
+    details: str = Field("", max_length=2000)
+    #: One of the site's phase names or "3-phase", as printed in its own panel.
+    phase: str | None = Field(None, max_length=20)
+    #: RCDs and RCBOs only: the colour of their group's label band.
+    colour: Colour | None = None
+    #: The surge protector fields, for an SPD only.
+    spd_type: SpdType | None = None
+    spd_config: SpdConfig | None = None
+    spd_signalling: bool = False
+
+    @field_validator("label")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        """A label of only spaces is no label: the device takes its number."""
+        return (value.strip() or None) if value is not None else None
+
+
+class DeviceOut(Out):
+    id: int
+    site_id: int
+    row_id: int
+    position: int
+    span: int
+    kind: DeviceKind
+    poles: int
+    rating: str
+    sensitivity_ma: int | None
+    rcd_type: RcdType | None
+    make_model: str
+    label: str | None
+    name: str
+    details: str
+    phase: str | None
+    colour: str | None
+    spd_type: SpdType | None
+    spd_config: SpdConfig | None
+    spd_signalling: bool
+    supply_device_id: int | None
+    supply_node_id: int | None
+    supply_phase_map: dict[str, str] | None
+
+
+class Derived(BaseModel):
+    """What the supply graph says about a device or node (``topology.py`` computes it)."""
+
+    protecting_device_id: int | None
+    group: Group
+    #: The label band colour of its group; None when nothing protects it.
+    group_colour: str | None
+    backed_up: bool
+    second_source: bool
+
+
+class DeviceDetail(DeviceOut, Derived):
+    """A device with the values derived from its panel and its supply."""
+
+    #: The number its panel's numbering gives it; None for kinds that go by their name.
+    number: str | None
+    #: What its label says: its own label, else its number, else its name.
+    display_label: str
+    #: Its phase as printed in its panel, its own or inherited from a single-phase supply.
+    printed_phase: str | None
+    #: Its phase in the site's terms, through every phase map on the way up.
+    site_phase: str | None
+    #: For an RCD or RCBO, the devices it protects, in rail order.
+    protects: list[int]
+
+
+class NodeIn(SupplyIn):
+    kind: NodeKind
+    name: str = Field("", max_length=200)
+    details: str = Field("", max_length=2000)
+
+
+class NodeOut(Out):
+    id: int
+    site_id: int
+    kind: NodeKind
+    name: str
+    details: str
+    supply_device_id: int | None
+    supply_node_id: int | None
+    supply_phase_map: dict[str, str] | None
+
+
+class NodeDetail(NodeOut, Derived):
+    """A node with the values derived from its supply."""
+
+
+class SiteDetail(SiteOut):
+    """A whole site in one answer: its settings, panels with their rows, devices in rail order,
+    and nodes, each with its derived values."""
+
+    panels: list[PanelDetail]
+    devices: list[DeviceDetail]
+    nodes: list[NodeDetail]
+
+
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    page_width_mm: float = Field(gt=0, le=2000)
+    page_height_mm: float = Field(gt=0, le=2000)
+    label_width_mm: float = Field(gt=0, le=2000)
+    label_height_mm: float = Field(gt=0, le=2000)
+    columns: int = Field(ge=1, le=50)
+    rows: int = Field(ge=1, le=50)
+    margin_left_mm: float = Field(0, ge=0, le=2000)
+    margin_top_mm: float = Field(0, ge=0, le=2000)
+    gap_x_mm: float = Field(0, ge=0, le=2000)
+    gap_y_mm: float = Field(0, ge=0, le=2000)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        """Names are kept without surrounding spaces, and cannot be only spaces."""
+        return _stripped(value)
+
+
+class TemplateOut(Out):
+    id: int
+    name: str
+    page_width_mm: float
+    page_height_mm: float
+    label_width_mm: float
+    label_height_mm: float
+    columns: int
+    rows: int
+    margin_left_mm: float
+    margin_top_mm: float
+    gap_x_mm: float
+    gap_y_mm: float
+
+
+class ChangeOut(Out):
+    """One recorded change: the record as stored before and after it, None where it did not
+    exist."""
+
+    id: int
+    site_id: int
+    user_id: int | None
+    #: Who made it, while their account exists.
+    user_name: str | None = None
+    #: Shared by the changes one request made, which undo reverts together.
+    batch: str
+    at: datetime
+    entity: Literal["site", "panel", "row", "device", "node"]
+    entity_id: int
+    action: Literal["create", "update", "delete"]
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+    undone: bool
+
+
+def _stripped(value: str) -> str:
+    """``value`` without surrounding spaces; refused when nothing is left."""
+    value = value.strip()
+    if not value:
+        raise ValueError("blank")
+    return value

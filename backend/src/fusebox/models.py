@@ -166,6 +166,9 @@ class Row(Base):
 class SupplyMixin:
     """What a device or node is fed from: one device or one node, or nothing.
 
+    ``supply_phase_map`` stores None as SQL NULL (``none_as_null``), not JSON ``null``, so
+    ``IS NULL`` finds it; so do ``Change.before`` and ``after``.
+
     ``supply_phase_map`` maps each of the site's phase names, as the fed element knows them, to
     the phase of its supply it is connected to. For a source node (an inverter, a battery…) the
     link means the element it is connected into.
@@ -177,7 +180,9 @@ class SupplyMixin:
     supply_node_id: Mapped[int | None] = mapped_column(
         ForeignKey("node.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    supply_phase_map: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
+    supply_phase_map: Mapped[dict[str, str] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
 
 
 class Device(SupplyMixin, Base):
@@ -242,6 +247,6 @@ class Change(Base):
     entity: Mapped[str] = mapped_column(String(20))
     entity_id: Mapped[int] = mapped_column(Integer)
     action: Mapped[str] = mapped_column(String(10))
-    before: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
-    after: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    before: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    after: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     undone: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -1,0 +1,256 @@
+"""Sites, their history and undo, through the API."""
+
+import httpx
+from conftest import PASSWORD
+from helpers import Builder, ok, refused
+from jigkit.auth import hash_password
+
+from fusebox.models import Change, Site, User
+
+
+class TestSites:
+    async def test_a_site_is_made_listed_changed_and_deleted(self, client, user) -> None:
+        made = await ok(client.post("/api/sites", json={"name": " Farm "}), 201)
+        assert made["name"] == "Farm"
+        assert made["phase_names"] == ["L1", "L2", "L3"]
+        assert (made["show_details"], made["show_phase"], made["show_rating"]) == (True,) * 3
+        assert made["default_template_id"] is None
+        await ok(client.post("/api/sites", json={"name": "Barn"}), 201)
+
+        assert [s["name"] for s in await ok(client.get("/api/sites"))] == ["Barn", "Farm"]
+        changed = await ok(
+            client.put(
+                f"/api/sites/{made['id']}",
+                json={"name": "Farmhouse", "show_phase": False, "default_template_id": 1},
+            )
+        )
+        assert (changed["name"], changed["show_phase"], changed["default_template_id"]) == (
+            "Farmhouse",
+            False,
+            1,
+        )
+
+        await ok(client.delete(f"/api/sites/{made['id']}"), 204)
+        assert [s["name"] for s in await ok(client.get("/api/sites"))] == ["Barn"]
+        await refused(client.get(f"/api/sites/{made['id']}"), 404, "not_found")
+        await refused(client.delete(f"/api/sites/{made['id']}"), 404, "not_found")
+
+    async def test_deleting_a_site_takes_everything_in_it(self, client, user, app) -> None:
+        site = await Builder.new(client)
+        row = await site.row((await site.panel())["id"])
+        rcd = await site.device(row["id"], 0, "rcd", span=2)
+        await site.device(row["id"], 2, supply_device_id=rcd["id"])
+        await site.node("grid")
+
+        await ok(client.delete(f"/api/sites/{site.site_id}"), 204)
+
+        async with app.state.services.sessionmaker() as db:
+            for table in ("panel", "row", "device", "node", "change", "site"):
+                count = (await db.execute(Site.metadata.tables[table].select())).all()
+                assert count == [], table
+
+    async def test_a_name_and_three_distinct_phase_names_are_needed(self, client, user) -> None:
+        for body in (
+            {"name": "  "},
+            {"name": "x", "phase_names": ["L1", "L2"]},
+            {"name": "x", "phase_names": ["L1", "", "L3"]},
+        ):
+            assert (await client.post("/api/sites", json=body)).status_code == 422, body
+        for names in (["L1", "L1", "L3"], ["L1", "3-phase", "L3"], ["R", " R ", "T"]):
+            body = {"name": "x", "phase_names": names}
+            await refused(client.post("/api/sites", json=body), 422, "bad_phase_names")
+
+    async def test_the_template_must_exist(self, client, user) -> None:
+        body = {"name": "x", "default_template_id": 99}
+        await refused(client.post("/api/sites", json=body), 422, "template_not_found")
+        site = await Builder.new(client)
+        await refused(
+            client.put(f"/api/sites/{site.site_id}", json=body), 422, "template_not_found"
+        )
+
+    async def test_renaming_phases_renames_them_everywhere(self, client, user) -> None:
+        site = await Builder.new(client)
+        row = await site.row((await site.panel())["id"])
+        feeder = await site.device(row["id"], 0, "isolator", span=4, phase="3-phase")
+        crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
+        breaker = await site.device(
+            row["id"], 4, phase="L1", supply_device_id=feeder["id"], supply_phase_map=crossed
+        )
+        grid = await site.node("grid")
+        switch = await site.node("switch", supply_node_id=grid["id"], supply_phase_map=crossed)
+
+        body = {"name": "Test house", "phase_names": ["R", "S", "T"]}
+        await ok(client.put(f"/api/sites/{site.site_id}", json=body))
+
+        whole = await site.get()
+        by_id = {d["id"]: d for d in whole["devices"]}
+        assert by_id[breaker["id"]]["phase"] == "R"
+        assert by_id[breaker["id"]]["supply_phase_map"] == {"R": "T", "S": "S", "T": "R"}
+        assert by_id[breaker["id"]]["site_phase"] == "T"
+        assert by_id[feeder["id"]]["phase"] == "3-phase"
+        node = next(n for n in whole["nodes"] if n["id"] == switch["id"])
+        assert node["supply_phase_map"] == {"R": "T", "S": "S", "T": "R"}
+
+        # One undo puts the names, the device and the node back together.
+        await site.undo()
+        whole = await site.get()
+        assert whole["phase_names"] == ["L1", "L2", "L3"]
+        assert next(d for d in whole["devices"] if d["id"] == breaker["id"])["phase"] == "L1"
+        assert next(n for n in whole["nodes"] if n["id"] == switch["id"])["supply_phase_map"] == (
+            crossed
+        )
+
+    async def test_the_list_shows_when_a_site_last_changed(self, client, user) -> None:
+        site = await Builder.new(client)
+        first = (await ok(client.get("/api/sites")))[0]["updated_at"]
+        await site.panel()
+        assert (await ok(client.get("/api/sites")))[0]["updated_at"] > first
+
+
+class TestHistory:
+    async def test_every_change_is_recorded_with_who_made_it(self, client, user) -> None:
+        site = await Builder.new(client)
+        panel = await site.panel("Hall")
+        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hallway"}))
+        await ok(client.delete(f"/api/panels/{panel['id']}"), 204)
+
+        changes = await site.changes()
+        assert [(c["entity"], c["action"]) for c in changes] == [
+            ("panel", "delete"),
+            ("panel", "update"),
+            ("panel", "create"),
+            ("site", "create"),
+        ]
+        assert {c["user_name"] for c in changes} == {"Ana"}
+        update = changes[1]
+        assert (update["before"]["name"], update["after"]["name"]) == ("Hall", "Hallway")
+        assert changes[0]["after"] is None and changes[2]["before"] is None
+        assert "created_at" not in changes[3]["after"]
+
+    async def test_a_change_that_changes_nothing_is_not_recorded(self, client, user) -> None:
+        site = await Builder.new(client)
+        panel = await site.panel("Hall")
+        changed = (await ok(client.get("/api/sites")))[0]["updated_at"]
+        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}))
+
+        assert len(await site.changes()) == 2
+        assert (await ok(client.get("/api/sites")))[0]["updated_at"] == changed
+
+    async def test_changes_come_a_page_at_a_time(self, client, user) -> None:
+        site = await Builder.new(client)
+        for name in "ABCDE":
+            await site.panel(name)
+        url = f"/api/sites/{site.site_id}/changes"
+
+        first = await ok(client.get(url, params={"limit": 2}))
+        second = await ok(client.get(url, params={"limit": 2, "before": first[-1]["id"]}))
+        rest = await ok(client.get(url, params={"before": second[-1]["id"]}))
+
+        names = [c["after"]["name"] for c in first + second + rest]
+        assert names == ["E", "D", "C", "B", "A", "Test house"]
+        await refused(client.get("/api/sites/99/changes"), 404, "not_found")
+
+    async def test_a_deleted_user_leaves_their_changes_unattributed(self, client, user, app):
+        site = await Builder.new(client)
+        async with app.state.services.sessionmaker.begin() as db:
+            await db.delete(await db.get(User, user["id"]))
+
+        async with app.state.services.sessionmaker() as db:
+            change = (await db.execute(Change.__table__.select())).one()
+        assert (change.site_id, change.user_id) == (site.site_id, None)
+
+
+class TestUndo:
+    async def test_undoes_a_create_an_update_and_a_delete(self, client, user) -> None:
+        site = await Builder.new(client)
+        row = await site.row((await site.panel())["id"])
+        device = await site.device(row["id"], 0, name="Kitchen")
+        url = f"/api/devices/{device['id']}"
+        await ok(client.put(url, json={"row_id": row["id"], "position": 3, "kind": "breaker"}))
+        await ok(client.delete(url), 204)
+        assert (await site.get())["devices"] == []
+
+        undone = await site.undo()
+        assert [(c["entity"], c["action"], c["undone"]) for c in undone] == [
+            ("device", "delete", True)
+        ]
+        restored = (await site.get())["devices"]
+        assert [(d["id"], d["position"], d["name"]) for d in restored] == [(device["id"], 3, "")]
+
+        await site.undo()
+        restored = (await site.get())["devices"]
+        assert [(d["id"], d["position"], d["name"]) for d in restored] == [
+            (device["id"], 0, "Kitchen")
+        ]
+
+        await site.undo()
+        assert (await site.get())["devices"] == []
+        changes = await site.changes()
+        assert [c["undone"] for c in changes] == [True, True, True, False, False, False]
+
+    async def test_stops_at_the_sites_creation(self, client, user) -> None:
+        site = await Builder.new(client)
+        await site.panel()
+        await site.undo()
+
+        await refused(client.post(f"/api/sites/{site.site_id}/undo"), 409, "nothing_to_undo")
+        assert (await site.get())["name"] == "Test house"
+        await refused(client.post("/api/sites/99/undo"), 404, "not_found")
+
+    async def test_a_site_without_any_history_has_nothing_to_undo(self, client, user, app):
+        async with app.state.services.sessionmaker.begin() as db:
+            site = Site(name="Unrecorded")
+            db.add(site)
+        await refused(client.post(f"/api/sites/{site.id}/undo"), 409, "nothing_to_undo")
+
+    async def test_undoes_a_site_update(self, client, user) -> None:
+        site = await Builder.new(client)
+        await ok(client.put(f"/api/sites/{site.site_id}", json={"name": "Renamed"}))
+
+        await site.undo()
+        assert (await site.get())["name"] == "Test house"
+
+    async def test_a_template_deleted_since_is_left_unset(self, client, user) -> None:
+        template = await ok(client.post("/api/templates", json=SMALL_SHEET), 201)
+        site = await Builder.new(client, default_template_id=template["id"])
+        await ok(client.put(f"/api/sites/{site.site_id}", json={"name": "Renamed"}))
+        await ok(client.delete(f"/api/templates/{template['id']}"), 204)
+
+        await site.undo()
+        whole = await site.get()
+        assert (whole["name"], whole["default_template_id"]) == ("Test house", None)
+
+    async def test_a_new_change_after_an_undo_is_undone_first(self, client, user) -> None:
+        site = await Builder.new(client)
+        await site.panel("A")
+        await site.panel("B")
+        await site.undo()
+        await site.panel("C")
+
+        await site.undo()
+        assert [p["name"] for p in (await site.get())["panels"]] == ["A"]
+        await site.undo()
+        assert (await site.get())["panels"] == []
+
+
+#: A sheet of four labels.
+SMALL_SHEET = {
+    "name": "Four up",
+    "page_width_mm": 100,
+    "page_height_mm": 100,
+    "label_width_mm": 50,
+    "label_height_mm": 50,
+    "columns": 2,
+    "rows": 2,
+}
+
+
+async def test_sites_are_shared_by_everyone(client: httpx.AsyncClient, user, app, new_client):
+    site = await Builder.new(client)
+    async with app.state.services.sessionmaker.begin() as db:
+        db.add(User(name="Bea", login="bea", password_hash=hash_password(PASSWORD)))
+    async with new_client() as bea:
+        await ok(bea.post("/api/auth/login", json={"login": "bea", "password": PASSWORD}))
+        await ok(bea.put(f"/api/sites/{site.site_id}", json={"name": "Ours"}))
+        assert [s["name"] for s in await ok(bea.get("/api/sites"))] == ["Ours"]
+    assert [c["user_name"] for c in await site.changes()] == ["Bea", "Ana"]

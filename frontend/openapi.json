@@ -1,6 +1,647 @@
 {
   "components": {
     "schemas": {
+      "ChangeOut": {
+        "description": "One recorded change: the record as stored before and after it, None where it did not\nexist.",
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "batch": {
+            "title": "Batch",
+            "type": "string"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "entity": {
+            "enum": [
+              "site",
+              "panel",
+              "row",
+              "device",
+              "node"
+            ],
+            "title": "Entity",
+            "type": "string"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          },
+          "undone": {
+            "title": "Undone",
+            "type": "boolean"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Name"
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "user_id",
+          "batch",
+          "at",
+          "entity",
+          "entity_id",
+          "action",
+          "before",
+          "after",
+          "undone"
+        ],
+        "title": "ChangeOut",
+        "type": "object"
+      },
+      "DeviceDetail": {
+        "description": "A device with the values derived from its panel and its supply.",
+        "properties": {
+          "backed_up": {
+            "title": "Backed Up",
+            "type": "boolean"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "details": {
+            "title": "Details",
+            "type": "string"
+          },
+          "display_label": {
+            "title": "Display Label",
+            "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "own",
+                  "none"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Group"
+          },
+          "group_colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Colour"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "breaker",
+              "rcd",
+              "rcbo",
+              "spd",
+              "isolator",
+              "meter",
+              "terminal",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "make_model": {
+            "title": "Make Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "poles": {
+            "title": "Poles",
+            "type": "integer"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "printed_phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Phase"
+          },
+          "protecting_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protecting Device Id"
+          },
+          "protects": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Protects",
+            "type": "array"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "string"
+          },
+          "rcd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "AC",
+                  "A",
+                  "F",
+                  "B"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rcd Type"
+          },
+          "row_id": {
+            "title": "Row Id",
+            "type": "integer"
+          },
+          "second_source": {
+            "title": "Second Source",
+            "type": "boolean"
+          },
+          "sensitivity_ma": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity Ma"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          },
+          "site_phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Phase"
+          },
+          "span": {
+            "title": "Span",
+            "type": "integer"
+          },
+          "spd_config": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1+1",
+                  "3+1",
+                  "4+0"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Config"
+          },
+          "spd_signalling": {
+            "title": "Spd Signalling",
+            "type": "boolean"
+          },
+          "spd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1",
+                  "2",
+                  "1+2",
+                  "3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Type"
+          },
+          "supply_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Device Id"
+          },
+          "supply_node_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Node Id"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "protecting_device_id",
+          "group",
+          "group_colour",
+          "backed_up",
+          "second_source",
+          "id",
+          "site_id",
+          "row_id",
+          "position",
+          "span",
+          "kind",
+          "poles",
+          "rating",
+          "sensitivity_ma",
+          "rcd_type",
+          "make_model",
+          "label",
+          "name",
+          "details",
+          "phase",
+          "colour",
+          "spd_type",
+          "spd_config",
+          "spd_signalling",
+          "supply_device_id",
+          "supply_node_id",
+          "supply_phase_map",
+          "number",
+          "display_label",
+          "printed_phase",
+          "site_phase",
+          "protects"
+        ],
+        "title": "DeviceDetail",
+        "type": "object"
+      },
+      "DeviceIn": {
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "details": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Details",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "breaker",
+              "rcd",
+              "rcbo",
+              "spd",
+              "isolator",
+              "meter",
+              "terminal",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "make_model": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Make Model",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "poles": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Poles",
+            "type": "integer"
+          },
+          "position": {
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "rating": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Rating",
+            "type": "string"
+          },
+          "rcd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "AC",
+                  "A",
+                  "F",
+                  "B"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rcd Type"
+          },
+          "row_id": {
+            "title": "Row Id",
+            "type": "integer"
+          },
+          "sensitivity_ma": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity Ma"
+          },
+          "span": {
+            "default": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Span",
+            "type": "integer"
+          },
+          "spd_config": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1+1",
+                  "3+1",
+                  "4+0"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Config"
+          },
+          "spd_signalling": {
+            "default": false,
+            "title": "Spd Signalling",
+            "type": "boolean"
+          },
+          "spd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1",
+                  "2",
+                  "1+2",
+                  "3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Type"
+          },
+          "supply_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Device Id"
+          },
+          "supply_node_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Node Id"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "row_id",
+          "position",
+          "kind"
+        ],
+        "title": "DeviceIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -109,6 +750,212 @@
         "title": "MeUpdate",
         "type": "object"
       },
+      "NodeDetail": {
+        "description": "A node with the values derived from its supply.",
+        "properties": {
+          "backed_up": {
+            "title": "Backed Up",
+            "type": "boolean"
+          },
+          "details": {
+            "title": "Details",
+            "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "own",
+                  "none"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Group"
+          },
+          "group_colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Colour"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "grid",
+              "meter",
+              "backup_unit",
+              "inverter",
+              "microinverters",
+              "battery",
+              "generator",
+              "switch",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "protecting_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protecting Device Id"
+          },
+          "second_source": {
+            "title": "Second Source",
+            "type": "boolean"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          },
+          "supply_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Device Id"
+          },
+          "supply_node_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Node Id"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "protecting_device_id",
+          "group",
+          "group_colour",
+          "backed_up",
+          "second_source",
+          "id",
+          "site_id",
+          "kind",
+          "name",
+          "details",
+          "supply_device_id",
+          "supply_node_id",
+          "supply_phase_map"
+        ],
+        "title": "NodeDetail",
+        "type": "object"
+      },
+      "NodeIn": {
+        "properties": {
+          "details": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Details",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "grid",
+              "meter",
+              "backup_unit",
+              "inverter",
+              "microinverters",
+              "battery",
+              "generator",
+              "switch",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "supply_device_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Device Id"
+          },
+          "supply_node_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Node Id"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NodeIn",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "body": {
@@ -163,6 +1010,105 @@
           "updated_at"
         ],
         "title": "NoteOut",
+        "type": "object"
+      },
+      "PanelDetail": {
+        "description": "A panel with its rows, and whether it needs the second-power-source warning.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "module_width_mm": {
+            "title": "Module Width Mm",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needs_warning": {
+            "title": "Needs Warning",
+            "type": "boolean"
+          },
+          "numbering": {
+            "enum": [
+              "sequential",
+              "module"
+            ],
+            "title": "Numbering",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "name",
+          "position",
+          "module_width_mm",
+          "numbering",
+          "needs_warning",
+          "rows"
+        ],
+        "title": "PanelDetail",
+        "type": "object"
+      },
+      "PanelIn": {
+        "properties": {
+          "module_width_mm": {
+            "default": 17.5,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Module Width Mm",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "numbering": {
+            "default": "sequential",
+            "enum": [
+              "sequential",
+              "module"
+            ],
+            "title": "Numbering",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PanelIn",
         "type": "object"
       },
       "PasskeyIn": {
@@ -258,6 +1204,83 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "RowIn": {
+        "properties": {
+          "label_height_mm": {
+            "default": 57.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 300.0,
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "modules": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Modules",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "print": {
+            "default": true,
+            "title": "Print",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "modules"
+        ],
+        "title": "RowIn",
+        "type": "object"
+      },
+      "RowOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label_height_mm": {
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "modules": {
+            "title": "Modules",
+            "type": "integer"
+          },
+          "panel_id": {
+            "title": "Panel Id",
+            "type": "integer"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "print": {
+            "title": "Print",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "panel_id",
+          "position",
+          "modules",
+          "label_height_mm",
+          "print"
+        ],
+        "title": "RowOut",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "created_at": {
@@ -333,6 +1356,366 @@
           "required"
         ],
         "title": "SetupState",
+        "type": "object"
+      },
+      "SiteDetail": {
+        "description": "A whole site in one answer: its settings, panels with their rows, devices in rail order,\nand nodes, each with its derived values.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceDetail"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeDetail"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/PanelDetail"
+            },
+            "title": "Panels",
+            "type": "array"
+          },
+          "phase_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Phase Names",
+            "type": "array"
+          },
+          "show_details": {
+            "title": "Show Details",
+            "type": "boolean"
+          },
+          "show_phase": {
+            "title": "Show Phase",
+            "type": "boolean"
+          },
+          "show_rating": {
+            "title": "Show Rating",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phase_names",
+          "show_details",
+          "show_phase",
+          "show_rating",
+          "default_template_id",
+          "created_at",
+          "updated_at",
+          "panels",
+          "devices",
+          "nodes"
+        ],
+        "title": "SiteDetail",
+        "type": "object"
+      },
+      "SiteIn": {
+        "properties": {
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phase_names": {
+            "items": {
+              "maxLength": 20,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Phase Names",
+            "type": "array"
+          },
+          "show_details": {
+            "default": true,
+            "title": "Show Details",
+            "type": "boolean"
+          },
+          "show_phase": {
+            "default": true,
+            "title": "Show Phase",
+            "type": "boolean"
+          },
+          "show_rating": {
+            "default": true,
+            "title": "Show Rating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SiteIn",
+        "type": "object"
+      },
+      "SiteOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phase_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Phase Names",
+            "type": "array"
+          },
+          "show_details": {
+            "title": "Show Details",
+            "type": "boolean"
+          },
+          "show_phase": {
+            "title": "Show Phase",
+            "type": "boolean"
+          },
+          "show_rating": {
+            "title": "Show Rating",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phase_names",
+          "show_details",
+          "show_phase",
+          "show_rating",
+          "default_template_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SiteOut",
+        "type": "object"
+      },
+      "TemplateIn": {
+        "properties": {
+          "columns": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Columns",
+            "type": "integer"
+          },
+          "gap_x_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Gap X Mm",
+            "type": "number"
+          },
+          "gap_y_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Gap Y Mm",
+            "type": "number"
+          },
+          "label_height_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "label_width_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Label Width Mm",
+            "type": "number"
+          },
+          "margin_left_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Margin Left Mm",
+            "type": "number"
+          },
+          "margin_top_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Margin Top Mm",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "page_height_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Page Height Mm",
+            "type": "number"
+          },
+          "page_width_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Page Width Mm",
+            "type": "number"
+          },
+          "rows": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "page_width_mm",
+          "page_height_mm",
+          "label_width_mm",
+          "label_height_mm",
+          "columns",
+          "rows"
+        ],
+        "title": "TemplateIn",
+        "type": "object"
+      },
+      "TemplateOut": {
+        "properties": {
+          "columns": {
+            "title": "Columns",
+            "type": "integer"
+          },
+          "gap_x_mm": {
+            "title": "Gap X Mm",
+            "type": "number"
+          },
+          "gap_y_mm": {
+            "title": "Gap Y Mm",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label_height_mm": {
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "label_width_mm": {
+            "title": "Label Width Mm",
+            "type": "number"
+          },
+          "margin_left_mm": {
+            "title": "Margin Left Mm",
+            "type": "number"
+          },
+          "margin_top_mm": {
+            "title": "Margin Top Mm",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page_height_mm": {
+            "title": "Page Height Mm",
+            "type": "number"
+          },
+          "page_width_mm": {
+            "title": "Page Width Mm",
+            "type": "number"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "page_width_mm",
+          "page_height_mm",
+          "label_width_mm",
+          "label_height_mm",
+          "columns",
+          "rows",
+          "margin_left_mm",
+          "margin_top_mm",
+          "gap_x_mm",
+          "gap_y_mm"
+        ],
+        "title": "TemplateOut",
         "type": "object"
       },
       "ValidationError": {
@@ -794,6 +2177,93 @@
         ]
       }
     },
+    "/api/devices/{device_id}": {
+      "delete": {
+        "description": "Delete a device; whatever was fed from it loses its supply.",
+        "operationId": "delete_device_api_devices__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Device",
+        "tags": [
+          "devices"
+        ]
+      },
+      "put": {
+        "description": "Change a device, move it along its rail or to another row, or change its supply.",
+        "operationId": "update_device_api_devices__device_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Device",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "description": "Report that the process is up and its database answers.",
@@ -823,6 +2293,93 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/nodes/{node_id}": {
+      "delete": {
+        "description": "Delete a node; whatever was fed from it, or connected into it, loses its supply.",
+        "operationId": "delete_node_api_nodes__node_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "title": "Node Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Node",
+        "tags": [
+          "devices"
+        ]
+      },
+      "put": {
+        "description": "Change a node or its supply.",
+        "operationId": "update_node_api_nodes__node_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "title": "Node Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Node",
+        "tags": [
+          "devices"
         ]
       }
     },
@@ -979,6 +2536,233 @@
         ]
       }
     },
+    "/api/panels/{panel_id}": {
+      "delete": {
+        "description": "Delete a panel with its rows and the devices on them; whatever else they fed loses its\nsupply.",
+        "operationId": "delete_panel_api_panels__panel_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "panel_id",
+            "required": true,
+            "schema": {
+              "title": "Panel Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Panel",
+        "tags": [
+          "panels"
+        ]
+      },
+      "put": {
+        "description": "Change a panel: its name, place among the site's panels, module width or numbering.",
+        "operationId": "update_panel_api_panels__panel_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "panel_id",
+            "required": true,
+            "schema": {
+              "title": "Panel Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Panel",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
+    "/api/panels/{panel_id}/rows": {
+      "post": {
+        "description": "Add a row to a panel, under the others unless a position is given.",
+        "operationId": "create_row_api_panels__panel_id__rows_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "panel_id",
+            "required": true,
+            "schema": {
+              "title": "Panel Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Row",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
+    "/api/rows/{row_id}": {
+      "delete": {
+        "description": "Delete a row and the devices on it; whatever else they fed loses its supply.",
+        "operationId": "delete_row_api_rows__row_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "title": "Row Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Row",
+        "tags": [
+          "panels"
+        ]
+      },
+      "put": {
+        "description": "Change a row: its place in the panel, modules, label height, or whether it prints.\n\nIt cannot shrink past a device on it: 422 ``device_outside_row``.",
+        "operationId": "update_row_api_rows__row_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "title": "Row Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Row",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
     "/api/setup": {
       "get": {
         "description": "Whether the first account still has to be made.",
@@ -1038,6 +2822,636 @@
         "summary": "Set Up",
         "tags": [
           "setup"
+        ]
+      }
+    },
+    "/api/sites": {
+      "get": {
+        "description": "Every site, by name.",
+        "operationId": "list_sites_api_sites_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SiteOut"
+                  },
+                  "title": "Response List Sites Api Sites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Sites",
+        "tags": [
+          "sites"
+        ]
+      },
+      "post": {
+        "description": "Add a site, with nothing in it yet.",
+        "operationId": "create_site_api_sites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Site",
+        "tags": [
+          "sites"
+        ]
+      }
+    },
+    "/api/sites/{site_id}": {
+      "delete": {
+        "description": "Delete a site with everything in it and its history. This cannot be undone.",
+        "operationId": "delete_site_api_sites__site_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Site",
+        "tags": [
+          "sites"
+        ]
+      },
+      "get": {
+        "description": "The whole site, with every derived value, for the editor.",
+        "operationId": "get_site_api_sites__site_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Site",
+        "tags": [
+          "sites"
+        ]
+      },
+      "put": {
+        "description": "Change a site's settings.\n\nRenaming a phase renames it, by its place among the three, on every device and in every\nphase map, recorded with the site's change.",
+        "operationId": "update_site_api_sites__site_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Site",
+        "tags": [
+          "sites"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/changes": {
+      "get": {
+        "description": "A site's changes, newest first, a page at a time: pass the last one's id as ``before``\nfor the next page.",
+        "operationId": "list_changes_api_sites__site_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only changes older than this change's id.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only changes older than this change's id.",
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response List Changes Api Sites  Site Id  Changes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Changes",
+        "tags": [
+          "sites"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/devices": {
+      "post": {
+        "description": "Put a device on one of the site's rows.",
+        "operationId": "create_device_api_sites__site_id__devices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Device",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/nodes": {
+      "post": {
+        "description": "Add supply equipment outside the panels.",
+        "operationId": "create_node_api_sites__site_id__nodes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Node",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/panels": {
+      "post": {
+        "description": "Add a panel to a site, last unless a position is given.",
+        "operationId": "create_panel_api_sites__site_id__panels_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Panel",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/undo": {
+      "post": {
+        "description": "Revert the site's newest change not yet undone: everything one request changed.\n\nThe changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own\ncreation is left.",
+        "operationId": "undo_change_api_sites__site_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response Undo Change Api Sites  Site Id  Undo Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Change",
+        "tags": [
+          "sites"
+        ]
+      }
+    },
+    "/api/templates": {
+      "get": {
+        "description": "Every template, by name.",
+        "operationId": "list_templates_api_templates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response List Templates Api Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Templates",
+        "tags": [
+          "templates"
+        ]
+      },
+      "post": {
+        "description": "Add a sheet by its dimensions.",
+        "operationId": "create_template_api_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Template",
+        "tags": [
+          "templates"
+        ]
+      }
+    },
+    "/api/templates/{template_id}": {
+      "delete": {
+        "description": "Delete a template; 409 ``template_in_use`` while a site has it as its default.",
+        "operationId": "delete_template_api_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Template",
+        "tags": [
+          "templates"
+        ]
+      },
+      "put": {
+        "description": "Change a template.",
+        "operationId": "update_template_api_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Template",
+        "tags": [
+          "templates"
         ]
       }
     }

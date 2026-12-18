@@ -83,3 +83,11 @@ UserDep = Annotated[User, Depends(get_user)]
 def client_address(request: Request) -> str:
     """The address the login throttle counts: the client uvicorn believes behind its proxies."""
     return request.client.host if request.client else "unknown"
+
+
+async def get_or_404[T](db: AsyncSession, model: type[T], ident: int) -> T:
+    """The row of ``model`` with primary key ``ident``, or a 404 ``not_found``."""
+    row = await db.get(model, ident)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    return row

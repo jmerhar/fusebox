@@ -1,0 +1,132 @@
+"""Sites, their history, and undo. Every site is shared by everyone who can log in."""
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import select
+
+from ...history import NothingToUndo, Recorder, snapshot, undo
+from ...models import Change, Site, StickerTemplate, User
+from ...state import SiteState
+from ...validation import Invalid, check_phase_names
+from ..deps import DbDep, UserDep, get_or_404
+from ..editing import apply, load
+from ..schemas import ChangeOut, SiteDetail, SiteIn, SiteOut
+from ..views import site_detail
+
+router = APIRouter(tags=["sites"])
+
+
+async def _check(db: DbDep, body: SiteIn) -> None:
+    """The site's phase names are usable and its template exists."""
+    check_phase_names(body.phase_names)
+    if body.default_template_id is not None and (
+        await db.get(StickerTemplate, body.default_template_id) is None
+    ):
+        raise Invalid("template_not_found")
+
+
+@router.get("/sites")
+async def list_sites(db: DbDep) -> list[SiteOut]:
+    """Every site, by name."""
+    sites = await db.scalars(select(Site).order_by(Site.name, Site.id))
+    return [SiteOut.model_validate(site) for site in sites]
+
+
+@router.post("/sites", status_code=status.HTTP_201_CREATED)
+async def create_site(body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
+    """Add a site, with nothing in it yet."""
+    await _check(db, body)
+    site = Site(**body.model_dump())
+    db.add(site)
+    await db.flush()
+    Recorder(db, user, site).created("site", site)
+    await db.flush()
+    return SiteOut.model_validate(site)
+
+
+@router.get("/sites/{site_id}")
+async def get_site(site_id: int, db: DbDep) -> SiteDetail:
+    """The whole site, with every derived value, for the editor."""
+    return site_detail(await load(db, site_id))
+
+
+@router.put("/sites/{site_id}")
+async def update_site(site_id: int, body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
+    """Change a site's settings.
+
+    Renaming a phase renames it, by its place among the three, on every device and in every
+    phase map, recorded with the site's change.
+    """
+    await _check(db, body)
+    state = await load(db, site_id)
+    site = state.site
+    recorder = Recorder(db, user, site)
+    _rename_phases(state, recorder, dict(zip(site.phase_names, body.phase_names, strict=True)))
+    before = snapshot(site)
+    apply(site, body)
+    recorder.updated("site", site, before)
+    await db.flush()
+    return SiteOut.model_validate(site)
+
+
+@router.delete("/sites/{site_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_site(site_id: int, db: DbDep) -> None:
+    """Delete a site with everything in it and its history. This cannot be undone."""
+    await db.delete(await get_or_404(db, Site, site_id))
+
+
+@router.get("/sites/{site_id}/changes")
+async def list_changes(
+    site_id: int,
+    db: DbDep,
+    before: int | None = Query(None, description="Only changes older than this change's id."),
+    limit: int = Query(50, ge=1, le=200),
+) -> list[ChangeOut]:
+    """A site's changes, newest first, a page at a time: pass the last one's id as ``before``
+    for the next page."""
+    await get_or_404(db, Site, site_id)
+    statement = (
+        select(Change, User.name)
+        .outerjoin(User, Change.user_id == User.id)
+        .where(Change.site_id == site_id)
+        .order_by(Change.id.desc())
+        .limit(limit)
+    )
+    if before is not None:
+        statement = statement.where(Change.id < before)
+    rows = await db.execute(statement)
+    return [
+        ChangeOut.model_validate(change).model_copy(update={"user_name": name})
+        for change, name in rows
+    ]
+
+
+@router.post("/sites/{site_id}/undo")
+async def undo_change(site_id: int, db: DbDep) -> list[ChangeOut]:
+    """Revert the site's newest change not yet undone: everything one request changed.
+
+    The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
+    creation is left.
+    """
+    site = await get_or_404(db, Site, site_id)
+    try:
+        changes = await undo(db, site)
+    except NothingToUndo:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_undo") from None
+    return [ChangeOut.model_validate(change) for change in changes]
+
+
+def _rename_phases(state: SiteState, recorder: Recorder, names: dict[str, str]) -> None:
+    """Rename phases on every device and phase map: ``names`` maps each old name to its new."""
+    for entity, item in [
+        *(("device", device) for device in state.devices),
+        *(("node", node) for node in state.nodes),
+    ]:
+        before = snapshot(item)
+        if entity == "device" and item.phase in names:  # type: ignore[union-attr]
+            item.phase = names[item.phase]  # type: ignore[union-attr]
+        if item.supply_phase_map:
+            item.supply_phase_map = {
+                names.get(own, own): names.get(theirs, theirs)
+                for own, theirs in item.supply_phase_map.items()
+            }
+        recorder.updated(entity, item, before)
