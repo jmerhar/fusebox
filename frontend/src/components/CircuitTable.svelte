@@ -179,11 +179,12 @@
               </td>
               <td data-label="Phase">
                 <select
+                  class="phase"
                   value={device.phase ?? ""}
                   aria-label="Phase of {title}"
                   onchange={(event) => save(event, device, { phase: event.currentTarget.value || null }, (stored) => stored.phase)}
                 >
-                  <option value="">{device.phase === null && device.printed_phase ? `${device.printed_phase}, from its supply` : "From its supply"}</option>
+                  <option value="">{device.phase === null && device.printed_phase ? `${device.printed_phase} (supply)` : "From its supply"}</option>
                   {#each [...site.phase_names, "3-phase"] as phase (phase)}<option value={phase}>{phase}</option>{/each}
                 </select>
               </td>

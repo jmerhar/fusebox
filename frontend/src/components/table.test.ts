@@ -46,7 +46,7 @@ describe("Circuit table", () => {
     expect(screen.getByLabelText("Rating of 1 Kitchen")).toHaveValue("B16");
     expect(screen.getByLabelText("Phase of 1 Kitchen")).toHaveValue("L1");
     // A device without a phase of its own says what it takes from its supply.
-    expect(within(screen.getByLabelText("Phase of 3 Garden")).getAllByRole("option")[0]).toHaveTextContent("L2, from its supply");
+    expect(within(screen.getByLabelText("Phase of 3 Garden")).getAllByRole("option")[0]).toHaveTextContent("L2 (supply)");
     expect(within(screen.getByLabelText("Phase of Main switch")).getAllByRole("option")[0]).toHaveTextContent(/^From its supply$/);
     expect((rowOf("1 Kitchen").querySelector(".swatch") as HTMLElement).style.background).toBe("rgb(232, 163, 61)");
     expect((rowOf("Main switch").querySelector(".swatch") as HTMLElement).style.background).toBe("transparent");

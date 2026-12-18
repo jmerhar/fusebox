@@ -32,6 +32,12 @@ h2,
   white-space: normal;
 }
 
+/* A piece of equipment's name lines up with the description under it. */
+.nodes .what .link {
+  justify-self: start;
+  text-align: left;
+}
+
 .add {
   display: flex;
   flex-wrap: wrap;
@@ -508,6 +514,11 @@ details.card > summary h2 {
   min-width: 4.5rem;
 }
 
+/* Wide enough for "3-phase (supply)", the longest a phase select says, beside its arrow. */
+.circuits table select.phase {
+  min-width: 11rem;
+}
+
 /* A device's supply in the table, a control that looks like the select it opens. */
 .circuits .supply-name {
   width: 100%;
@@ -606,7 +617,8 @@ details.card > summary h2 {
   }
 
   .circuits table input,
-  .circuits table select {
+  .circuits table select,
+  .circuits table select.phase {
     min-width: 0;
   }
 }
