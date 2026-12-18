@@ -179,7 +179,7 @@ group("describing the drawn elements", () => {
     expect(rcd.backup).toBe("kept supplied by Backup box");
     expect(drawn.find((item) => item.key === "node:30")!.backup).toBe("");
     expect(rcd.tooltip).toBe(
-      "Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nKept supplied by Backup box\nOn a power source's path to the grid, or fed from where it connects",
+      "Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nKept supplied by Backup box\nOn a power source's path to the grid, fed from where it connects, or supplied by a backup unit on that path",
     );
     expect(drawn.find((item) => item.key === "node:32")!.source).toBe(true);
     expect(drawn.find((item) => item.key === "node:31")!.source).toBe(false);

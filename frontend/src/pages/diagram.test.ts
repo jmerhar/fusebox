@@ -40,7 +40,7 @@ describe("Diagram", () => {
     expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
     expect(rcd.querySelector(".group-band")).toHaveAttribute("fill", "#e8a33d");
     expect(rcd.querySelector(".live-mark")).not.toBeNull();
-    expect(rcd.querySelector("title")!.textContent).toContain("On a power source's path to the grid, or fed from where it connects");
+    expect(rcd.querySelector("title")!.textContent).toContain("On a power source's path to the grid, fed from where it connects, or supplied by a backup unit on that path");
     expect(boxes[3]!.querySelector(".live-mark")).not.toBeNull();
     expect(boxes[5]!.classList.contains("source")).toBe(true);
     expect(boxes[3]!.querySelector(".group-band")).toBeNull();
@@ -76,7 +76,7 @@ describe("Diagram", () => {
     expect(sheets).toHaveLength(2);
     for (const sheet of sheets) expect(sheet).toHaveTextContent(note);
     // The mark says what it marks, and no more: an unmarked circuit is not said to be safe.
-    expect(screen.getAllByText("On a power source's path to the grid, or fed from where it connects")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("On a power source's path to the grid, fed from where it connects, or supplied by a backup unit on that path")[0]).toBeInTheDocument();
     expect(screen.queryByText(/Can be live/)).not.toBeInTheDocument();
   });
 
@@ -126,7 +126,7 @@ describe("Diagram", () => {
     const text = (item: Element) => item.querySelector(":scope > .entry")!.textContent;
     // What the lightning mark means is said once, above the tree.
     expect(screen.getAllByText(/On a power source's path to the grid/)).toHaveLength(2);
-    expect(screen.getByText("Lightning mark: On a power source's path to the grid, or fed from where it connects.")).toBeInTheDocument();
+    expect(screen.getByText("Lightning mark: On a power source's path to the grid, fed from where it connects, or supplied by a backup unit on that path.")).toBeInTheDocument();
     expect(text(top[0]!)).toBe("Grid · Grid connection · lightning mark");
     const unit = top[0]!.querySelector(":scope > ul > li")!;
     expect(text(unit)).toBe("Backup box · Backup unit · lightning mark");

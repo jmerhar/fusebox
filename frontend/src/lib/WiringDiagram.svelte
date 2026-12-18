@@ -3,8 +3,8 @@
   A site's single-line diagram as SVG, drawn from the layout the API sends: the shaded regions a
   backup unit keeps supplied, outlined, a line for every supply link (cables thick, wiring thin, a source's
   connection dashed) with the phases a crossed feed swaps beside it, and a box for every element
-  with its symbol, group colour, text and, when it is on a power source's path to the grid or
-  fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed
+  with its symbol, group colour, text and, when it is on a power source's path to the grid, fed
+  from where one connects or supplied by a backup unit on that path, a lightning mark. `view` shows part of the drawing (a printed
   page), drawing only what reaches into it; the whole by default. With `href`, every box is a
   link to that address for its element, named by what its box says and what keeps it supplied
   when it is backed up, and the drawing a group of links rather than an image.
