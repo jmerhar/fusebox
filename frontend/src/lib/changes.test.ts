@@ -15,6 +15,15 @@ group("describe", () => {
   it("names each kind of record", () => {
     const cases: [Partial<Change>, string][] = [
       [{ entity: "site", action: "update", before: { name: "A" }, after: { name: "B" } }, "Changed the site's settings (name)"],
+      [
+        {
+          entity: "site",
+          action: "update",
+          before: { nudge_x_mm: 0, nudge_y_mm: 0, isolation_instructions: "" },
+          after: { nudge_x_mm: 1, nudge_y_mm: -1, isolation_instructions: "Main switch off." },
+        },
+        "Changed the site's settings (printer nudge, isolation instructions)",
+      ],
       [{ entity: "panel", action: "create", after: { name: "Hall" } }, "Added the panel Hall"],
       [{ entity: "row", action: "delete", before: { modules: 12 } }, "Removed a row of 12 modules"],
       [{ entity: "device", action: "create", after: { name: "", label: "K1", kind: "breaker" } }, "Added K1"],

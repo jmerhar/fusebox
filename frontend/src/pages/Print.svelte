@@ -11,6 +11,7 @@
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
+  import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit } from "../lib/fit";
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
@@ -41,6 +42,8 @@
   };
   /** The door map's page. */
   const A4 = "210mm 297mm";
+  /** The most characters of isolation instructions the API takes. */
+  const MAX_INSTRUCTIONS = 4000;
 
   let site = $state<SiteDetail | null>(null);
   let templates = $state<Template[]>([]);
@@ -51,6 +54,11 @@
   let saving: Promise<boolean> | null = null;
   /** Whether Print waits for a change to be saved before printing. */
   let waiting = $state(false);
+  /**
+   * How many characters the isolation instructions field holds: what the site holds whenever it
+   * is fetched or saved, and what is typed meanwhile.
+   */
+  let typed = $derived(site?.isolation_instructions.length ?? 0);
   let pages = $state<HTMLElement>();
 
   /**
@@ -146,9 +154,8 @@
    * a refused change ticks or unticks the box to what the site holds.
    */
   async function toggle(box: HTMLInputElement, row: Row): Promise<void> {
-    const { modules, label_height_mm } = row;
     const saved = await change(async () => {
-      await api.updateRow(row.id, { position: null, modules, label_height_mm, print: !row.print }, site!.revision);
+      await api.updateRow(row.id, { ...rowBody(row), print: !row.print }, site!.revision);
       site = await api.site(id);
     });
     if (!saved) box.checked = printed(row.id) ?? row.print;
@@ -271,15 +278,22 @@
           rows="3"
           value={site.isolation_instructions}
           disabled={busy}
+          maxlength={MAX_INSTRUCTIONS}
+          aria-describedby="instructions-hint"
           placeholder="How to make this installation safe to work on, in your own words"
-          onchange={(event) =>
-            void saveFrom(
-              event.currentTarget,
-              { isolation_instructions: event.currentTarget.value },
-              (s) => s.isolation_instructions,
-            )}
+          oninput={(event) => (typed = event.currentTarget.value.length)}
+          onchange={(event) => {
+            const control = event.currentTarget;
+            void saveFrom(control, { isolation_instructions: control.value }, (s) => s.isolation_instructions).then(
+              () => (typed = control.value.length),
+            );
+          }}
         ></textarea>
       </label>
+      <p class="muted hint" id="instructions-hint">
+        A warning sticker holds a few hundred characters legibly; the door map prints them all. {typed} of
+        {MAX_INSTRUCTIONS} characters.
+      </p>
       {#if !template && view !== "map"}
         <p role="alert">There is no sticker template yet: add one above.</p>
       {:else if template && view !== "map" && sheets}
@@ -360,7 +374,11 @@
 
   .instructions {
     display: block;
-    margin: 1rem 0;
+    margin: 1rem 0 0.25rem;
+  }
+
+  .hint {
+    margin-top: 0;
   }
 
   .instructions textarea {

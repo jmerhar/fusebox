@@ -287,6 +287,20 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByText("Shed · RCD 1: protects 1")).toBeInTheDocument();
   });
 
+  it("counts the instructions' characters against what a sticker holds legibly", async () => {
+    await open({ "PUT /sites/3": refuse(422, "invalid") });
+    const field = screen.getByLabelText<HTMLTextAreaElement>(/^Isolation instructions/);
+    const hint = () => document.getElementById(field.getAttribute("aria-describedby")!)!;
+    expect(field.maxLength).toBe(4000);
+    expect(hint()).toHaveTextContent("A warning sticker holds a few hundred characters legibly");
+    expect(hint()).toHaveTextContent(`${WITH_SOURCES.isolation_instructions.length} of 4000 characters.`);
+    await fireEvent.input(field, { target: { value: "x".repeat(450) } });
+    expect(hint()).toHaveTextContent("450 of 4000 characters.");
+    // Refused, the field goes back to what the site holds, and so does the count.
+    await fireEvent.change(field);
+    await waitFor(() => expect(hint()).toHaveTextContent(`${WITH_SOURCES.isolation_instructions.length} of 4000 characters.`));
+  });
+
   it("saves the isolation instructions, and prints from the browser", async () => {
     const { calls, printPage } = await open({ "PUT /sites/3": { ...WITH_SOURCES, isolation_instructions: "Main switch off.", revision: 5 } });
     await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: "Main switch off." } });

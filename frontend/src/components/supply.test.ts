@@ -46,7 +46,7 @@ describe("Supply", () => {
     expect(fedFrom.querySelector("option")).toHaveTextContent("Nothing");
     expect(options(fedFrom)).toEqual([
       ["Hall", ["RCD 1", "Hob", "3 Garden", "Main switch"]],
-      ["Supply equipment", ["Grid connection", "Box"]],
+      ["Supply equipment", ["Grid connection", "Box", "Battery"]],
     ]);
     expect(fedFrom.style.borderLeft).toBe("6px solid rgb(232, 163, 61)");
     expect(fedFrom).toHaveAttribute("title", "Label colour: #e8a33d, protected by RCD 1");
@@ -184,6 +184,7 @@ describe("Supply equipment", () => {
     expect(within(list).getAllByRole("listitem").map((item) => item.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Grid connection fed from nothing",
       "Box Backup unit, fed from Grid connection Second power source",
+      "Battery connected into Box Second power source Backed up",
     ]);
 
     const box = within(list).getByRole("button", { name: "Box" });
@@ -197,7 +198,7 @@ describe("Supply equipment", () => {
     expect(field("Fed from").value).toBe("n:30");
     expect(options(field("Fed from"))).toEqual([
       ["Hall", ["RCD 1", "1 Kitchen", "Hob", "3 Garden", "Main switch"]],
-      ["Supply equipment", ["Grid connection"]],
+      ["Supply equipment", ["Grid connection", "Battery"]],
     ]);
 
     const name = within(inspector()).getByLabelText("Name") as HTMLInputElement;
@@ -304,7 +305,7 @@ describe("Supply equipment", () => {
 
   it("names a node fed from a device, or a source connected into a node, or protected by an RCD", async () => {
     const nodes: SupplyNode[] = [
-      ...SITE_DETAIL.nodes,
+      ...SITE_DETAIL.nodes.filter((n) => n.kind !== "battery"),
       { ...SITE_DETAIL.nodes[0]!, id: 33, kind: "battery", name: "", supply_node_id: 31, backed_up: true },
       { ...SITE_DETAIL.nodes[0]!, id: 34, kind: "meter", name: "Sub-meter", supply_device_id: 21, protecting_device_id: 20, group_colour: "#e8a33d" },
     ];

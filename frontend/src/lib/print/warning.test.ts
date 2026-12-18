@@ -12,8 +12,8 @@ describe("sentenceList", () => {
 describe("sourceNames", () => {
   it("names each source by its name, else its kind, once, skipping ids the site lacks", () => {
     expect(sourceNames(WITH_SOURCES, [32, 33])).toBe("Home battery and inverter");
-    const twins = { ...WITH_SOURCES, nodes: [...WITH_SOURCES.nodes, node(35, "battery", "Home battery")] };
-    expect(sourceNames(twins, [32, 35, 99, 34])).toBe("Home battery and generator");
+    const twins = { ...WITH_SOURCES, nodes: [...WITH_SOURCES.nodes, node(36, "battery", "Home battery")] };
+    expect(sourceNames(twins, [32, 36, 99, 34])).toBe("Home battery and generator");
   });
 });
 

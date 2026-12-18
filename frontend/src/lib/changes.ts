@@ -39,6 +39,9 @@ const FIELDS: Record<string, string> = {
   show_phase: "phase on labels",
   show_rating: "rating on labels",
   default_template_id: "sticker template",
+  nudge_x_mm: "printer nudge",
+  nudge_y_mm: "printer nudge",
+  isolation_instructions: "isolation instructions",
 };
 
 type Stored = { [key: string]: unknown };

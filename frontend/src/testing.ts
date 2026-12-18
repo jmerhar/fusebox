@@ -107,7 +107,7 @@ export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | 
 /**
  * A small made-up site with the values the API would derive for it: the Hall panel with an RCD
  * feeding two circuits (one on a crossed phase), an RCBO and a main switch; an empty Shed panel;
- * and the grid feeding a backup unit.
+ * and the grid feeding a backup unit with a battery in it, which the Hall's warning names.
  */
 export const SITE_DETAIL: SiteDetail = {
   ...SITE,
@@ -120,9 +120,9 @@ export const SITE_DETAIL: SiteDetail = {
       module_width_mm: 17.5,
       numbering: "sequential",
       needs_warning: true,
-      warning_sources: [],
+      warning_sources: [35],
       backed_up: true,
-      backup_sourced: false,
+      backup_sourced: true,
       rows: [
         { id: 10, panel_id: 1, position: 0, modules: 12, label_height_mm: 57, print: true },
         { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
@@ -154,6 +154,7 @@ export const SITE_DETAIL: SiteDetail = {
   nodes: [
     { id: 30, site_id: 3, kind: "grid", name: "", details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: false },
     { id: 31, site_id: 3, kind: "backup_unit", name: "Box", details: "", supply_device_id: null, supply_node_id: 30, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: true },
+    { id: 35, site_id: 3, kind: "battery", name: "", details: "", supply_device_id: null, supply_node_id: 31, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: true, second_source: true },
   ],
 };
 
