@@ -733,6 +733,20 @@ class TestColours:
         assert t.protects(rcbo) == [fed]
 
 
+def test_an_rcd_protects_what_is_fed_through_a_node_behind_it() -> None:
+    """RCD → a switch outside the panel → a breaker: the RCD still protects the breaker."""
+    s = Installation()
+    row = s.row(s.panel())
+    rcd = s.device(row, 0, "rcd", span=2)
+    switch = s.node("switch", supply_device_id=rcd)
+    breaker = s.device(row, 2, "breaker", supply_node_id=switch)
+    t = s.topology()
+
+    assert (t.protecting_device(dev(breaker)), t.group(dev(breaker))) == (rcd, rcd)
+    assert t.colour(dev(breaker)) == PALETTE[0]
+    assert t.protects(rcd) == [breaker]
+
+
 def test_what_an_rcd_protects_leaves_out_what_takes_no_part_in_protection() -> None:
     s = Installation()
     row = s.row(s.panel(), 18)

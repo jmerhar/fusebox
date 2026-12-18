@@ -465,8 +465,17 @@ describe("calibrationSpot", () => {
         ...NUMBER_MM,
       },
     ]);
+  /** The room the bar keeps from anything printed near it: sheets.ts's `CLEARANCE_MM`. */
+  const CLEARANCE = 1;
+  /** Whether the bar at `spot` keeps `CLEARANCE` from each of `boxes` on whichever side it is. */
   const clear = (spot: { x: number; y: number }, boxes: { x: number; y: number; width: number; height: number }[]) =>
-    boxes.every((b) => spot.x + width <= b.x || b.x + b.width <= spot.x || spot.y + height <= b.y || b.y + b.height <= spot.y);
+    boxes.every(
+      (b) =>
+        spot.x + width + CLEARANCE <= b.x + 1e-9 ||
+        b.x + b.width + CLEARANCE <= spot.x + 1e-9 ||
+        spot.y + height + CLEARANCE <= b.y + 1e-9 ||
+        b.y + b.height + CLEARANCE <= spot.y + 1e-9,
+    );
   const inside = (spot: { x: number; y: number }, template: typeof L7168) =>
     spot.x >= edge && spot.y >= edge && spot.x + width <= template.page_width_mm - edge && spot.y + height <= template.page_height_mm - edge;
 
@@ -478,6 +487,29 @@ describe("calibrationSpot", () => {
     const nudged = calibrationSpot(DEEP, page, { x: 0, y: -8 });
     expect(nudged!.y).toBeGreaterThan(edge);
     expect(clear(nudged!, printed(DEEP, page, { x: 0, y: -8 }))).toBe(true);
+  });
+
+  it("keeps its clearance from a label on each side", () => {
+    /** A 300 × 100 mm sheet of one label of `size` at `at`. */
+    const one = (at: { x: number; y: number }, size: { width: number; height: number }) => ({
+      ...LETTER,
+      page_width_mm: 300,
+      page_height_mm: 100,
+      label_width_mm: size.width,
+      label_height_mm: size.height,
+      columns: 1,
+      rows: 1,
+      margin_left_mm: at.x,
+      margin_top_mm: at.y,
+      gap_x_mm: 0,
+      gap_y_mm: 0,
+    });
+    // Right of a label from 10 to 160 mm across, 1 mm clear of it.
+    expect(calibrationSpot(one({ x: 10, y: 10 }, { width: 150, height: 80 }), { stickers: [] }, none)).toEqual({ x: 161, y: edge });
+    // Left of a label from 110.5 mm there is 0.5 mm too little room, so it goes below it.
+    expect(calibrationSpot(one({ x: 110.5, y: 10 }, { width: 150, height: 50 }), { stickers: [] }, none)).toEqual({ x: edge, y: 61 });
+    // Above a label from 15 mm down there is 0.5 mm too little room, so it goes below it.
+    expect(calibrationSpot(one({ x: 10, y: 15 }, { width: 280, height: 50 }), { stickers: [] }, none)).toEqual({ x: edge, y: 66 });
   });
 
   it("goes below the last label used when no margin or gap has room", () => {

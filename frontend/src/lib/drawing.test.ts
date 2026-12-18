@@ -119,6 +119,13 @@ describe("labelFace", () => {
     expect(face(byId(21), { ...SITE_DETAIL, show_phase: false }).foot).toBe("B16");
   });
 
+  it("sets a one-module label sideways once it is more than 1.6 times as tall as it is wide", () => {
+    // 17.5 mm wide: 28 mm is exactly 1.6 times that.
+    expect(face(byId(21), SITE_DETAIL, { ...top, label_height_mm: 28 }).vertical).toBe(false);
+    expect(face(byId(21), SITE_DETAIL, { ...top, label_height_mm: 28.1 }).vertical).toBe(true);
+    expect(face({ ...byId(21), span: 2 }, SITE_DETAIL, { ...top, label_height_mm: 300 }).vertical).toBe(false);
+  });
+
   it("gives a footless label the foot's room", () => {
     const bare = face({ ...byId(22), rating: "", printed_phase: null });
     expect(bare.foot).toBe("");

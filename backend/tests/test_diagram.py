@@ -19,7 +19,9 @@ from test_topology import farmhouse as farmhouse  # the fixture, shared
 from fusebox import diagram as diagram_module
 from fusebox.diagram import (
     BOX_HEIGHT,
+    BOX_WIDTH,
     CHAR_WIDTH,
+    INDENT,
     LABEL_CLEARANCE,
     LABEL_FONT,
     LABEL_LINE,
@@ -29,6 +31,7 @@ from fusebox.diagram import (
     STACK,
     TOP,
     Diagram,
+    Grid,
     Rect,
     cells,
     layout,
@@ -794,3 +797,15 @@ class TestTheApi:
 
     async def test_a_site_that_is_not_there(self, client, user) -> None:
         await refused(client.get("/api/sites/99/diagram"), 404, "not_found")
+
+
+def test_the_grid_leaves_a_phase_label_of_any_size_its_room() -> None:
+    # Labels of every size in steps finer than a line: each fits, with its clearance, in the
+    # lower half of the gap between rows, and clears a leaf hung in the column before.
+    for tenth in range(0, 4000, 7):
+        width = height = tenth / 10
+        grid = Grid.around([(width, height)])
+        assert grid.gap / 2 >= height + 2 * LABEL_CLEARANCE, height
+        assert grid.row % STACK == 0
+        clear = grid.slot - BOX_WIDTH / 2 - INDENT - (LABEL_OFFSET + width + LABEL_CLEARANCE)
+        assert clear >= -1e-9, width

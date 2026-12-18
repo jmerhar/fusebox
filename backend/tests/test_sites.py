@@ -225,6 +225,14 @@ class TestRevision:
         }
         assert routes == {(method, template) for method, template, _, _ in writes}
 
+    async def test_a_revision_ahead_of_the_sites_is_refused(self, client, user) -> None:
+        site = await Builder.new(client)
+        ahead = {"revision": (await site.at())["revision"] + 1}
+        url = f"/api/sites/{site.site_id}/panels"
+        await refused(client.post(url, json={"name": "P"}, params=ahead), 409, "site_changed")
+        body = {"name": "Barn", **ahead}
+        await refused(client.put(f"/api/sites/{site.site_id}", json=body), 409, "site_changed")
+
     async def test_undoing_a_site_change_does_not_wind_the_revision_back(self, client, user):
         site = await Builder.new(client)
         await ok(site.put(name="Barn", phase_names=["R", "S", "T"]))
