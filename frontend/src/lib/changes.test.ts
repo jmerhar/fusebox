@@ -1,13 +1,13 @@
 import { describe as group, expect, it } from "vitest";
-import { change } from "../testing";
+import { SITE_DETAIL, change } from "../testing";
 import type { Change } from "./api";
-import { batches, describe } from "./changes";
+import { batches, describe, said } from "./changes";
 
 group("describe", () => {
   it("says what was added, removed or changed, naming the fields changed once each", () => {
     const kitchen = { name: "Kitchen", label: null, kind: "breaker", rating: "B16", supply_device_id: 20, supply_node_id: null };
     expect(describe(change({ action: "create", after: kitchen }))).toBe("Added Kitchen");
-    expect(describe(change({ action: "delete", before: kitchen }))).toBe("Removed Kitchen");
+    expect(describe(change({ action: "delete", before: kitchen }))).toBe("Deleted Kitchen");
     const moved = { ...kitchen, rating: "B20", supply_device_id: null, supply_node_id: 31, odd_thing: 1 };
     expect(describe(change({ before: kitchen, after: moved }))).toBe("Changed Kitchen (rating, supply, odd thing)");
   });
@@ -25,7 +25,7 @@ group("describe", () => {
         "Changed the site's settings (printer nudge, isolation instructions)",
       ],
       [{ entity: "panel", action: "create", after: { name: "Hall" } }, "Added the panel Hall"],
-      [{ entity: "row", action: "delete", before: { modules: 12 } }, "Removed a row of 12 modules"],
+      [{ entity: "row", action: "delete", before: { modules: 12 } }, "Deleted a row of 12 modules"],
       [{ entity: "device", action: "create", after: { name: "", label: "K1", kind: "breaker" } }, "Added K1"],
       [{ entity: "device", action: "create", after: { name: "", label: null, kind: "rcd" } }, "Added RCD"],
       [{ entity: "device", action: "create", after: {} }, "Added a device"],
@@ -34,6 +34,28 @@ group("describe", () => {
       [{ entity: "node", action: "create", after: {} }, "Added supply equipment"],
     ];
     expect(cases.map(([fields]) => describe(change(fields)))).toEqual(cases.map(([, words]) => words));
+  });
+});
+
+group("naming by the site as it is", () => {
+  it("names a row by its place and a device by the label it shows, where the record does not", () => {
+    expect(describe(change({ entity: "row", action: "update", before: { panel_id: 1, position: 1, modules: 8 }, after: { panel_id: 1, position: 1, modules: 9 } }), SITE_DETAIL)).toBe(
+      "Changed row 2 of Hall (modules)",
+    );
+    expect(describe(change({ entity: "row", action: "delete", before: { panel_id: 9, position: 0, modules: 8 } }), SITE_DETAIL)).toBe("Deleted a row of 8 modules");
+    expect(describe(change({ entity: "device", entity_id: 20, action: "update", before: { name: "", label: null, kind: "rcd", rating: "" }, after: { name: "", label: null, kind: "rcd", rating: "40 A" } }), SITE_DETAIL)).toBe(
+      "Changed RCD 1 (rating)",
+    );
+  });
+
+  it("leaves out the moves that only make room for, or close the gap after, a panel or row", () => {
+    const shift = change({ id: 2, entity: "row", before: { position: 2 }, after: { position: 1 } });
+    const removal = change({ id: 3, entity: "row", action: "delete", before: { position: 1 } });
+    expect(said([removal, shift])).toEqual([removal]);
+    // An order changed on its own is said whole.
+    expect(said([shift, { ...shift, id: 4 }])).toHaveLength(2);
+    const device = change({ id: 5 });
+    expect(said([device, shift])).toHaveLength(2);
   });
 });
 

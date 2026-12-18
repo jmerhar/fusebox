@@ -1,10 +1,10 @@
 /**
  * A site's history in words: each recorded change as "Added …", "Changed … (name, rating)" or
- * "Removed …", from the record as stored before and after it, and the changes grouped into
+ * "Deleted …", from the record as stored before and after it, and the changes grouped into
  * the batches undo reverts together.
  */
 
-import type { Change } from "./api";
+import type { Change, SiteDetail } from "./api";
 import { DEVICE_KINDS, NODE_KINDS } from "./words";
 
 /** What each stored field is called in a change's description. */
@@ -46,8 +46,12 @@ const FIELDS: Record<string, string> = {
 
 type Stored = { [key: string]: unknown };
 
-/** What a change was made to, by its record as stored before the change (after, for an addition). */
-function subject(change: Change): string {
+/**
+ * What a change was made to, by its record as stored before the change (after, for an addition),
+ * and by what `site` holds now where the record alone does not name it: a row by its place in
+ * its panel, a device without a name or label by the label it shows.
+ */
+function subject(change: Change, site?: SiteDetail): string {
   const record = (change.before ?? change.after) as Stored;
   const text = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : "");
   switch (change.entity) {
@@ -55,10 +59,20 @@ function subject(change: Change): string {
       return "the site's settings";
     case "panel":
       return `the panel ${text("name")}`;
-    case "row":
-      return `a row of ${String(record.modules)} modules`;
+    case "row": {
+      const panel = site?.panels.find((each) => each.id === record.panel_id);
+      return panel && typeof record.position === "number"
+        ? `row ${record.position + 1} of ${panel.name}`
+        : `a row of ${String(record.modules)} modules`;
+    }
     case "device":
-      return text("name") || text("label") || DEVICE_KINDS[text("kind") as keyof typeof DEVICE_KINDS] || "a device";
+      return (
+        text("name") ||
+        text("label") ||
+        site?.devices.find((each) => each.id === change.entity_id)?.display_label ||
+        DEVICE_KINDS[text("kind") as keyof typeof DEVICE_KINDS] ||
+        "a device"
+      );
     case "node":
       return text("name") || NODE_KINDS[text("kind") as keyof typeof NODE_KINDS] || "supply equipment";
   }
@@ -72,11 +86,23 @@ function changedFields(change: Change): string[] {
   return [...new Set(keys.map((key) => FIELDS[key] ?? key.replaceAll("_", " ")))];
 }
 
-/** One change in words. */
-export function describe(change: Change): string {
-  if (change.action === "create") return `Added ${subject(change)}`;
-  if (change.action === "delete") return `Removed ${subject(change)}`;
-  return `Changed ${subject(change)} (${changedFields(change).join(", ")})`;
+/** One change in words, naming its record by what `site` holds now where the record does not. */
+export function describe(change: Change, site?: SiteDetail): string {
+  if (change.action === "create") return `Added ${subject(change, site)}`;
+  if (change.action === "delete") return `Deleted ${subject(change, site)}`;
+  return `Changed ${subject(change, site)} (${changedFields(change).join(", ")})`;
+}
+
+/**
+ * A batch's changes worth saying: without the moves of other panels or rows that only make room
+ * for, or close the gap after, a panel or row added, moved or deleted in the same batch, which
+ * follow from it.
+ */
+export function said(batch: Change[]): Change[] {
+  const shifted = (change: Change) =>
+    (change.entity === "panel" || change.entity === "row") && change.action === "update" && changedFields(change).join() === "place";
+  const cause = batch.some((change) => !shifted(change) && (change.entity === "panel" || change.entity === "row"));
+  return cause ? batch.filter((change) => !shifted(change)) : batch;
 }
 
 /** Changes, newest first, grouped by the batch each belongs to, in the same order. */

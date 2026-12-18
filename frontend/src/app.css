@@ -6,6 +6,32 @@
 
 @import "@jmerhar/jigkit/styles/base.css";
 
+/* A long name without spaces wraps where it must, rather than widening the page. */
+h1,
+h2,
+.what,
+.inspector,
+.facts dd,
+.alert,
+.card p {
+  overflow-wrap: anywhere;
+}
+
+.what,
+.inspector,
+.editor > * {
+  min-width: 0;
+}
+
+/* A list's entry wraps its tags and buttons under its text on a narrow screen. */
+.list li {
+  flex-wrap: wrap;
+}
+
+.nodes .tag {
+  white-space: normal;
+}
+
 .add {
   display: flex;
   flex-wrap: wrap;
@@ -458,6 +484,20 @@ details.card > summary h2 {
 
 .circuits table input.short {
   min-width: 4.5rem;
+}
+
+/* A device's supply in the table, a control that looks like the select it opens. */
+.circuits .supply-name {
+  width: 100%;
+  min-width: 7rem;
+  padding: 0.5rem 2.25rem 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-left: 6px solid;
+  border-radius: var(--control-radius);
+  background: var(--bg) var(--select-arrow) no-repeat right 0.8rem center / 0.625rem 0.375rem;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
 /* The selected device's row and node: shaded, and edged in the accent, which stands out at 3:1 or more. */

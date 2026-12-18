@@ -238,7 +238,7 @@ describe("Supply equipment", () => {
     expect(box.closest("li")).toHaveClass("selected");
     expect(within(inspector()).getByRole("heading", { name: "Box" })).toBeInTheDocument();
     expect(within(inspector()).getAllByRole("definition").map((d) => d.textContent?.trim())).toEqual(["Backup unit", "No RCD"]);
-    expect(within(inspector()).getByText("Second power source behind it")).toBeInTheDocument();
+    expect(within(inspector()).getByText("Second power source")).toBeInTheDocument();
     expect(field("Fed from").value).toBe("n:30");
     expect(options(field("Fed from"))).toEqual([
       ["Hall", ["RCD 1", "1 Kitchen", "Hob", "3 Garden", "Main switch"]],
@@ -325,7 +325,7 @@ describe("Supply equipment", () => {
     expect(name.value).toBe("");
     expect(within(inspector()).getByLabelText("Connected into")).toHaveValue("");
 
-    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove it" }));
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the equipment" }));
     await settle();
     expect(writes()[1]).toEqual({ method: "DELETE", path: "/nodes/32", body: undefined });
     await waitFor(() => expect(within(list).queryByText("Roof")).not.toBeInTheDocument());
@@ -360,7 +360,7 @@ describe("Supply equipment", () => {
     await fireEvent.click(within(list).getByRole("button", { name: "Battery" }));
     await settle();
     expect(within(inspector()).getByText("Backed up")).toBeInTheDocument();
-    expect(within(inspector()).queryByText("Second power source behind it")).not.toBeInTheDocument();
+    expect(within(inspector()).queryByText("Second power source")).not.toBeInTheDocument();
     await fireEvent.click(within(list).getByRole("button", { name: "Sub-meter" }));
     await settle();
     expect(within(inspector()).getAllByRole("definition")[1]).toHaveTextContent("RCD 1");

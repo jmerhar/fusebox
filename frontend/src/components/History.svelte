@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { CHANGES_PAGE, type Change } from "../lib/api";
-  import { batches, describe } from "../lib/changes";
+  import { batches, describe, said } from "../lib/changes";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
@@ -69,7 +69,7 @@
     {#each batches(changes) as batch (batch[0]!.batch)}
       <li class:undone={batch[0]!.undone}>
         <span class="what">
-          <span>{batch.map(describe).join("; ")}</span>
+          <span>{said(batch).map((change) => describe(change, editor.site ?? undefined)).join("; ")}</span>
           <small>{batch[0]!.user_name ?? "Someone whose account is gone"}, {moment(batch[0]!.at)}</small>
         </span>
         {#if batch[0]!.undone}<span class="tag">Undone</span>{/if}

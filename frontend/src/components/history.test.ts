@@ -78,7 +78,7 @@ describe("Change history", () => {
     const items = await within(history).findAllByRole("listitem");
     expect(items.map((item) => item.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       expect.stringMatching(/^Changed Kitchen \(name, rating\); Added the panel Loft Ana, \d{1,2} Dec 2026, \d\d:\d\d$/),
-      expect.stringMatching(/^Removed Kitchen Someone whose account is gone, .* Undone$/),
+      expect.stringMatching(/^Deleted Kitchen Someone whose account is gone, .* Undone$/),
     ]);
     expect(items[1]).toHaveClass("undone");
     expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();

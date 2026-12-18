@@ -55,7 +55,7 @@
     if (!off) void editor.saveDevice(device, change);
   }
 
-  /** Remove the device, unless a change is on its way. */
+  /** Delete the device, unless a change is on its way. */
   function remove(): void {
     if (!editor.busy) void editor.removeDevice(device);
   }
@@ -72,7 +72,7 @@
 {/snippet}
 
 <fieldset class="placement">
-  <legend>Place</legend>
+  <legend>Move or resize</legend>
   <div class="actions">
     {@render action("Move left", editor.busy || device.position === 0, (now) => ({ position: now.position - 1 }))}
     {@render action("Move right", editor.busy || end, (now) => ({ position: now.position + 1 }))}
@@ -254,4 +254,4 @@
     /> A remote signalling contact</label
   >
 {/if}
-<button type="button" class="danger" aria-disabled={editor.busy} onclick={remove}>Remove the device</button>
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={remove}>Delete the device</button>

@@ -69,4 +69,4 @@
   {/if}
 </fieldset>
 <!-- Marked unavailable rather than disabled, so it keeps the focus while a change runs. -->
-<button type="button" class="danger" aria-disabled={editor.busy} onclick={() => editor.busy || editor.removeNode(node)}>Remove it</button>
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={() => editor.busy || editor.removeNode(node)}>Delete the equipment</button>

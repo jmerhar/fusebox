@@ -58,7 +58,7 @@
       onchange={(event) =>
         commit(event.currentTarget, () => editor.savePanel(panel, { numbering: event.currentTarget.value as Panel["numbering"] }), (stored = held()) => stored.numbering)}
     >
-      <option value="sequential">In order along the rails</option>
+      <option value="sequential">In order along the rows</option>
       <option value="module">By module position</option>
     </select>
   </label>

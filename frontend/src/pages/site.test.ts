@@ -73,7 +73,7 @@ describe("Site drawing", () => {
     expect(within(inspector()).getByText("No RCD")).toBeInTheDocument();
     expect(within(inspector()).getByText("1, Hob")).toBeInTheDocument();
     expect(within(inspector()).getByText("Backed up")).toBeInTheDocument();
-    expect(within(inspector()).getByText("Second power source behind it")).toBeInTheDocument();
+    expect(within(inspector()).getByText("Second power source")).toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "3 Garden" }));
     expect(within(inspector()).getByText("Itself")).toBeInTheDocument();

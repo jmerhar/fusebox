@@ -46,6 +46,19 @@
     }
   });
 
+  /**
+   * Hand the keyboard's focus back to the drawing on Escape: to what is selected there, else its
+   * first part. A select takes Escape for itself while it is open, so this sees it only after.
+   */
+  function back(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !aside?.contains(event.target as Node)) return;
+    const drawing = document.querySelector(".drawing");
+    const target = drawing?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? drawing?.querySelector<HTMLElement>("button");
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  }
+
   /** Where a device sits: its panel, row and modules. */
   function place(device: Device): string {
     const where = editor.row(device.row_id)!;
@@ -64,6 +77,8 @@
   /** The labels of what an RCD or RCBO protects, panel by panel. */
   const protects = (device: Device) => protectsText(editor.site!, device);
 </script>
+
+<svelte:window onkeydown={back} />
 
 <aside class="inspector card" aria-label="Selected" tabindex="-1" bind:this={aside}>
   {#if device}
@@ -88,7 +103,7 @@
     {#if device.backed_up || device.second_source}
       <p class="chips">
         {#if device.backed_up}<span class="tag accent">Backed up</span>{/if}
-        {#if device.second_source}<span class="tag warn">Second power source behind it</span>{/if}
+        {#if device.second_source}<span class="tag warn">Second power source</span>{/if}
       </p>
     {/if}
     {#key device.id}<DeviceForm {editor} {device} />{/key}
@@ -116,10 +131,12 @@
     {#if node.backed_up || node.second_source}
       <p class="chips">
         {#if node.backed_up}<span class="tag accent">Backed up</span>{/if}
-        {#if node.second_source}<span class="tag warn">Second power source behind it</span>{/if}
+        {#if node.second_source}<span class="tag warn">Second power source</span>{/if}
       </p>
     {/if}
     {#key node.id}<NodeForm {editor} {node} />{/key}
+  {:else if editor.site?.panels.length === 0}
+    <p class="muted">Start with a panel: name it under New panel, below the drawing, and add it.</p>
   {:else}
     <p class="muted">Select a label, a row, a panel or a free module in the drawing, or supply equipment, to see it here.</p>
   {/if}
