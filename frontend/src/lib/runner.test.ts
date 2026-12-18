@@ -59,6 +59,12 @@ describe("ChangeRunner", () => {
 
     await runner.run(() => Promise.reject(new ApiError(404, "not_found")));
     expect(runner.repeatable).toBe(false);
+    await runner.run(change);
+    revision = 1;
+    await runner.run(change);
+    expect(runner.repeatable).toBe(true);
+    runner.dismiss();
+    expect([runner.error, runner.repeatable]).toEqual(["", false]);
   });
 
   it("holds every change back after a failed fetch, a change made then still answering as made, until a retry fetches", async () => {

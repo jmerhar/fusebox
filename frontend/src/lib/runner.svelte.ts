@@ -79,8 +79,9 @@ export class ChangeRunner {
       try {
         answer = await change();
       } catch (failure) {
-        this.error = say(failure);
+        // Said once the page's copy is fetched again, which the sentence may say it has been.
         if (outdated(failure)) await this.reload();
+        this.error = say(failure);
         // Offered once the site is fetched again, since it is made from what is there then.
         if (overtaken(failure) && !this.stale) this.overtaken = () => this.run(change, options);
         return undefined;
@@ -88,6 +89,12 @@ export class ChangeRunner {
       if (after === "fetch") await this.reload();
       return answer;
     });
+  }
+
+  /** Stop saying why the last change failed, as when the person moves on to something else. */
+  dismiss(): void {
+    this.error = "";
+    this.overtaken = null;
   }
 
   /** Make the last change refused because the site changed meanwhile again, from what is there now. */
