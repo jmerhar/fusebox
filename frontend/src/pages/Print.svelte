@@ -200,12 +200,12 @@
   }
 
   /**
-   * Save a nudge field's millimetres as `field`, when it holds a number the API takes; else say
-   * so and put it back to what the site holds, saving nothing.
+   * Save a nudge field's millimetres as `field`, when it holds a number the API takes (a blank
+   * field holds none); else say so and put it back to what the site holds, saving nothing.
    */
   function saveNudge(input: HTMLInputElement, field: "nudge_x_mm" | "nudge_y_mm"): void {
     const value = input.valueAsNumber;
-    if (input.value === "" || !Number.isFinite(value) || Math.abs(value) > MAX_NUDGE_MM) {
+    if (!Number.isFinite(value) || Math.abs(value) > MAX_NUDGE_MM) {
       invalid = `The printer nudge takes a number of millimetres from −${MAX_NUDGE_MM} to ${MAX_NUDGE_MM}.`;
       input.value = String(site![field]);
       return;
