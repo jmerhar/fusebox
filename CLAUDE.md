@@ -1,0 +1,164 @@
+# Fusebox
+
+## What this is
+
+A self-hosted app that documents an electrical installation's distribution boards and prints
+what goes on them: a sticker strip under every rail, colour-banded by the RCD that protects each
+circuit, a circuit map for the door, and a single-line wiring diagram. One container: a FastAPI
+backend over SQLite that also serves a Svelte interface. [PLAN.md](PLAN.md) is the product and
+its milestones.
+
+## Layout
+
+```
+backend/src/fusebox/
+  config.py        settings from the environment, on jigkit's AppSettings
+  auth.py          passwords, sessions and the login throttle on jigkit.auth; the write header
+  models.py        the tables on jigkit's Base: users, sessions, passkeys; sticker templates;
+                   sites, panels, rows, devices, supply nodes, and the change history
+  topology.py      everything derived from a site's layout and supply graph, pure: the upstream
+                   chain, protecting device, colour group and colour, what an RCD protects,
+                   printed and site phase, backed up, second source, panel warning, numbering
+  state.py         SiteState: a site loaded whole (panels, rows, devices, nodes) and its Topology
+  validation.py    the rules a site keeps, raising Invalid(code), which the API answers as 422
+  history.py       snapshot(), Recorder (one batch of changes per request) and undo()
+  api/
+    app.py         create_app: the account routers, the site routers behind the session
+                   dependency, the Invalid handler, and jigkit's health route, write guard,
+                   security headers and SPA serving
+    deps.py        Services (built once per process), the request dependencies, get_or_404
+    schemas.py     every request and response model; the interface's types come from these
+    views.py       a site's records as responses, with their derived values
+    editing.py     what the writing routers share: load, apply a body, after_last, remove()
+    cookies.py     issuing and clearing the session cookie
+    schema.py      the app as `make openapi` builds it
+    routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
+                   (panels and rows), devices.py (devices and nodes), templates.py
+  __main__.py      `python -m fusebox [--reload]`, through jigkit's serve
+backend/alembic/   migrations, run by jigkit's environment; bin/entrypoint.sh runs them before
+                   the app starts. 0001 seeds the Avery L7168 template
+backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a site through the
+                   API); test_topology.py builds sites in memory, among them a farmhouse shaped
+                   like a real installation with made-up names; test_access.py sweeps the routes
+frontend/          Svelte 5, Vite, TypeScript, in English
+  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>, #/account
+  src/pages/       Sites.svelte (list, add, rename, delete), Site.svelte (a read-only outline),
+                   Account.svelte
+  src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
+  src/lib/words.ts the words for the API's kinds of device and supply equipment
+  src/lib/errors.ts  the sentence for each refusal code
+  src/testing.ts   a stand-in API answering by method and path, and a sample site
+  openapi.json     the API's schema, committed so `make contract` can prove it current
+bin/               the scripts the Makefile and CI run that are fusebox's own
+devtools.toml      the shared scripts fetched from jmerhar/devtools into .devtools/ (gitignored)
+CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
+```
+
+## The model
+
+- **A site** is one installation, shared by everyone who can log in (no owners, no roles). It
+  names its three phases (L1–L3 by default) and holds panels, supply nodes and its history.
+- **A device has a physical place and, separately, an electrical supply.** The place is its row
+  (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
+  device *or* node it is fed from, with an optional phase map. The two are independent: a
+  breaker in one panel can be fed from an RCD in another.
+- **Nodes** are supply equipment outside the panels: grid, meter, backup unit, switch, and the
+  sources (inverter, microinverters, battery, generator), whose supply link means what they are
+  connected *into*.
+- **A phase map** sits on a supply link and maps each of the site's phase names, as the fed side
+  prints them, to the supply's phase. A sub-panel wired with two phases crossed is described as
+  it is.
+- **Everything derived is computed in `topology.py` and nowhere else, and never stored.** That
+  is: the protecting device (an RCBO protects itself, else the nearest RCD or RCBO upstream);
+  the group (an RCD heads its own group, an RCBO is "own", anything else takes its protecting
+  device's id, or "none") and its colour (the head's own colour, else the palette by the RCD's
+  order in the site, else `OWN_COLOUR` for an RCBO); what an RCD protects; the printed phase
+  (its own, else a single-phase supply device's, carried back through the link's map); the
+  site phase (through every map on the way up); backed up (a backup unit upstream); second
+  source (a source connected into its chain, itself included); a panel's warning; and the
+  numbering. If the interface or a new endpoint needs one of these, it asks the topology.
+
+## Things worth knowing before changing anything
+
+- **A write loads the whole site** (`state.load_site`), applies the change to the loaded rows,
+  checks it with `validation.py` against the whole, and answers with derived values recomputed
+  from the same state. Sites are small; do not optimise this into partial loads without a
+  reason, because the cycle and overlap checks need the whole.
+- **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
+  are stable, and `errors.ts` gives a sentence to each one the interface can meet: `supply_both`,
+  `supply_other_site` (any device or node not of this site, missing ones included),
+  `supply_cycle`, `bad_phase_map` (not a permutation of the site's phases, or a map without a
+  supply), `bad_phase`, `bad_phase_names`, `device_overlap`, `device_outside_row`,
+  `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
+  only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`.
+- **Every change to a site goes through `history.Recorder`, in the same transaction.** A change
+  holds the record's stored columns before and after (`snapshot`, without the ORM-maintained
+  timestamps), not its derived values, so undo can put them back exactly. An update that
+  changes nothing records nothing.
+- **One request is one batch, and undo reverts a whole batch, newest first.** The recording
+  order is what makes that work: `editing.remove` cuts the supply of whatever survives first,
+  then deletes devices deepest in the supply graph first, then rows, then the panel. Reverted
+  in reverse, the panel comes back before its rows, a device before what it feeds, and the cut
+  links last. Keep that order when adding a cascading write.
+- **Undo records nothing new**: it marks the batch undone. It stops at the site's own creation
+  (`nothing_to_undo`); deleting a site deletes its history and cannot be undone. There is no
+  redo. A template deleted since a site change is left unset when that change is undone.
+- **Deleted rows never give their id to a new row** (`sqlite_autoincrement` on panel, row,
+  device, node), so a change's `entity_id` names one thing and undo can restore it under its
+  old id.
+- **Renaming a site's phases renames them by position** on every device and phase map, in the
+  same batch as the site's change.
+- **PUT replaces**: a body is the whole record, and a field left out takes its default. The
+  exception is `position` on panels and rows, where null means "last" on create and "where it
+  is" on update.
+- **The supply foreign keys form a cycle** (device → node → device). The node's FK to device is
+  `use_alter`, which keeps SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
+  Nullable JSON columns use `none_as_null` so None is SQL NULL.
+- **Routers are mounted public or protected in `app.py`.** The site routers are included with
+  the session dependency, so every route in them needs a session whether or not it names the
+  user; `test_every_route_but_the_public_ones_needs_a_session` sweeps the schema and fails on
+  any route that answers without one. Adding a public route means adding it to `PUBLIC` there.
+- **Every write under /api needs the `X-Requested-With: fusebox` header**, and any Origin must
+  be the app's own (jigkit's write guard). The interface's client sends it.
+- **The interface's types come from the API's schema.** Changing a response model means running
+  `make openapi` and committing `frontend/openapi.json` and `frontend/src/lib/api-types.ts`;
+  `make contract` and CI fail otherwise. Fields with a default come out required in the
+  generated types, so a client method that sends a partial body says so in its own type
+  (`createSite`).
+- **The tests build their schema with `create_all`, not the migrations,** and seed the L7168
+  template as the migration does. `test_migrations.py` runs `alembic upgrade head` and compares
+  the result with the models, and checks the seed, so a model change without a migration
+  (`make revision M="..."`) fails there. Until the first deployment, the initial migration is
+  regenerated instead of adding new ones.
+- **No real installation enters the repository.** Fixtures use made-up names.
+- **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
+  never a plain `npm install`; `make lint` and CI check it.
+
+## Commands
+
+```bash
+make install        # backend/.venv and frontend/node_modules
+make dev            # API :8000 + Vite :5173 with hot reload
+make test           # both suites; ARGS=... passes through to pytest or vitest
+make coverage       # both suites with coverage and the combined summary
+make lint           # shellcheck, ruff, lockfile, versions, compose files, ESLint
+make openapi        # after changing the API: the schema and the interface's types
+make contract       # the committed schema and generated types are current
+make check          # all of the above: gate a commit on this
+make revision M="what changed"   # generate a migration from the models
+make release V=X.Y.Z             # then push main and the tag
+```
+
+## Testing conventions
+
+- Two coverage suites, gated in `coverage.toml` just under what is measured. Raise a gate as
+  coverage climbs; never lower one.
+- Each backend test gets its own data directory and SQLite file (`conftest.py`).
+- Derived values are tested in `test_topology.py` against sites built in memory; the API tests
+  check that the site answers with them and that every rule refuses with its code.
+- Every validation rule, every derived value and undo of each kind of change has a test, and a
+  new test should fail when the code it covers is broken: mutate the code and watch it fail
+  before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
+  or it cannot tell the map from its inverse.
+- Interface tests drive the real client over `fakeApi` (`src/testing.ts`), answering by method
+  and path.

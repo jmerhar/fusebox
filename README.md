@@ -51,7 +51,7 @@ app ships as one container image.
 
 | Path | What it holds |
 |---|---|
-| `backend/src/fusebox/` | settings, models, the API's routes |
+| `backend/src/fusebox/` | settings, models, the API's routes; `topology.py` derives everything that follows from a site's supply graph |
 | `backend/alembic/` | migrations, run by the container before it serves |
 | `backend/tests/` | pytest, against a throwaway database per test |
 | `frontend/src/` | the interface: `App.svelte`, `pages/`, `lib/` |
