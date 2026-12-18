@@ -81,27 +81,97 @@ NODE_ORDER = (
 )
 
 
+#: What joins a character to the one before it in what a reader sees as one: combining marks,
+#: emoji skin tones and tag characters, and a zero-width joiner before a symbol (an emoji).
+MARKS = frozenset({"Mn", "Mc", "Me"})
+SKIN_TONES = ("\U0001f3fb", "\U0001f3ff")
+TAGS = ("\U000e0020", "\U000e007f")
+JOINER = "\u200d"
+#: The emoji selector, and the letters two of which make a flag.
+EMOJI_SELECTOR = "\ufe0f"
+REGIONAL = ("\U0001f1e6", "\U0001f1ff")
+#: The characters from U+1F000 to U+1F2FF drawn as emoji without a selector; the rest of those
+#: blocks are drawn as text.
+SUPPLEMENT_EMOJI = frozenset(
+    {
+        0x1F004, 0x1F0CF, 0x1F18E, *range(0x1F191, 0x1F19B), 0x1F201, 0x1F21A, 0x1F22F,
+        *range(0x1F232, 0x1F237), *range(0x1F238, 0x1F23B), 0x1F250, 0x1F251,
+    }
+)  # fmt: skip
+#: Wide symbols among the emoji that are drawn as text: the Yijing trigrams and digrams.
+TEXT_SYMBOLS = frozenset({*range(0x2630, 0x2638), *range(0x268A, 0x2690)})
+
+
+def graphemes(text: str) -> list[str]:
+    """``text`` as the characters a reader sees, near enough for fitting: a flag's two letters,
+    or a character with the marks, skin tones and tags after it and the symbols joined to it;
+    anything else one by one. The interface's ``diagram.ts`` splits text the same way."""
+    found: list[str] = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        end = index + 1
+        if _within(char, REGIONAL) and _within(text[end : end + 1], REGIONAL):
+            end += 1
+        elif unicodedata.category(char) not in MARKS and char != JOINER:
+            while end < len(text):
+                follower = text[end]
+                if (
+                    unicodedata.category(follower) in MARKS
+                    or _within(follower, SKIN_TONES)
+                    or _within(follower, TAGS)
+                ):
+                    end += 1
+                elif (
+                    follower == JOINER
+                    and unicodedata.category(text[end + 1 : end + 2] or " ") == "So"
+                ):
+                    end += 2
+                else:
+                    break
+        found.append(text[index:end])
+        index = end
+    return found
+
+
 def cells(text: str) -> float:
     """How many character cells ``text`` takes in a monospaced face, as the interface counts
-    them: two and a half for an emoji, which a colour font draws a little wider than two cells
-    (a wide symbol, a character made an emoji by a variation selector, or half a flag); two for
-    any other East Asian wide or full-width character; none for a combining mark or a format
-    character; one for anything else. A sequence joined into one emoji counts each part, which
-    errs wide."""
-    count = 0.0
-    for index, char in enumerate(text):
-        if unicodedata.combining(char) or unicodedata.category(char) in {"Mn", "Me", "Cf"}:
-            continue
-        wide = unicodedata.east_asian_width(char) in {"W", "F"}
-        if "\U0001f1e6" <= char <= "\U0001f1ff":
-            count += 1.25
-        elif text[index + 1 : index + 2] == "\ufe0f" or (
-            wide and unicodedata.category(char) == "So"
-        ):
-            count += 2.5
-        else:
-            count += 2 if wide else 1
-    return count
+    them, a seen character (``graphemes``) at a time: two and a half for an emoji, which a
+    colour font draws a little wider than two cells (a flag, a character with the emoji
+    selector, or one drawn as an emoji without it); two for an East Asian wide or full-width
+    character; none for characters that draw nothing (a joiner, a soft hyphen); one for anything
+    else."""
+    return sum(_grapheme_cells(grapheme) for grapheme in graphemes(text))
+
+
+def _grapheme_cells(grapheme: str) -> float:
+    """How many cells one seen character takes (``cells``)."""
+    if all(unicodedata.category(char) == "Cf" for char in grapheme):
+        return 0
+    if any(
+        char == EMOJI_SELECTOR or _within(char, REGIONAL) or _is_emoji(char) for char in grapheme
+    ):
+        return 2.5
+    return 2 if unicodedata.east_asian_width(grapheme[0]) in {"W", "F"} else 1
+
+
+def _is_emoji(char: str) -> bool:
+    """Whether ``char`` is drawn as an emoji without the selector: a wide symbol among the
+    emoji, from U+2300 to U+2BFF or from U+1F000 on."""
+    point = ord(char)
+    if 0x1F000 <= point < 0x1F300:
+        return point in SUPPLEMENT_EMOJI
+    return (
+        point not in TEXT_SYMBOLS
+        and (0x2300 <= point <= 0x2BFF or point >= 0x1F300)
+        and unicodedata.category(char) in {"So", "Sk", "Sm"}
+        and unicodedata.east_asian_width(char) == "W"
+    )
+
+
+def _within(char: str, bounds: tuple[str, str]) -> bool:
+    """Whether ``char`` is one character from ``bounds[0]`` to ``bounds[1]``."""
+    return len(char) == 1 and bounds[0] <= char <= bounds[1]
 
 
 def label_size(crossed: list[tuple[str, str]]) -> tuple[float, float]:

@@ -17,7 +17,7 @@ from test_topology import D, Installation, N, P, R
 
 from fusebox.api.routers.diagram import diagram_out
 from fusebox.api.views import derived, panel_derived
-from fusebox.diagram import layout
+from fusebox.diagram import cells, layout
 from fusebox.topology import Ref
 
 #: Where the interface keeps its fixtures.
@@ -90,10 +90,47 @@ def key(ref: Ref) -> str:
     return f"{ref[0]}:{ref[1]}"
 
 
+#: Text the backend and the interface must count the same cells of (``diagram.cells``, and
+#: ``textWidth`` in ``diagram.ts``): letters with and without marks, each wide range at its
+#: edges and just past them, emoji with and without the selector, skin tones, flags, tags and
+#: joined symbols, and characters that draw nothing.
+CELL_TEXTS = [
+    *("L1→L2", "abc", "Ψ", "Ж", "ブラウン", "中文", "한국", "ｱ", "Ａ"),
+    *map(
+        chr,
+        [
+            *(0x1100, 0x115F, 0x2329, 0x2630, 0x268F, 0x2E80, 0x303E, 0x303F, 0x3041, 0x3247),
+            *(0x3248, 0x3250, 0xA4C6, 0xA960, 0xA97C, 0xAC00, 0xD7A3, 0xF900, 0xFAD9, 0xFE10),
+            *(0xFE19, 0xFE30, 0xFE6B, 0xFF01, 0xFF60, 0xFF61, 0xFFE0, 0xFFE6, 0x16FE0, 0x1B000),
+            *(0x1B2FB, 0x1D300, 0x1D376, 0x20000, 0x323AF, 0x231A, 0x25FD, 0x2600, 0x2614),
+            *(0x2B55, 0x1F004, 0x1F0CF, 0x1F18E, 0x1F1E6, 0x1F201, 0x1F202, 0x1F265, 0x1F321),
+            *(0x1F600, 0x1F3FD, 0x0301, 0x0903, 0x200D, 0x200C, 0x00AD, 0x2028),
+        ],
+    ),
+    *(
+        "".join(map(chr, points))
+        for points in [
+            (0x53, 0x302),  # S and a combining circumflex
+            (0x65, 0x301, 0x301),
+            (0x301, 0x61),  # a mark before any letter
+            (0x2600, 0xFE0F),  # the sun as an emoji
+            (0x1F44D, 0x1F3FD),  # thumbs up with a skin tone
+            (0x1F1F8, 0x1F1EE),  # a flag
+            (0x1F1F8, 0x1F1EE, 0x1F1F8),  # a flag and half of one
+            (0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467),  # a family
+            (0x1F469, 0x200D, 0x2764, 0xFE0F, 0x200D, 0x1F468),  # a couple
+            (0x31, 0xFE0F, 0x20E3),  # a keycap
+            (0x1F3F4, 0xE0067, 0xE0062, 0xE0065, 0xE006E, 0xE0067, 0xE007F),  # England's flag
+            (0x61, 0x200D, 0x62),  # a joiner between letters, which joins nothing
+        ]
+    ),
+]
+
 #: Each fixture's file name, and the answer it stands for.
 CASES: dict[str, Callable[[], Any]] = {
     "binary-tree-diagram.json": diagram_of(binary_tree),
     "sample-site.json": sample_answer,
+    "text-cells.json": lambda: [[text, cells(text)] for text in CELL_TEXTS],
 }
 
 

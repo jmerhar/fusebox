@@ -474,6 +474,14 @@ class TestTheCrossedPhasesLabel:
         assert cells("😀") == 2.5
         assert cells("\u2600\ufe0f") == 2.5
         assert cells("🇸🇮") == 2.5
+        # What a reader sees as one emoji counts as one: a skin tone, a lone flag letter, and
+        # symbols joined into one; a wide symbol of the East Asian scripts is no emoji.
+        family = chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467)
+        assert [cells(text) for text in ("👍🏽", chr(0x1F1F8), family)] == [2.5] * 3
+        assert cells(chr(0x3297)) == cells(chr(0x2630)) == 2
+        # A joiner draws nothing and joins letters to nothing; a mark with no letter takes a cell.
+        assert cells("a" + chr(0x200D) + "b") == 2
+        assert cells(chr(0x301)) == 1
 
     def test_a_rotation_takes_three_lines_without_moving_the_rows_apart(self) -> None:
         s = Installation()

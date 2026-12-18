@@ -45,18 +45,23 @@ export const SOURCES_NOTE =
 export const refKey = (ref: DiagramRef): string => `${ref.type}:${ref.id}`;
 
 /** The characters a reader sees (graphemes), near enough for fitting: a flag's two letters; or
- * a character with its combining marks, skin tone and tags, and whatever is joined to it. Not
- * Intl.Segmenter, which Firefox lacks before 125. */
-const GRAPHEME = /\p{Regional_Indicator}{2}|[^\p{M}\u200d](?:[\p{M}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]|\u200d[^\p{M}\u200d])*|[\s\S]/gu;
+ * a character with its combining marks, skin tone and tags, and the symbols (emoji) joined to it.
+ * Not Intl.Segmenter, which Firefox lacks before 125. The backend's `diagram.graphemes` splits
+ * text the same way, and fixtures/text-cells.json holds the two to the same counts. */
+const GRAPHEME = /\p{Regional_Indicator}{2}|[^\p{M}\u200d](?:[\p{M}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]|\u200d\p{So})*|[\s\S]/gu;
 
 /** Characters drawn as emoji, from a colour font a little wider than two cells of the face. */
 const EMOJI = /\p{Emoji_Presentation}|\ufe0f|\p{Regional_Indicator}/u;
-/** Characters of the wide East Asian scripts, two cells of the face. */
-const WIDE = /^(?:[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{20000}-\u{3fffd}])/u;
+/** Characters the East Asian scripts draw two cells of the face wide: Unicode's wide and
+ * full-width characters, apart from the emoji. */
+const WIDE =
+  /^(?:[\u1100-\u115f\u2329\u232a\u2630-\u2637\u268a-\u268f\u2e80-\u303e\u3041-\u3247\u3250-\ua4c6\ua960-\ua97c\uac00-\ud7a3\uf900-\ufad9\ufe10-\ufe19\ufe30-\ufe6b\uff01-\uff60\uffe0-\uffe6]|[\u{16fe0}-\u{1b2fb}\u{1d300}-\u{1d376}\u{1f200}-\u{1f265}\u{20000}-\u{3fffd}])/u;
+/** A grapheme of characters that draw nothing: a joiner, a soft hyphen. */
+const NOTHING = /^\p{Cf}+$/u;
 
 /** How many cells of the monospaced face `grapheme` takes: two and a half for an emoji, two for
- * a wide character, else one. */
-const cells = (grapheme: string): number => (EMOJI.test(grapheme) ? 2.5 : WIDE.test(grapheme) ? 2 : 1);
+ * a wide character, none for one that draws nothing, else one. */
+const cells = (grapheme: string): number => (NOTHING.test(grapheme) ? 0 : EMOJI.test(grapheme) ? 2.5 : WIDE.test(grapheme) ? 2 : 1);
 
 /** The graphemes of `text`. */
 const graphemes = (text: string): string[] => text.match(GRAPHEME) ?? [];
