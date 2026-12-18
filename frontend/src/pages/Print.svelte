@@ -46,6 +46,10 @@
   let error = $state("");
   let view = $state<View>("stickers");
   let busy = $state(false);
+  /** The change being saved, answering whether it was made; null when none is. */
+  let saving: Promise<boolean> | null = null;
+  /** Whether Print waits for a change to be saved before printing. */
+  let waiting = $state(false);
   let pages = $state<HTMLElement>();
 
   /** The site's template, or the first there is when it has none or it is gone. */
@@ -72,21 +76,45 @@
    * Run a change to the site and answer whether it was made; say why it failed if it did, and
    * reload the site when someone else changed it meanwhile, or the record changed is gone.
    */
-  async function change(run: () => Promise<void>): Promise<boolean> {
-    busy = true;
-    try {
-      await run();
-      error = "";
-      return true;
-    } catch (failure) {
-      error = errorMessage(failure);
-      if (failure instanceof ApiError && (failure.message === "site_changed" || failure.status === 404)) {
-        site = await api.site(id).catch(() => site);
+  function change(run: () => Promise<void>): Promise<boolean> {
+    const made = (async () => {
+      busy = true;
+      try {
+        await run();
+        error = "";
+        return true;
+      } catch (failure) {
+        error = errorMessage(failure);
+        if (failure instanceof ApiError && (failure.message === "site_changed" || failure.status === 404)) {
+          site = await api.site(id).catch(() => site);
+        }
+        return false;
+      } finally {
+        busy = false;
       }
-      return false;
-    } finally {
-      busy = false;
+    })();
+    saving = made;
+    void made.then(() => {
+      if (saving === made) saving = null;
+    });
+    return made;
+  }
+
+  /**
+   * Print once the change being saved is saved, so the page holds it: a control's change is
+   * saved when it loses focus, which pressing Print does. A change that is refused prints
+   * nothing, and its message says why.
+   */
+  async function printSaved(): Promise<void> {
+    if (saving) {
+      waiting = true;
+      const saved = await saving;
+      waiting = false;
+      if (!saved) return;
+      await tick();
+      fitAll();
     }
+    printPage();
   }
 
   /** Save some of the site's settings, keeping the rest. */
@@ -250,7 +278,11 @@
           {sheets.pages.length === 1 ? "1 sheet" : `${sheets.pages.length} sheets`} of {template.name}.
         </p>
       {/if}
-      <p><button type="button" onclick={printPage}>Print</button></p>
+      <p>
+        <button type="button" onclick={() => void printSaved()} aria-busy={waiting} disabled={waiting}>
+          {waiting ? "Saving, then printing…" : "Print"}
+        </button>
+      </p>
     {/if}
   </div>
   {#if site}

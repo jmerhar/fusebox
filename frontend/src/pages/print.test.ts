@@ -246,6 +246,43 @@ describe("Print test page, door map and instructions", () => {
   });
 });
 
+describe("Print while a change is saved", () => {
+  /** A promise and the function that settles it. */
+  function deferred<T>() {
+    let settle!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => (settle = resolve));
+    return { promise, settle };
+  }
+
+  it("waits for the instructions typed before Print to be saved, then prints them", async () => {
+    const answer = deferred<unknown>();
+    const { printPage } = await open({ "PUT /sites/3": () => answer.promise });
+    const typed = "Main switch off, then the Normal breaker on the backup box.";
+    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: typed } });
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    const button = screen.getByRole("button", { name: "Saving, then printing…" });
+    expect(button).toBeDisabled();
+    expect(printPage).not.toHaveBeenCalled();
+    printPage.mockImplementation(() => expect(document.querySelector(".how")).toHaveTextContent(typed));
+    answer.settle({ ...WITH_SOURCES, isolation_instructions: typed, revision: 5 });
+    await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Print" })).toBeEnabled();
+  });
+
+  it("prints nothing when the change is refused, and prints at once with nothing to save", async () => {
+    const answer = deferred<unknown>();
+    const { printPage } = await open({ "PUT /sites/3": () => answer.promise });
+    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: "x".repeat(10) } });
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    answer.settle(refuse(422, "invalid"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Print" })).toBeEnabled());
+    expect(printPage).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(printPage).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Print failures", () => {
   it("says why the site could not be loaded", async () => {
     render(Print, { api: fakeApi({ "GET /sites/3": refuse(404, "not_found"), "GET /templates": [] }).api, id: 3 });

@@ -260,6 +260,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   below 60 × 25 mm (`WARNING_MIN_MM`): a smaller label lists it with them. The warning sticker's
   words come from the panel's `warning_sources` and `backup_sourced`; the isolation instructions
   are the site's own text, and nothing writes a safety procedure for the owner.
+- **Print waits for the change being saved**: a control saves when it loses focus, which
+  pressing Print does, so the button prints once that save is answered, and not at all when it
+  is refused.
 - **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
   `settingsIn()` for a form's starting point, both carrying every setting, so a page that
   changes some keeps the others (the settings form keeps the print view's, and the reverse); a
@@ -305,6 +308,7 @@ make release V=X.Y.Z             # then push main and the tag
   before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
   or it cannot tell the map from its inverse.
 - Interface tests drive the real client over `fakeApi` (`src/testing.ts`), answering by method
-  and path (`urls` keeps each request's query). An editing test waits with `settle()` for the
-  editor's `aria-busy` to clear before reading what was sent. jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
-  and `fit` is tested with faked measurements.
+  and path (`urls` keeps each request's query; an answer that is a function may return a
+  promise, to answer later). An editing test waits with `settle()` for the editor's `aria-busy`
+  to clear before reading what was sent. jsdom lays nothing out, so a test of sizes reads the
+  inline styles (millimetres), and `fit` is tested with faked measurements.
