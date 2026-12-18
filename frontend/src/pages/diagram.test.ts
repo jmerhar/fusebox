@@ -358,11 +358,24 @@ describe("Diagram", () => {
     expect(screen.getByRole("button", { name: "Text version" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("names itself in the browser's title", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(document.title).toBe(`Wiring diagram of ${DIAGRAM_SITE.name} · Fusebox`);
+  });
+
+  it("says why the site could not be fetched, other than that it is not there", async () => {
+    open({ "GET /sites/3": refuse(500, "boom"), "GET /sites/3/diagram": refuse(500, "boom") });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong (boom).");
+    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+  });
+
   it("says when the site is not there", async () => {
     open({ "GET /sites/3": refuse(404, "not_found"), "GET /sites/3/diagram": refuse(404, "not_found") });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
-    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+    expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
+    expect(screen.getByText("There is no site here: it may have been deleted.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All sites" })).toHaveAttribute("href", "#/");
     expect(pageRules()).toEqual([]);
   });
 });

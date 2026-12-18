@@ -25,7 +25,10 @@ export interface Options {
    * default), or nothing ("keep"), when the change's own answer is all that changed.
    */
   after?: "fetch" | "keep";
-  /** Why the change failed, as a sentence; `errorMessage` by default. */
+  /**
+   * Why the change failed, as a sentence; `errorMessage` by default. An empty sentence leaves
+   * `error` empty, for a change whose own control says why beside it.
+   */
   say?: (failure: unknown) => string;
 }
 

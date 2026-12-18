@@ -304,8 +304,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   interface's own. A label is unique only within its panel, so wherever labels of several
   panels are listed together (what an RCD protects, the door map's legend and table) those of
   another panel follow its name, through `lib/labels.ts`.
-- **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), one policy
-  for all: changes take turns; a refusal is said until the next change is asked for (and, in the
+- **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), the print
+  view's sticker template changes included, one policy for all: changes take turns; a refusal is said until the next change is asked for (and, in the
   editor, until something else is selected); one that means the copy is out of date (a 404,
   `site_changed` or `bad_order`) fetches it again, and one refused with `site_changed` can then be
   applied again ("Apply my change again"), built from the site as fetched; a change made fetches

@@ -10,6 +10,7 @@ export const LIMITS = {
   device: { name: 200, details: 2000, label: 20, rating: 20, makeModel: 100, poles: 4, span: 200, sensitivity: 10000 },
   node: { name: 200, details: 2000 },
   account: { name: 100 },
+  template: { name: 100, length: 2000, labels: 50 },
 } as const;
 
 /** The API's defaults for a new panel's module width and a new row's label height, in mm. */

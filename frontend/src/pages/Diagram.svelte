@@ -30,7 +30,8 @@
 
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte";
-  import type { Api, Diagram, DiagramRef, SiteDetail } from "../lib/api";
+  import NotFound from "../components/NotFound.svelte";
+  import { ApiError, type Api, type Diagram, type DiagramRef, type SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
     LIVE_MEANING,
@@ -58,6 +59,8 @@
   let site = $state<SiteDetail | null>(null);
   let diagram = $state<Diagram | null>(null);
   let error = $state("");
+  /** Whether the site was not there when the page opened: deleted, or never made. */
+  let gone = $state(false);
   let zoom = $state(1);
   let paper = $state<Paper>("A3");
   let viewport = $state<HTMLElement | null>(null);
@@ -157,7 +160,8 @@
       [site, diagram] = await Promise.all([api.site(id), api.diagram(id)]);
       if (await restore()) fitting = false;
     } catch (failure) {
-      error = errorMessage(failure);
+      if (failure instanceof ApiError && failure.status === 404) gone = true;
+      else error = errorMessage(failure);
     }
   });
 
@@ -191,11 +195,18 @@
 
 <svelte:window onbeforeprint={startPrinting} onafterprint={() => (printing = false)} />
 
+<svelte:head>
+  {#if site}<title>Wiring diagram of {site.name} · Fusebox</title>{/if}
+</svelte:head>
+
+{#if gone}
+  <NotFound message="There is no site here: it may have been deleted." />
+{:else}
 <!-- Clicks are only noted here, for the focus to come back to the link followed. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="diagram-page" onclick={follow}>
   <p class="screen-only"><a href="#/sites/{id}">{site ? site.name : "Back to the site"}</a></p>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p role="alert" class="alert bad">{error}</p>{/if}
   {#if site && diagram && plan}
     <div class="screen-only">
       <h1>Wiring diagram</h1>
@@ -294,6 +305,7 @@
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
   .toolbar {

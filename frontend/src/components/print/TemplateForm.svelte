@@ -1,20 +1,27 @@
 <!--
   A sticker template by the sheet's dimensions in millimetres: a new one, starting from a blank A4
   sheet, or a change to `template`. A refused template says why; a saved one is handed to
-  `onsaved`, and a new one's form starts over and says it was added. The button is marked
-  unavailable while it saves, never disabled, so it keeps the focus.
+  `onsaved`, and a new one's form starts over and says it was added. It is saved through `run`,
+  the page's change runner, so it takes its turn with the page's other changes; its refusal is
+  said in the form. The button is marked unavailable while it saves, never disabled, so it keeps
+  the focus.
 -->
 <script lang="ts">
   import type { Api, Template, TemplateIn } from "../../lib/api";
   import { errorMessage } from "../../lib/errors";
+  import { LIMITS } from "../../lib/limits";
+  import type { ChangeRunner } from "../../lib/runner.svelte";
 
   let {
     api,
+    run,
     template = null,
     onsaved,
     oncancel,
   }: {
     api: Api;
+    /** Makes a change in its turn: the page's `ChangeRunner.run`. */
+    run: ChangeRunner["run"];
     template?: Template | null;
     onsaved: (template: Template) => void | Promise<void>;
     oncancel?: () => void;
@@ -38,14 +45,17 @@
   /** A template's fields, as the form edits them. */
   const fields = ({ id: _, ...rest }: Template): TemplateIn => rest;
 
-  /** The form's number fields: the template's field, its label and the smallest it takes. */
-  const NUMBERS: { field: Exclude<keyof TemplateIn, "name">; label: string; min: number; step: string }[] = [
+  /**
+   * The form's number fields: the template's field, its label, the smallest it takes and the
+   * largest, which is the API's for a length unless given.
+   */
+  const NUMBERS: { field: Exclude<keyof TemplateIn, "name">; label: string; min: number; step: string; max?: number }[] = [
     { field: "page_width_mm", label: "Page width (mm)", min: 1, step: "0.1" },
     { field: "page_height_mm", label: "Page height (mm)", min: 1, step: "0.1" },
     { field: "label_width_mm", label: "Label width (mm)", min: 1, step: "0.1" },
     { field: "label_height_mm", label: "Label height (mm)", min: 1, step: "0.1" },
-    { field: "columns", label: "Columns", min: 1, step: "1" },
-    { field: "rows", label: "Rows", min: 1, step: "1" },
+    { field: "columns", label: "Columns", min: 1, step: "1", max: LIMITS.template.labels },
+    { field: "rows", label: "Rows", min: 1, step: "1", max: LIMITS.template.labels },
     { field: "margin_left_mm", label: "Left margin (mm)", min: 0, step: "0.1" },
     { field: "margin_top_mm", label: "Top margin (mm)", min: 0, step: "0.1" },
     { field: "gap_x_mm", label: "Gap across (mm)", min: 0, step: "0.1" },
@@ -66,20 +76,21 @@
     if (busy) return;
     busy = true;
     done = "";
-    try {
-      const body = $state.snapshot(draft);
-      const saved = template ? await api.updateTemplate(template.id, body) : await api.createTemplate(body);
+    const body = $state.snapshot(draft);
+    const editing = template;
+    const saved = await run(() => (editing ? api.updateTemplate(editing.id, body) : api.createTemplate(body)), {
+      after: "keep",
+      say: (failure) => ((problem = errorMessage(failure)), ""),
+    });
+    if (saved) {
       problem = "";
-      if (!template) {
+      if (!editing) {
         draft = blank();
         done = `Added “${saved.name}”.`;
       }
       await onsaved(saved);
-    } catch (failure) {
-      problem = errorMessage(failure);
-    } finally {
-      busy = false;
     }
+    busy = false;
   }
 </script>
 
@@ -88,10 +99,10 @@
   aria-label={template ? `Change sticker template ${template.name}` : "New sticker template"}
   onsubmit={save}
 >
-  {#if problem}<p role="alert">{problem}</p>{/if}
-  <label class="name">Name<input bind:value={draft.name} required maxlength="100" /></label>
-  {#each NUMBERS as { field, label, min, step } (field)}
-    <label>{label}<input type="number" bind:value={draft[field]} required {min} max="2000" {step} /></label>
+  {#if problem}<p role="alert" class="alert bad">{problem}</p>{/if}
+  <label class="name">Name<input bind:value={draft.name} required maxlength={LIMITS.template.name} /></label>
+  {#each NUMBERS as { field, label, min, step, max = LIMITS.template.length } (field)}
+    <label>{label}<input type="number" bind:value={draft[field]} required {min} {max} {step} /></label>
   {/each}
   <p>
     <button type="submit" aria-disabled={busy} aria-busy={busy}>{template ? "Save the template" : "Add the template"}</button>

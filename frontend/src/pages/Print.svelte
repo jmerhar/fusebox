@@ -14,8 +14,9 @@
   import { onMount, tick } from "svelte";
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
+  import NotFound from "../components/NotFound.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
-  import type { Api, Row, SiteDetail, SiteUpdate, Template } from "../lib/api";
+  import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit, fitLine } from "../lib/fit";
@@ -68,13 +69,16 @@
   let templates = $state<Template[]>([]);
   let error = $state("");
   let view = $state<View>("stickers");
+  /** Whether the site was not there when the page opened: deleted, or never made. */
+  let gone = $state(false);
   /**
-   * The changes being saved, one at a time, each built from the site as the one before left
-   * it; the controls stay usable, and keep the focus, while they are on their way. A refusal
-   * that means the site is out of date fetches it again.
+   * The changes being saved, the site's and the templates', one at a time, each built from the
+   * site as the one before left it; the controls stay usable, and keep the focus, while they are
+   * on their way. A refusal that means the page's copy is out of date fetches the site and the
+   * templates again.
    */
   const changes = new ChangeRunner(async () => {
-    site = await api.site(id);
+    [site, templates] = await Promise.all([api.site(id), api.templates()]);
   });
   /** The last change asked for, answering whether it was made; null once it is done. */
   let saving: Promise<true | undefined> | null = null;
@@ -99,8 +103,6 @@
   /** What became of the last change to the templates, or why it was refused. */
   let templateNote = $state("");
   let templateProblem = $state("");
-  /** Whether a template is being deleted; its buttons are marked unavailable meanwhile. */
-  let removing = $state(false);
   let templateList = $state<HTMLElement>();
 
   /**
@@ -141,7 +143,8 @@
       showTemplates = templates.length === 0;
       error = "";
     } catch (failure) {
-      error = errorMessage(failure);
+      if (failure instanceof ApiError && failure.status === 404) gone = true;
+      else error = errorMessage(failure);
     }
   }
 
@@ -186,8 +189,8 @@
    * Save what a control now holds as some of the site's settings; a refused change puts the
    * control back to what the site holds (`stored`), so it never shows what was not saved.
    */
-  async function saveFrom(control: Control, changes: Partial<SiteUpdate>, stored: (site: SiteDetail) => unknown) {
-    if (!(await save(changes))) control.value = String(stored(site!));
+  async function saveFrom(control: Control, fields: Partial<SiteUpdate>, stored: (site: SiteDetail) => unknown) {
+    if (!(await save(fields))) control.value = String(stored(site!));
   }
 
   /** Whether the site, as last fetched, prints a row's labels; undefined for a row it no longer holds. */
@@ -255,25 +258,26 @@
   }
 
   /**
-   * Delete a template once asked, which every site shares; say why when it is refused (a site
-   * has it as its default). A press while one is being deleted is ignored.
+   * Delete a template once asked, which every site shares, in its turn among the page's changes;
+   * say why beside the templates when it is refused (a site has it as its default). A press
+   * while a change is on its way is ignored.
    */
   async function remove(template: Template): Promise<void> {
-    if (removing || !confirmDelete(`Delete the sticker template “${template.name}”? Every site shares the templates.`)) return;
-    removing = true;
-    try {
-      await api.deleteTemplate(template.id);
-      templates = templates.filter((each) => each.id !== template.id);
-      templateNote = `Deleted “${template.name}”.`;
-      templateProblem = "";
-      await focusTemplate(null);
-    } catch (failure) {
-      templateNote = "";
-      templateProblem = errorMessage(failure);
-    } finally {
-      removing = false;
-    }
+    if (changes.busy || !confirmDelete(`Delete the sticker template “${template.name}”? Every site shares the templates.`)) return;
+    templateNote = "";
+    const done = await changes.run(async () => (await api.deleteTemplate(template.id), true), {
+      after: "keep",
+      say: (failure) => ((templateProblem = errorMessage(failure)), ""),
+    });
+    if (!done) return;
+    templates = templates.filter((each) => each.id !== template.id);
+    templateNote = `Deleted “${template.name}”.`;
+    templateProblem = "";
+    await focusTemplate(null);
   }
+
+  /** Make a change to the templates in its turn: `ChangeRunner.run`, for TemplateForm. */
+  const run: ChangeRunner["run"] = (change, options) => changes.run(change, options);
 
   /**
    * Save a nudge field's millimetres as `field`, when it holds a number the API takes (a blank
@@ -343,6 +347,13 @@
   });
 </script>
 
+<svelte:head>
+  {#if site}<title>Print {site.name} · Fusebox</title>{/if}
+</svelte:head>
+
+{#if gone}
+  <NotFound message="There is no site here: it may have been deleted." />
+{:else}
 <div class="print-view">
   <div class="screen">
     <p><a href="#/sites/{id}">Back to the site</a></p>
@@ -399,8 +410,8 @@
             <input
               type="number"
               step="0.5"
-              min="-20"
-              max="20"
+              min={-MAX_NUDGE_MM}
+              max={MAX_NUDGE_MM}
               value={site.nudge_x_mm}
               onchange={(event) => saveNudge(event.currentTarget, "nudge_x_mm")}
             />
@@ -410,8 +421,8 @@
             <input
               type="number"
               step="0.5"
-              min="-20"
-              max="20"
+              min={-MAX_NUDGE_MM}
+              max={MAX_NUDGE_MM}
               value={site.nudge_y_mm}
               onchange={(event) => saveNudge(event.currentTarget, "nudge_y_mm")}
             />
@@ -432,14 +443,14 @@
         <p class="muted hint" id="start-hint">
           For a sheet already partly used: its labels are counted across each row, then down. Not saved.
         </p>
-        {#if invalid}<p role="alert">{invalid}</p>{/if}
+        {#if invalid}<p role="alert" class="alert bad">{invalid}</p>{/if}
         <details class="add-template" bind:open={showTemplates}>
           <summary>Sticker templates: add, change or delete</summary>
           <ul class="templates" bind:this={templateList}>
             {#each templates as each (each.id)}
               <li data-template={each.id}>
                 {#if editing === each.id}
-                  <TemplateForm {api} template={each} onsaved={changed} oncancel={() => stopEditing(each)} />
+                  <TemplateForm {api} {run} template={each} onsaved={changed} oncancel={() => stopEditing(each)} />
                 {:else}
                   <span
                     >{each.name}: {each.columns} × {each.rows} labels of {each.label_width_mm} × {each.label_height_mm} mm, on
@@ -453,17 +464,17 @@
                     class="secondary small"
                     data-action="delete"
                     aria-label="Delete {each.name}"
-                    aria-disabled={removing}
+                    aria-disabled={changes.busy}
                     onclick={() => void remove(each)}>Delete</button
                   >
                 {/if}
               </li>
             {/each}
           </ul>
-          {#if templateProblem}<p role="alert">{templateProblem}</p>{/if}
+          {#if templateProblem}<p role="alert" class="alert bad">{templateProblem}</p>{/if}
           <p class="muted" role="status">{templateNote}</p>
           <h2 class="form-heading">Add a sticker template</h2>
-          <TemplateForm {api} onsaved={added} />
+          <TemplateForm {api} {run} onsaved={added} />
         </details>
         <fieldset>
           <legend>Rows to print</legend>
@@ -557,6 +568,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .tabs {

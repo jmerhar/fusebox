@@ -38,6 +38,11 @@ describe("LIMITS", () => {
       [LIMITS.node.name, "NodeIn", "name", "maxLength"],
       [LIMITS.node.details, "NodeIn", "details", "maxLength"],
       [LIMITS.account.name, "MeUpdate", "name", "maxLength"],
+      [LIMITS.template.name, "TemplateIn", "name", "maxLength"],
+      [LIMITS.template.length, "TemplateIn", "page_width_mm", "maximum"],
+      [LIMITS.template.length, "TemplateIn", "gap_y_mm", "maximum"],
+      [LIMITS.template.labels, "TemplateIn", "columns", "maximum"],
+      [LIMITS.template.labels, "TemplateIn", "rows", "maximum"],
     ];
     for (const [value, model, field, key] of checks) expect(value, `${model}.${field} ${key}`).toBe(constraint(model, field, key));
   });

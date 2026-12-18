@@ -353,6 +353,37 @@ describe("Print stickers", () => {
     expect([...screen.getByLabelText<HTMLSelectElement>("Sticker template").options].map((option) => option.text)).toEqual(["Avery L7168"]);
   });
 
+  it("fetches the templates again when one being changed or deleted is gone, and takes its turn after the site's changes", async () => {
+    let gone = false;
+    let answer: (value: unknown) => void = () => {};
+    const fake = fakeApi({
+      "GET /sites/3": WITH_SOURCES,
+      "GET /templates": () => (gone ? [L7168] : [L7168, LETTER]),
+      "PUT /sites/3": () => new Promise((resolve) => (answer = resolve)),
+      "DELETE /templates/2": () => ((gone = true), refuse(404, "not_found")),
+      "PUT /templates/1": refuse(404, "not_found"),
+    });
+    render(Print, { api: fake.api, id: 3, today: TODAY, printPage: vi.fn(), confirmDelete: () => true });
+    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "2" } });
+    const remove = screen.getByRole("button", { name: "Delete Letter 3 × 4" });
+    expect(remove).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(remove);
+    expect(fake.calls.some((call) => call.method === "DELETE")).toBe(false);
+    answer({ ...WITH_SOURCES, nudge_x_mm: 2, revision: 5 });
+    await waitFor(() => expect(remove).toHaveAttribute("aria-disabled", "false"));
+
+    await fireEvent.click(remove);
+    expect(await screen.findByText("That is no longer here.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Change Letter 3 × 4" })).toBeNull());
+
+    await fireEvent.click(screen.getByRole("button", { name: "Change Avery L7168" }));
+    const form = screen.getByRole("form", { name: "Change sticker template Avery L7168" });
+    await fireEvent.submit(form);
+    expect(await within(form).findByRole("alert")).toHaveTextContent("That is no longer here.");
+    expect(fake.calls.filter((call) => call.path === "/templates" && call.method === "GET")).toHaveLength(3);
+  });
+
   it("fits every label's text to its label once drawn", async () => {
     // jsdom lays nothing out: a box's content is as tall as ten times its name's size in mm.
     const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(30);
@@ -552,9 +583,18 @@ describe("Print while a change is saved", () => {
 });
 
 describe("Print failures", () => {
-  it("says why the site could not be loaded", async () => {
+  it("says why the site could not be loaded, and when it is not there", async () => {
+    render(Print, { api: fakeApi({ "GET /sites/3": refuse(500, "boom"), "GET /templates": [] }).api, id: 3 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong (boom).");
+    cleanup();
     render(Print, { api: fakeApi({ "GET /sites/3": refuse(404, "not_found"), "GET /templates": [] }).api, id: 3 });
-    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+    expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All sites" })).toHaveAttribute("href", "#/");
+  });
+
+  it("names itself in the browser's title", async () => {
+    await open();
+    expect(document.title).toBe("Print Farmhouse · Fusebox");
   });
 
   it("reloads a site someone else changed meanwhile, and says so", async () => {

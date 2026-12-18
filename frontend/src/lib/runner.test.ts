@@ -36,6 +36,9 @@ describe("ChangeRunner", () => {
     expect(runner.error).toBe("Not that.");
     void runner.run(async () => undefined);
     expect(runner.error).toBe("");
+    let beside = "";
+    await runner.run(() => Promise.reject(new ApiError(422, "template_does_not_fit")), { say: (failure) => ((beside = String(failure)), "") });
+    expect([runner.error, beside]).toEqual(["", "ApiError: template_does_not_fit"]);
   });
 
   it("makes a change refused because the site changed again, from what is there by then", async () => {
