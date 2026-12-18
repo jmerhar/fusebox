@@ -361,10 +361,16 @@ class TestRoundTrip:
         assert again["site"]["default_template_id"] == added["id"]
         assert len(await ok(client.get("/api/templates"))) == 2
 
-        # The same name with other dimensions is another template.
+        # The same name with other dimensions is another template, and so are the same
+        # dimensions under another name.
         document["site"]["default_template"] = POSTCARD | {"columns": 1}
         imported = await import_document(client, document)
         assert imported["site"]["default_template_id"] not in {1, added["id"]}
+        document["site"]["default_template"] = POSTCARD | {"name": "Postcards, matt"}
+        renamed = await import_document(client, document)
+        known = {1, added["id"], imported["site"]["default_template_id"]}
+        assert renamed["site"]["default_template_id"] not in known
+        assert len(await ok(client.get("/api/templates"))) == 4
 
 
 def names(value: object) -> set[str]:

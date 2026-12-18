@@ -1575,7 +1575,9 @@ export interface components {
         };
         /**
          * TemplateDocument
-         * @description A sticker template by its dimensions; importing finds one the same or adds it.
+         * @description A sticker template by its name and dimensions: importing reuses one with the same name
+         *     and dimensions, and adds it when there is none; the same dimensions under another name are
+         *     another template.
          */
         TemplateDocument: {
             /** Columns */

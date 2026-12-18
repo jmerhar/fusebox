@@ -5,7 +5,7 @@ place in a list is a position, and a supply link names the device or node it is 
 ``key`` local to the document. Each record carries the same fields, with the same limits, as the
 API takes when it is made one at a time, so a document is valid exactly when building the site
 through the API would be. The site's sticker template, shared between sites and numbered apart
-on each server, travels by its dimensions.
+on each server, travels by its name and dimensions.
 """
 
 from typing import Annotated, Literal
@@ -71,7 +71,9 @@ class NodeDocument(Supplied, NodeFields, Keyed):
 
 
 class TemplateDocument(TemplateIn, Strict):
-    """A sticker template by its dimensions; importing finds one the same or adds it."""
+    """A sticker template by its name and dimensions: importing reuses one with the same name
+    and dimensions, and adds it when there is none; the same dimensions under another name are
+    another template."""
 
 
 class SiteSettingsDocument(SiteFields, Strict):

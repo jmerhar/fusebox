@@ -2144,7 +2144,7 @@
       },
       "TemplateDocument": {
         "additionalProperties": false,
-        "description": "A sticker template by its dimensions; importing finds one the same or adds it.",
+        "description": "A sticker template by its name and dimensions: importing reuses one with the same name\nand dimensions, and adds it when there is none; the same dimensions under another name are\nanother template.",
         "properties": {
           "columns": {
             "maximum": 50.0,

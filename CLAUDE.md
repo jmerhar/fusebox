@@ -166,7 +166,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **A site travels as a `SiteDocument`** (`GET /sites/{id}/export`, `POST /sites/import`):
   `{"format": "fusebox-site", "version": 1, ...}`, without ids, panels holding their rows and
   rows their devices in order, supply links naming a device or node by its `key`, the default
-  template by its dimensions. Its records take their fields from the `*Fields` models, so a
+  template by its name and dimensions (an import reuses a template with both the same, and
+  adds one otherwise, so the same dimensions under another name are another template). Its records take their fields from the `*Fields` models, so a
   column added to a table goes into the `*Fields` model to travel; `test_exchange.py` fails on a
   stored column the document does not carry. Export, import and export give the same document.
 - **An import makes a new site in one batch** (its creation, so undo has nothing to take apart),
