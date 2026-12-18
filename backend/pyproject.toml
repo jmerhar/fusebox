@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fusebox"
 version = "0.1.0.dev0"
-description = "Document an electrical installation's distribution boards and print their labels and circuit map"
+description = "Document an electrical installation's distribution boards and print their labels, door map and wiring diagram"
 requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 dependencies = [

@@ -2806,7 +2806,7 @@
     }
   },
   "info": {
-    "summary": "Document an electrical installation's distribution boards and print their labels and circuit map",
+    "summary": "Document an electrical installation's distribution boards and print their labels, door map and wiring diagram",
     "title": "Fusebox",
     "version": "0.0.0"
   },
