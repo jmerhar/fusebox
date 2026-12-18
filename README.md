@@ -11,8 +11,9 @@ the model of an installation and its API; a Sites page that lists sites, exports
 and imports one, or the single-page prototype's `data.js`, as a new site; the editor, which
 draws a site's panels to scale with their labels and edits panels, rows, devices, their
 supplies and the supply equipment, with a circuit table, undo and the change history; and
-printing the sticker sheets for any template, with a plain-paper test print. The door map comes
-next; [PLAN.md](PLAN.md) describes what it will do and the milestones on the way.
+printing: sticker sheets for any template, a plain-paper test print and the circuit map for the
+door. The wiring diagram comes next; [PLAN.md](PLAN.md) describes what it will do and the
+milestones on the way.
 
 ## Running it
 

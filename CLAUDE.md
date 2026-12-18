@@ -53,7 +53,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>,
                    #/sites/<id>/print, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Print.svelte (sticker sheets and the test print), Account.svelte
+                   editor), Print.svelte (sticker sheets, test print, door map), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
@@ -62,7 +62,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    device's own label band) and PhaseMap.svelte (three selects kept a
                    permutation by lib/phases.ts),
                    SiteSettings.svelte and History.svelte (lib/changes.ts words each change);
-                   print/ the print view's: StickerSheet, StickerLabel, WarningSticker
+                   print/ the print view's: StickerSheet, StickerLabel, WarningSticker,
+                   DoorMap
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
@@ -70,8 +71,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
   src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, shelf
-                   packing), warning.ts (each panel's warning); testing.ts holds made-up
-                   templates and a site with sources for their tests
+                   packing), warning.ts (each panel's warning), doormap.ts; testing.ts holds
+                   made-up templates and a site with sources for their tests
   src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
                    settings (a PUT body: those, the revision read and changes on top)
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)

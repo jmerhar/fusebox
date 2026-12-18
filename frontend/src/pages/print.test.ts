@@ -6,11 +6,13 @@ import { L7168, LETTER, WITH_SOURCES } from "../lib/print/testing";
 import { ME, fakeApi, fakeAuthenticator, refuse, type Answer } from "../testing";
 import Print from "./Print.svelte";
 
+const TODAY = new Date("2026-12-18T12:00:00Z");
+
 /** The print view of the sample site with sources, over a fake API with `answers` on top. */
 async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES) {
   const fake = fakeApi({ "GET /sites/3": site, "GET /templates": [L7168, LETTER], ...answers });
   const printPage = vi.fn();
-  render(Print, { api: fake.api, id: 3, printPage });
+  render(Print, { api: fake.api, id: 3, today: TODAY, printPage });
   await screen.findByRole("heading", { name: `Print ${site.name}` });
   return { ...fake, printPage };
 }
@@ -167,7 +169,7 @@ describe("Print stickers", () => {
   });
 });
 
-describe("Print test page and instructions", () => {
+describe("Print test page, door map and instructions", () => {
   it("adds the calibration bar, the labels' outlines and their numbers to the test print", async () => {
     await open();
     await fireEvent.click(screen.getByLabelText("Test print"));
@@ -175,6 +177,33 @@ describe("Print test page and instructions", () => {
     expect(sheets()[0]).toHaveClass("test");
     expect(document.querySelector(".sn")).toHaveTextContent("Sticker 1");
     expect(screen.getByText(/The pink bar must measure 100 mm/)).toBeInTheDocument();
+  });
+
+  it("shows the door map on A4, with the panels, legend, table and tips", async () => {
+    await open({}, { ...WITH_SOURCES, default_template_id: 2 });
+    expect(pageSize()).toContain("215.9mm");
+    await fireEvent.click(screen.getByLabelText("Door map"));
+    expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 0; }");
+    expect(screen.getByRole("heading", { name: "Farmhouse: circuit map" })).toBeInTheDocument();
+    expect(screen.getByText("Updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
+    const hall = screen.getByRole("region", { name: "Panel Hall" });
+    expect(hall.querySelectorAll(".row")).toHaveLength(2);
+    // Seven free modules on the top row and five on the bottom, hatched; no wide cell needs its
+    // name under its label, which already is the name.
+    expect(hall.querySelectorAll(".cell.free")).toHaveLength(12);
+    expect(hall.querySelectorAll(".cell .n")).toHaveLength(0);
+    expect([...hall.querySelectorAll<HTMLElement>(".cell:not(.free) .b")].map((band) => band.textContent)).toEqual([
+      "RCD 1",
+      "1",
+      "Hob",
+      "3",
+      "Main switch",
+    ]);
+    expect(screen.getByText("RCD 1: protects 1, Hob")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(1 + WITH_SOURCES.devices.length);
+    expect(screen.getByText("Isolation").parentElement).toHaveTextContent("Switch off the backup unit first.");
+    expect(screen.queryByLabelText("Sticker template")).toBeNull();
+    expect(sheets()).toHaveLength(0);
   });
 
   it("saves the isolation instructions, and prints from the browser", async () => {

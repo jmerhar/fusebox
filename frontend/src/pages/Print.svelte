@@ -1,12 +1,13 @@
 <!--
-  A site's print view: the sticker sheets on the template chosen, or the plain-paper test print,
-  at true size, for the browser to print at 100%. The controls (the template, the
+  A site's print view: the sticker sheets on the template chosen, the plain-paper test print, or
+  the door map, at true size, for the browser to print at 100%. The controls (the template, the
   rows to print, the printer nudge and the isolation instructions) save to the site; they and
   the rest of the app are hidden in print, and @page takes the size of what is shown, without
   margins. Every label's text is shrunk to fit once the page is drawn and its fonts are loaded.
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
   import { errorMessage } from "../lib/errors";
@@ -14,20 +15,27 @@
   import { layout } from "../lib/print/sheets";
   import { settings } from "../lib/settings";
 
-  let { api, id, printPage = () => print() }: { api: Api; id: number; printPage?: () => void } = $props();
+  let {
+    api,
+    id,
+    today = new Date(),
+    printPage = () => print(),
+  }: { api: Api; id: number; today?: Date; printPage?: () => void } = $props();
 
   /** What the page shows and prints. */
-  type View = "stickers" | "test";
+  type View = "stickers" | "test" | "map";
   const VIEWS: { value: View; label: string }[] = [
     { value: "stickers", label: "Stickers" },
     { value: "test", label: "Test print" },
+    { value: "map", label: "Door map" },
   ];
   /** How to print each view, said above it and hidden in print. */
   const HOW: Record<View, string> = {
     stickers: "Print on the sticker sheets at 100% (actual size), margins none, background graphics on. Cut along the dashed lines.",
     test: "Print on plain paper at 100% (actual size), margins none, background graphics on. The pink bar must measure 100 mm and the pink outlines are the labels' edges: hold the page against a sticker sheet and the panel, and set the printer nudge if it is off.",
+    map: "Print on plain A4 at 100% (actual size), margins none, background graphics on.",
   };
-  /** The page while there is no template to take the size of. */
+  /** The door map's page. */
   const A4 = "210mm 297mm";
 
   let site = $state<SiteDetail | null>(null);
@@ -40,7 +48,7 @@
   /** The site's template, or the first there is when it has none or it is gone. */
   const template = $derived(templates.find((each) => each.id === site?.default_template_id) ?? templates[0] ?? null);
   const sheets = $derived(site && template ? layout(site, template) : null);
-  const size = $derived(template ? `${template.page_width_mm}mm ${template.page_height_mm}mm` : A4);
+  const size = $derived(view === "map" || !template ? A4 : `${template.page_width_mm}mm ${template.page_height_mm}mm`);
 
   async function load(): Promise<void> {
     try {
@@ -126,57 +134,59 @@
         {/each}
       </div>
       <p class="note">{HOW[view]}</p>
-      <div class="controls">
-        <label>
-          Sticker template
-          <select
-            value={template?.id}
-            disabled={busy}
-            onchange={(event) => void save({ default_template_id: Number(event.currentTarget.value) })}
-          >
-            {#each templates as each (each.id)}<option value={each.id}>{each.name}</option>{/each}
-          </select>
-        </label>
-        <label>
-          Printer nudge right (mm)
-          <input
-            type="number"
-            step="0.5"
-            min="-20"
-            max="20"
-            value={site.nudge_x_mm}
-            disabled={busy}
-            onchange={(event) => void save({ nudge_x_mm: nudge(event.currentTarget) })}
-          />
-        </label>
-        <label>
-          Printer nudge down (mm)
-          <input
-            type="number"
-            step="0.5"
-            min="-20"
-            max="20"
-            value={site.nudge_y_mm}
-            disabled={busy}
-            onchange={(event) => void save({ nudge_y_mm: nudge(event.currentTarget) })}
-          />
-        </label>
-      </div>
-      <fieldset>
-        <legend>Rows to print</legend>
-        {#each site.panels as panel (panel.id)}
-          {#each panel.rows as row, index (row.id)}
-            <label class="check">
-              <input type="checkbox" checked={row.print} disabled={busy} onchange={() => void toggle(row)} />
-              {panel.name} · Row {index + 1}
-            </label>
+      {#if view !== "map"}
+        <div class="controls">
+          <label>
+            Sticker template
+            <select
+              value={template?.id}
+              disabled={busy}
+              onchange={(event) => void save({ default_template_id: Number(event.currentTarget.value) })}
+            >
+              {#each templates as each (each.id)}<option value={each.id}>{each.name}</option>{/each}
+            </select>
+          </label>
+          <label>
+            Printer nudge right (mm)
+            <input
+              type="number"
+              step="0.5"
+              min="-20"
+              max="20"
+              value={site.nudge_x_mm}
+              disabled={busy}
+              onchange={(event) => void save({ nudge_x_mm: nudge(event.currentTarget) })}
+            />
+          </label>
+          <label>
+            Printer nudge down (mm)
+            <input
+              type="number"
+              step="0.5"
+              min="-20"
+              max="20"
+              value={site.nudge_y_mm}
+              disabled={busy}
+              onchange={(event) => void save({ nudge_y_mm: nudge(event.currentTarget) })}
+            />
+          </label>
+        </div>
+        <fieldset>
+          <legend>Rows to print</legend>
+          {#each site.panels as panel (panel.id)}
+            {#each panel.rows as row, index (row.id)}
+              <label class="check">
+                <input type="checkbox" checked={row.print} disabled={busy} onchange={() => void toggle(row)} />
+                {panel.name} · Row {index + 1}
+              </label>
+            {/each}
+          {:else}
+            <p class="muted">No panels yet.</p>
           {/each}
-        {:else}
-          <p class="muted">No panels yet.</p>
-        {/each}
-      </fieldset>
+        </fieldset>
+      {/if}
       <label class="instructions">
-        Isolation instructions, printed on the warning stickers
+        Isolation instructions, printed on the warning stickers and the door map
         <textarea
           rows="3"
           value={site.isolation_instructions}
@@ -187,7 +197,7 @@
       </label>
       {#if !template}
         <p role="alert">There is no sticker template; add one first.</p>
-      {:else if sheets}
+      {:else if view !== "map" && sheets}
         {#if sheets.tooLarge.length > 0}
           <div role="alert">
             Too large for a label of {template.name}, so left out:
@@ -205,7 +215,9 @@
   </div>
   {#if site}
     <div class="pages" bind:this={pages}>
-      {#if template && sheets}
+      {#if view === "map"}
+        <DoorMap {site} {today} />
+      {:else if template && sheets}
         {#each sheets.pages as page, index (index)}
           <StickerSheet {site} {template} {page} test={view === "test"} />
         {:else}
