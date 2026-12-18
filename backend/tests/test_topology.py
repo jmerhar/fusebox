@@ -394,6 +394,15 @@ class TestTheChain:
         assert t.protecting_device(dev(outside)) is None
         assert t.site_phase(first) == "L2"
 
+    def test_an_rcbo_on_a_cycle_does_not_protect_itself(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        rcbo = s.device(row, 0, "rcbo", supply_device_id=2)
+        breaker = s.device(row, 1, "breaker", supply_device_id=rcbo)
+        t = s.topology()
+
+        assert t.protects(rcbo) == [breaker]
+
 
 class TestPhases:
     def test_an_inherited_phase_is_carried_back_through_a_rotated_link(self) -> None:

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from contextlib import suppress
 
 import pytest
-from helpers import Builder, ok
+from helpers import Builder, ok, refused
 from test_layout import put_device
 
 from fusebox import history
@@ -141,6 +141,23 @@ async def test_a_feed_set_while_its_supply_is_deleted(client, site, row, monkeyp
     )
     [left] = (await site.get())["devices"]
     assert left["supply_device_id"] is None
+
+
+async def test_a_record_deleted_before_the_lock_is_not_found(client, site, row, monkeypatch):
+    device = await site.device(row["id"], 0)
+    original = editing.load
+    first = True
+
+    async def load(db, site_id):
+        """On the first call, delete the device from another request before loading."""
+        nonlocal first
+        if first:
+            first = False
+            await ok(client.delete(f"/api/devices/{device['id']}"), 204)
+        return await original(db, site_id)
+
+    monkeypatch.setattr(editing, "load", load)
+    await refused(put_device(client, device, name="Gone"), 404, "not_found")
 
 
 async def test_undos_together_revert_one_batch_each(client, site, row, hold) -> None:
