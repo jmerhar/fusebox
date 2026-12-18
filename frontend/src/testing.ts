@@ -10,7 +10,7 @@ export type Answer = unknown | { status: number; body?: unknown } | ((body: unkn
 /** A refusal with the API's code. */
 export const refuse = (status: number, detail: string) => ({ status, body: { detail } });
 
-export const ME: Me = { id: 1, name: "Ana", login: "ana", language: null };
+export const ME: Me = { id: 1, name: "Ana", login: "ana" };
 
 /** An Api whose requests are answered from `answers`, keyed "METHOD /path", and recorded. */
 export function fakeApi(answers: Record<string, Answer>) {

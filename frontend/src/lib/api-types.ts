@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         /**
          * Update Account
-         * @description Change the user's name, and the language the interface uses for them.
+         * @description Change the user's name.
          */
         put: operations["update_account_api_account_put"];
         post?: never;
@@ -387,8 +387,6 @@ export interface components {
         Me: {
             /** Id */
             id: number;
-            /** Language */
-            language: string | null;
             /** Login */
             login: string;
             /** Name */
@@ -396,8 +394,6 @@ export interface components {
         };
         /** MeUpdate */
         MeUpdate: {
-            /** Language */
-            language?: string | null;
             /** Name */
             name: string;
         };
@@ -494,8 +490,6 @@ export interface components {
         };
         /** SetupIn */
         SetupIn: {
-            /** Language */
-            language?: string | null;
             /** Login */
             login: string;
             /** Name */

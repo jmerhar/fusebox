@@ -21,9 +21,9 @@ from .deps import build_services
 from .routers import account, auth, notes, passkeys, setup
 
 API_PREFIX = "/api"
-#: The app's name and description in each language the interface has, for its manifest.
+#: The app's name and description for its manifest, in English: the interface's language.
 APP_NAME = "Fusebox"
-WORDS = {"en": (APP_NAME, __summary__), "pt-PT": (APP_NAME, __summary__)}
+WORDS = {"en": (APP_NAME, __summary__)}
 #: The splash screen behind the icon while the app opens, and the colour of the system bars.
 BACKGROUND = "#f7f6f2"
 THEME = "#2f6f5e"

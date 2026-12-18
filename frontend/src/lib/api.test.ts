@@ -5,11 +5,11 @@ describe("Api", () => {
   it("names each endpoint the interface uses", async () => {
     const { api, calls } = fakeApi({});
     await api.setupState();
-    await api.setUp({ name: "A", login: "a", password: "p", language: null });
+    await api.setUp({ name: "A", login: "a", password: "p" });
     await api.logIn("a", "p");
     await api.logOut();
     await api.me();
-    await api.updateAccount({ name: "A", language: null });
+    await api.updateAccount({ name: "A" });
     await api.changePassword("old", "new");
     await api.passkeys();
     await api.passkeyOptions();

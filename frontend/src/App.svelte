@@ -4,7 +4,6 @@
   import { browserAuthenticator, type Authenticator } from "@jmerhar/jigkit/passkeys";
   import CircleUser from "@lucide/svelte/icons/circle-user";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import Globe from "@lucide/svelte/icons/globe";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
@@ -14,20 +13,14 @@
   import { onMount } from "svelte";
   import { Api, ApiError, type Me } from "./lib/api";
   import { errorMessage } from "./lib/errors";
-  import { chooseLanguage, chosenLanguage } from "./lib/language";
   import { memory } from "./lib/passkeys";
   import { preferences } from "./lib/preferences.svelte";
   import { chooseTheme, type Theme } from "./lib/theme";
-  import { m } from "./paraglide/messages.js";
-  import type { Locale } from "./paraglide/runtime.js";
   import Account from "./pages/Account.svelte";
   import Notes from "./pages/Notes.svelte";
 
-  let {
-    api = new Api(),
-    authenticator = browserAuthenticator,
-    reload = () => location.reload(),
-  }: { api?: Api; authenticator?: Authenticator; reload?: () => void } = $props();
+  let { api = new Api(), authenticator = browserAuthenticator }: { api?: Api; authenticator?: Authenticator } =
+    $props();
 
   /** What the app is showing. */
   let stage = $state<"loading" | "setup" | "login" | "ready" | "error">("loading");
@@ -38,17 +31,6 @@
   let problem = $state("");
   let offerPasskey = $state(false);
 
-  /**
-   * Follow the language saved on the account when this browser has chosen none, or another:
-   * Paraglide reads its messages once per page, so this reloads. Returns whether it did.
-   */
-  function followAccountLanguage(): boolean {
-    const wanted = me?.language as Locale | null | undefined;
-    if (!wanted || wanted === chosenLanguage()) return false;
-    chooseLanguage(wanted, reload);
-    return true;
-  }
-
   async function start(): Promise<void> {
     try {
       if ((await api.setupState()).required) {
@@ -56,7 +38,7 @@
         return;
       }
       me = await api.me();
-      if (!followAccountLanguage()) stage = "ready";
+      stage = "ready";
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) stage = "login";
       else {
@@ -66,42 +48,26 @@
     }
   }
 
+  /** Show the app to the person who has just logged in or made the first account. */
   function loggedIn(): void {
-    if (!followAccountLanguage()) stage = "ready";
+    stage = "ready";
   }
 
   const switches = $derived<NavSwitch[]>([
     {
-      label: m.field_theme(),
+      label: "Theme",
       value: preferences.theme,
       options: [
-        { value: "auto", label: m.theme_auto(), icon: Monitor },
-        { value: "light", label: m.theme_light(), icon: Sun },
-        { value: "dark", label: m.theme_dark(), icon: Moon },
+        { value: "auto", label: "As the device", icon: Monitor },
+        { value: "light", label: "Light", icon: Sun },
+        { value: "dark", label: "Dark", icon: Moon },
       ],
       onchange: (value) => {
         preferences.theme = value as Theme;
         chooseTheme(preferences.theme);
       },
     },
-    {
-      label: m.field_language(),
-      value: me?.language ?? "",
-      options: [
-        { value: "", label: m.language_browser(), icon: Globe },
-        { value: "en", label: "EN" },
-        { value: "pt-PT", label: "PT" },
-      ],
-      onchange: (value) => void setLanguage(value),
-    },
   ]);
-
-  /** Keep a language chosen from the account's menu on the account, then show the page in it. */
-  async function setLanguage(value: string): Promise<void> {
-    if (!me || (me.language ?? "") === value) return;
-    me = await api.updateAccount({ name: me.name, language: value || null });
-    chooseLanguage((me.language as Locale | null) ?? null, reload);
-  }
 
   async function logOut(): Promise<void> {
     await api.logOut().catch(() => undefined);
@@ -119,38 +85,39 @@
 </script>
 
 {#if stage === "loading"}
-  <p class="muted centre">{m.loading()}</p>
+  <p class="muted centre">Loading…</p>
 {:else if stage === "error"}
-  <p role="alert" class="centre">{m.start_failed({ reason: problem })}</p>
+  <p role="alert" class="centre">The app could not start: {problem}</p>
 {:else if stage === "setup"}
   <SetupForm
     labels={{
-      heading: m.setup_title(),
-      intro: m.setup_intro(),
-      name: m.field_name(),
-      login: m.field_login(),
-      password: m.field_password(),
-      passwordHint: m.field_password_hint(),
-      submit: m.setup_submit(),
-      submitting: m.saving(),
+      heading: "Welcome",
+      intro:
+        "Make the first account. Whoever opens a new installation first makes it, so finish this before anyone else can reach the app.",
+      name: "Name",
+      login: "Username",
+      password: "Password",
+      passwordHint: "At least 10 characters.",
+      submit: "Create the account",
+      submitting: "Saving…",
     }}
     setUp={async (details) => {
-      me = await api.setUp({ ...details, language: chosenLanguage() });
+      me = await api.setUp(details);
     }}
     {errorMessage}
     onDone={loggedIn}
   />
 {:else if stage === "login"}
   <LoginForm
-    title={m.app_name()}
+    title="Fusebox"
     labels={{
-      heading: m.login_title(),
-      login: m.field_login(),
-      password: m.field_password(),
-      submit: m.login_submit(),
-      submitting: m.logging_in(),
-      passkey: m.login_passkey(),
-      orPassword: m.login_or_password(),
+      heading: "Log in",
+      login: "Username",
+      password: "Password",
+      submit: "Log in",
+      submitting: "Logging in…",
+      passkey: "Log in with a passkey",
+      orPassword: "or with your password",
     }}
     logIn={async (login, password) => {
       me = await api.logIn(login, password);
@@ -171,27 +138,27 @@
   />
 {:else if me}
   <AppNav
-    brand={m.app_name()}
+    brand="Fusebox"
     home="#/"
-    pages={[{ label: m.nav_notes(), href: "#/", icon: StickyNote, current: page === "notes" }]}
+    pages={[{ label: "Notes", href: "#/", icon: StickyNote, current: page === "notes" }]}
     account={{
       name: me.name,
       icon: CircleUser,
-      items: [{ label: m.nav_account(), href: "#/account", icon: User, current: page === "account" }],
+      items: [{ label: "Account", href: "#/account", icon: User, current: page === "account" }],
       switches,
-      logOut: { label: m.log_out(), icon: LogOut, onclick: () => void logOut() },
+      logOut: { label: "Log out", icon: LogOut, onclick: () => void logOut() },
     }}
-    labels={{ nav: m.nav_main(), more: m.nav_more(), moreIcon: Ellipsis }}
+    labels={{ nav: "Main navigation", more: "More", moreIcon: Ellipsis }}
   />
   <main>
     <PasskeyOffer
       bind:open={offerPasskey}
       labels={{
-        offer: m.passkey_offer(),
-        done: m.passkey_offer_done(),
-        accept: m.passkey_offer_accept(),
-        later: m.passkey_offer_later(),
-        close: m.close(),
+        offer: "Log in with this device's fingerprint, face or screen lock next time?",
+        done: "Done: next time, log in with your passkey.",
+        accept: "Set it up",
+        later: "Not now",
+        close: "Close",
       }}
       registration={{ options: () => api.passkeyOptions(), add: (label, credential) => api.addPasskey(label, credential) }}
       {memory}
@@ -201,7 +168,7 @@
     {#if page === "notes"}
       <Notes {api} />
     {:else}
-      <Account {api} {authenticator} {reload} bind:me={me} />
+      <Account {api} {authenticator} bind:me={me} />
     {/if}
   </main>
 {/if}

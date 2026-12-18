@@ -6,9 +6,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-#: The languages the interface is written in; a user's choice must be one of them.
-LANGUAGES = ("en", "pt-PT")
-
 
 class Out(BaseModel):
     """A response read straight from a table's row."""
@@ -26,7 +23,6 @@ class SetupIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     login: str = Field(min_length=1, max_length=100)
     password: str = Field(max_length=200)
-    language: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -40,12 +36,10 @@ class Me(BaseModel):
     id: int
     name: str
     login: str
-    language: str | None
 
 
 class MeUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    language: str | None = None
 
 
 class PasswordChange(BaseModel):

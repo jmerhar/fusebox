@@ -4,12 +4,11 @@ import httpx
 from conftest import PASSWORD
 
 
-async def test_the_name_and_language_can_be_changed(client: httpx.AsyncClient, user) -> None:
-    response = await client.put("/api/account", json={"name": "Ana Silva", "language": "pt-PT"})
+async def test_the_name_can_be_changed(client: httpx.AsyncClient, user) -> None:
+    response = await client.put("/api/account", json={"name": " Ana Silva "})
 
-    assert response.json()["name"] == "Ana Silva" and response.json()["language"] == "pt-PT"
-    cleared = await client.put("/api/account", json={"name": "Ana", "language": "xx"})
-    assert cleared.json()["language"] is None
+    assert response.json()["name"] == "Ana Silva"
+    assert (await client.get("/api/auth/me")).json()["name"] == "Ana Silva"
 
 
 async def test_a_new_password_logs_out_every_other_browser(client, user, new_client) -> None:

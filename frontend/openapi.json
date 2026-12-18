@@ -77,17 +77,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Language"
-          },
           "login": {
             "title": "Login",
             "type": "string"
@@ -100,25 +89,13 @@
         "required": [
           "id",
           "name",
-          "login",
-          "language"
+          "login"
         ],
         "title": "Me",
         "type": "object"
       },
       "MeUpdate": {
         "properties": {
-          "language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Language"
-          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -318,17 +295,6 @@
       },
       "SetupIn": {
         "properties": {
-          "language": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Language"
-          },
           "login": {
             "maxLength": 100,
             "minLength": 1,
@@ -420,7 +386,7 @@
   "paths": {
     "/api/account": {
       "put": {
-        "description": "Change the user's name, and the language the interface uses for them.",
+        "description": "Change the user's name.",
         "operationId": "update_account_api_account_put",
         "requestBody": {
           "content": {

@@ -35,7 +35,6 @@ make dev        # the stack with hot reload: the API on :8000, the interface on 
 | `backend/alembic/` | migrations, run by the container before it serves |
 | `backend/tests/` | pytest, against a throwaway database per test |
 | `frontend/src/` | the interface: `App.svelte`, `pages/`, `lib/` |
-| `frontend/messages/` | the interface's words, in English and European Portuguese |
 | `frontend/icons/app-icon.svg` | the home-screen icon; `make app-icons` renders `frontend/public/icons/` |
 
 ## License

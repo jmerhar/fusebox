@@ -28,9 +28,4 @@ def clear(response: Response, request: Request, settings: Settings) -> None:
 
 def describe(user: User) -> Me:
     """The user logged in, as the interface sees them."""
-    return Me(
-        id=user.id,
-        name=user.name,
-        login=user.login,
-        language=user.language,
-    )
+    return Me(id=user.id, name=user.name, login=user.login)

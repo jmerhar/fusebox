@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import App from "./App.svelte";
-import { LANGUAGE_KEY } from "./lib/language";
 import { ME, fakeApi, fakeAuthenticator, refuse } from "./testing";
 
 afterEach(() => {
@@ -32,7 +31,6 @@ describe("starting", () => {
       name: "Ana",
       login: "ana",
       password: "correct horse battery",
-      language: null,
     });
   });
 
@@ -87,36 +85,15 @@ describe("starting", () => {
     expect(await screen.findByRole("heading", { name: "Notes" })).toBeInTheDocument();
   });
 
-  it("switches the theme and the language from the account's menu", async () => {
-    const reload = vi.fn();
-    const { api, calls } = fakeApi({
-      "GET /setup": { required: false },
-      "GET /auth/me": ME,
-      "GET /notes": [],
-      "PUT /account": { ...ME, language: "pt-PT" },
-    });
-    render(App, { api, authenticator: fakeAuthenticator(), reload });
+  it("switches the theme from the account's menu", async () => {
+    const { api } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": ME, "GET /notes": [] });
+    render(App, { api, authenticator: fakeAuthenticator() });
     await openMenu("Ana");
 
     await fireEvent.click(screen.getByRole("button", { name: "Dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     await fireEvent.click(screen.getByRole("button", { name: "As the device" }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
-
-    await fireEvent.click(screen.getByRole("button", { name: "As the browser" }));
-    expect(calls.some((call) => call.method === "PUT")).toBe(false);
-    await fireEvent.click(screen.getByRole("button", { name: "PT" }));
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    expect(calls.find((call) => call.method === "PUT")!.body).toEqual({ name: "Ana", language: "pt-PT" });
-  });
-
-  it("follows the language saved on the account", async () => {
-    const reload = vi.fn();
-    const { api } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": { ...ME, language: "pt-PT" } });
-    render(App, { api, authenticator: fakeAuthenticator(), reload });
-
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    expect(localStorage.getItem(LANGUAGE_KEY)).toBe("pt-PT");
   });
 
   it("says why it could not start", async () => {
@@ -165,21 +142,6 @@ describe("starting", () => {
     await openMenu("Ana");
     await fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
-  });
-
-  it("follows the account's language after logging in", async () => {
-    const reload = vi.fn();
-    const { api } = fakeApi({
-      "GET /setup": { required: false },
-      "GET /auth/me": refuse(401, "not_authenticated"),
-      "POST /auth/login": { ...ME, language: "pt-PT" },
-    });
-    render(App, { api, authenticator: fakeAuthenticator(), reload });
-    await screen.findByRole("heading", { name: "Log in" });
-    await fill("Username", "ana");
-    await fill("Password", "correct horse battery");
-    await fireEvent.submit(screen.getByRole("button", { name: "Log in" }).closest("form")!);
-    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
 
   it("says why setup or a login failed", async () => {
