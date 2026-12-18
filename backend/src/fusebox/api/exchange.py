@@ -37,6 +37,7 @@ from .document import (
     SiteSettingsDocument,
     TemplateDocument,
 )
+from .editing import lock_template
 from .schemas import DeviceFields, NodeFields, PanelFields, RowFields, SiteFields
 
 #: Where something is in a document, as FastAPI gives a field's location.
@@ -135,17 +136,26 @@ def located(
         yield ("nodes", n), node, None
 
 
-async def find_template(db: AsyncSession, template: TemplateDocument | None) -> int | None:
-    """The id of a sticker template with exactly ``template``'s name and dimensions, added when
-    there is none; None for no template."""
-    if template is None:
-        return None
-    at(("site", "default_template"), check_template, template)
+async def _matching(db: AsyncSession, template: TemplateDocument) -> int | None:
+    """The id of the first sticker template with exactly ``template``'s name and dimensions."""
     same = select(StickerTemplate.id).where(
         *(getattr(StickerTemplate, name) == value for name, value in template.model_dump().items())
     )
-    found = await db.scalar(same.order_by(StickerTemplate.id).limit(1))
-    if found is not None:
+    return await db.scalar(same.order_by(StickerTemplate.id).limit(1))
+
+
+async def find_template(db: AsyncSession, template: TemplateDocument | None) -> int | None:
+    """The id of a sticker template with exactly ``template``'s name and dimensions, added when
+    there is none; None for no template.
+
+    A template found is taken under the write lock (``lock_template``), so it cannot be deleted
+    before the site that names it is written; one deleted since it was found is added again.
+    """
+    if template is None:
+        return None
+    at(("site", "default_template"), check_template, template)
+    found = await _matching(db, template)
+    if found is not None and await lock_template(db, found) is not None:
         return found
     added = StickerTemplate(**template.model_dump())
     db.add(added)

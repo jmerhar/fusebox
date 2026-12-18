@@ -19,7 +19,7 @@ from helpers import Builder, ok, refused
 from test_layout import put_device
 
 from fusebox import history
-from fusebox.api import editing
+from fusebox.api import editing, exchange
 from fusebox.api.routers import sites, templates
 
 #: How long a held write waits for the others to catch up, in seconds.
@@ -269,3 +269,27 @@ async def test_a_template_deleted_while_a_site_takes_it(client, site, hold, writ
     left = {t["id"] for t in await ok(client.get("/api/templates"))}
     defaults = {s["default_template_id"] for s in await ok(client.get("/api/sites"))}
     assert defaults - {None} <= left
+
+
+async def test_a_template_deleted_while_an_import_reuses_it(client, user, hold) -> None:
+    template = await ok(client.post("/api/templates", json=SHEET), 201)
+    document = {
+        "format": "fusebox-site",
+        "version": 1,
+        "site": {"name": "Copy", "default_template": SHEET},
+    }
+    hold(exchange, "_matching", 2)
+    hold(templates, "_in_use", 2)
+    imported, deleted = await asyncio.gather(
+        client.post("/api/sites/import", json=document),
+        client.delete(f"/api/templates/{template['id']}"),
+    )
+    assert imported.status_code == 201, imported.text
+    taken = imported.json()["site"]["default_template_id"]
+    left = await ok(client.get("/api/templates"))
+    assert [t["id"] for t in left if t["name"] == SHEET["name"]] == [taken]
+    if deleted.status_code == 409:
+        assert (deleted.json()["detail"], taken) == ("template_in_use", template["id"])
+    else:
+        # Deleted after the import found it and before the import took it: added again.
+        assert deleted.status_code == 204
