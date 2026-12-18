@@ -111,6 +111,13 @@ function ratings(device: Device): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+/** A device's phase in the grid connection's terms, after the phase its panel prints when the
+ * two differ: "Brown (site Black)" behind a crossed feed. */
+export function phaseText(device: Device): string {
+  const { printed_phase: printed, site_phase: site } = device;
+  return printed && site && printed !== site ? `${printed} (site ${site})` : (site ?? "");
+}
+
 /** What a device's box says; `panel` names its panel when it is the panel's incoming device. */
 export function deviceText(device: Device, panel: string): BoxText {
   const kind = DEVICE_KINDS[device.kind];
@@ -119,7 +126,7 @@ export function deviceText(device: Device, panel: string): BoxText {
   return {
     heading: panel,
     title: device.display_label || kind,
-    phase: device.site_phase ?? "",
+    phase: phaseText(device),
     name: name || (device.display_label ? fallback : ""),
     detail: ratings(device),
   };
@@ -149,8 +156,10 @@ export function boxLines(text: BoxText, width: number): Line[] {
     if (fitted) lines.push({ text: fitted, x: anchor === "end" ? right : INSIDE.textX, y, size: FONT[part], part, anchor });
   };
   add("heading", text.heading, rows.heading, room);
-  const phase = fit(text.phase, room / 2, FONT.phase);
-  add("phase", phase, rows.title, room / 2, "end");
+  // The phase takes half the line, or whatever a shorter label leaves it.
+  const phaseRoom = Math.max(room / 2, room - textWidth(text.title, FONT.title) - 6);
+  const phase = fit(text.phase, phaseRoom, FONT.phase);
+  add("phase", phase, rows.title, phaseRoom, "end");
   add("title", text.title, rows.title, room - (phase ? textWidth(phase, FONT.phase) + 6 : 0));
   add("name", text.name, rows.name, room);
   add("detail", text.detail, rows.detail, room);

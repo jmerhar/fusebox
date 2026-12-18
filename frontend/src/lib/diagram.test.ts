@@ -46,6 +46,25 @@ group("what a box says", () => {
     expect(deviceText(breaker, "")).toEqual({ heading: "", title: "4", phase: "L2", name: "Oven", detail: "B16" });
   });
 
+  it("gives a circuit's phase in the grid connection's terms, after its panel's name for it when that differs", () => {
+    const behind = device({ id: 1, row_id: 1, position: 0, kind: "breaker", display_label: "4", printed_phase: "Brown", site_phase: "Black" });
+    expect(deviceText(behind, "").phase).toBe("Brown (site Black)");
+    const same = device({ id: 2, row_id: 1, position: 0, kind: "breaker", display_label: "5", printed_phase: "L2", site_phase: "L2" });
+    expect(deviceText(same, "").phase).toBe("L2");
+    const three = device({ id: 3, row_id: 1, position: 0, kind: "rcd", display_label: "RCD", printed_phase: "3-phase", site_phase: "3-phase" });
+    expect(deviceText(three, "").phase).toBe("3-phase");
+    expect(deviceText(device({ id: 4, row_id: 1, position: 0, kind: "breaker" }), "").phase).toBe("");
+  });
+
+  it("gives a long phase the room a short label leaves it", () => {
+    const width = 184;
+    const lines = boxLines({ heading: "", title: "4", phase: "Brown (site Black)", name: "", detail: "" }, width);
+    const title = lines.find((line) => line.part === "title")!;
+    const phase = lines.find((line) => line.part === "phase")!;
+    expect([title.text, phase.text]).toEqual(["4", "Brown (site Black)"]);
+    expect(title.x + textWidth(title.text, FONT.title)).toBeLessThan(phase.x - textWidth(phase.text, FONT.phase));
+  });
+
   it("gives an RCD and an RCBO their rating, sensitivity and type, and names the incoming device's panel", () => {
     const rcd = device({ id: 1, row_id: 1, position: 0, kind: "rcd", display_label: "RCD 1", rating: "40 A", sensitivity_ma: 30, rcd_type: "A", poles: 4 });
     expect(deviceText(rcd, "Hall")).toEqual({ heading: "Hall", title: "RCD 1", phase: "", name: "", detail: "40 A · 30 mA · type A" });

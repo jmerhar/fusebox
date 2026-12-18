@@ -64,7 +64,7 @@
 - A single-line wiring diagram of each site, generated from its supply graph: the grid
   connection and meter at the top, switches, a backup unit with its power sources beside it,
   each panel's incoming device, RCDs branching into their circuits (label, name, rating and
-  phase), RCBOs and surge protectors with their own symbols, feeds between places drawn as
+  phase in the grid connection's terms, after the panel's own name for it where the two differ), RCBOs and surge protectors with their own symbols, feeds between places drawn as
   cables with the phases they cross, what a backup unit keeps supplied shaded, and what lies on a
   power source's path to the grid or is fed from where one connects marked, with a warning on
   screen and on every printed page of a site with a power source that parts of it can be live

@@ -63,13 +63,14 @@
   });
 </script>
 
-{#snippet legend()}
+{#snippet legend(phases: string[])}
   <ul class="legend">
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="sheath" x1="1" y1="5" x2="27" y2="5" /><line class="core" x1="1" y1="5" x2="27" y2="5" /></svg>Cable between places</li>
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="wire" x1="1" y1="5" x2="27" y2="5" /></svg>Wiring inside a panel</li>
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="source" x1="1" y1="5" x2="27" y2="5" /></svg>A power source's connection</li>
     <li><span class="swatch shade" aria-hidden="true"></span>Kept supplied by the backup unit</li>
     <li><svg viewBox="0 0 14 14" aria-hidden="true"><path class="live" d={LIVE_MARK} /></svg>{LIVE_MEANING}</li>
+    <li><strong class="crossed">{phases[0]} (site {phases[1]})</strong>A circuit's phase in the grid connection's terms, after its panel's own name for it where the two differ</li>
     <li><strong class="crossed">L3→L1</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
     <li><span class="swatch band" aria-hidden="true"></span>The colour band of its RCD group</li>
     <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device</li>
@@ -107,7 +108,7 @@
           <WiringDiagram {diagram} {site} width={String(diagram.width * zoom)} height={String(diagram.height * zoom)} />
         </div>
       {/if}
-      {@render legend()}
+      {@render legend(site.phase_names)}
       {#if diagram.unconnected.length > 0}
         <section aria-labelledby="unconnected">
           <h2 id="unconnected">Not connected</h2>
@@ -125,7 +126,7 @@
           <footer>
             <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
             {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
-            {@render legend()}
+            {@render legend(site.phase_names)}
           </footer>
         </section>
       {/each}

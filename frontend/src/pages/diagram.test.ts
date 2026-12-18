@@ -69,6 +69,15 @@ describe("Diagram", () => {
     expect(screen.queryByText(/Can be live/)).not.toBeInTheDocument();
   });
 
+  it("says in the legend that phases are in the grid connection's terms, in the site's own names", async () => {
+    open({ "GET /sites/3": { ...DIAGRAM_SITE, phase_names: ["Brown", "Black", "Grey"] } });
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    const legend = document.querySelector(".screen-only .legend")!;
+    const phases = [...legend.querySelectorAll("li")].find((item) => item.textContent!.includes("grid connection's terms"))!;
+    expect(phases.textContent).toBe("Brown (site Black)A circuit's phase in the grid connection's terms, after its panel's own name for it where the two differ");
+  });
+
   it("leaves the warning out for a site without a power source", async () => {
     open({ "GET /sites/3/diagram": { ...DIAGRAM, power_sources: false } });
     await screen.findByRole("heading", { name: "Wiring diagram" });
