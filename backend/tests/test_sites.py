@@ -111,7 +111,7 @@ class TestSites:
     async def test_renaming_phases_renames_them_everywhere(self, client, user) -> None:
         site = await Builder.new(client)
         row = await site.row((await site.panel())["id"])
-        feeder = await site.device(row["id"], 0, "isolator", span=4, phase="3-phase")
+        feeder = await site.device(row["id"], 0, "isolator", span=4, poles=4, phase="3-phase")
         crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
         breaker = await site.device(
             row["id"], 4, phase="L1", supply_device_id=feeder["id"], supply_phase_map=crossed

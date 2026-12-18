@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from .models import Device, Node, Panel, Row
 from .state import SiteState
-from .topology import PROTECTIVE_KINDS, THREE_PHASE, Ref, Topology
+from .topology import PROTECTIVE_KINDS, THREE_PHASE, THREE_PHASE_POLES, Ref, Topology
 
 if TYPE_CHECKING:
     from .api.schemas import TemplateIn
@@ -55,9 +55,9 @@ class Lookup:
         self.state = state
 
     @cached_property
-    def device_ids(self) -> frozenset[int]:
-        """The ids of the site's devices."""
-        return frozenset(device.id for device in self.state.devices)
+    def devices(self) -> dict[int, Device]:
+        """The site's devices by id."""
+        return {device.id: device for device in self.state.devices}
 
     @cached_property
     def node_ids(self) -> frozenset[int]:
@@ -121,8 +121,9 @@ def check_phase_names(names: Sequence[str]) -> None:
 def check_supply(
     state: SiteState, item: Device | Node, ref: Ref | None, lookup: Lookup | None = None
 ) -> None:
-    """``item``'s supply names at most one device or node, of its own site, with a phase map
-    that permutes the site's phases, and leads to no cycle.
+    """``item``'s supply names at most one device or node, of its own site and not a surge
+    protector, which takes no part in supply, with a phase map that permutes the site's
+    phases, and leads to no cycle.
 
     ``ref`` is the item's own reference, or None for one not saved yet, which nothing can be
     fed from and so cannot close a cycle. ``item`` must already be among ``state``'s records
@@ -132,10 +133,12 @@ def check_supply(
     lookup = lookup or Lookup(state)
     if item.supply_device_id is not None and item.supply_node_id is not None:
         raise Invalid("supply_both")
-    if item.supply_device_id is not None and item.supply_device_id not in lookup.device_ids:
+    if item.supply_device_id is not None and item.supply_device_id not in lookup.devices:
         raise Invalid("supply_other_site")
     if item.supply_node_id is not None and item.supply_node_id not in lookup.node_ids:
         raise Invalid("supply_other_site")
+    if item.supply_device_id is not None and lookup.devices[item.supply_device_id].kind == "spd":
+        raise Invalid("supply_is_spd")
     phase_map = item.supply_phase_map
     if phase_map is not None:
         names = sorted(state.site.phase_names)
@@ -147,15 +150,20 @@ def check_supply(
 
 
 def check_device(state: SiteState, device: Device, lookup: Lookup | None = None) -> None:
-    """``device``'s fields suit its kind, its phase is one the site knows, and it sits on a row
-    of its own site inside the row's modules without overlapping another device. ``lookup``,
-    when given, is the site's, shared between the checks of many records."""
+    """``device``'s fields suit its kind, its phase is one the site knows and suits its poles
+    ("3-phase" with three or four, a single phase with one or two), and it sits on a row of its
+    own site inside the row's modules without overlapping another device. ``lookup``, when
+    given, is the site's, shared between the checks of many records."""
     lookup = lookup or Lookup(state)
     for field, kinds in KIND_FIELDS.items():
         if device.kind not in kinds and getattr(device, field) not in (None, False):
             raise Invalid("field_not_for_kind")
     if device.phase is not None and device.phase not in [*state.site.phase_names, THREE_PHASE]:
         raise Invalid("bad_phase")
+    if device.phase is not None and (device.phase == THREE_PHASE) != (
+        device.poles >= THREE_PHASE_POLES
+    ):
+        raise Invalid("phase_poles")
     row = lookup.rows.get(device.row_id)
     if row is None:
         raise Invalid("row_other_site")
@@ -167,6 +175,33 @@ def check_device(state: SiteState, device: Device, lookup: Lookup | None = None)
             and device.position < other.position + other.span
         ):
             raise Invalid("device_overlap")
+
+
+def check_supply_phase(
+    state: SiteState, device: Device, lookup: Lookup | None = None, *, downstream: bool = False
+) -> None:
+    """``device``'s own single phase, when it has one, is the one the device it is fed from is
+    on, carried through the link's phase map: ``supply_phase_mismatch`` otherwise. A supply on
+    all three phases, or on none known, takes any. With ``downstream``, so is each device fed
+    through ``device``, whose supply may take its phase from it.
+
+    ``device`` must already be among ``state``'s records for ``downstream``. ``lookup``, when
+    given, is the site's, shared between the checks of many records.
+    """
+    lookup = lookup or Lookup(state)
+    topology = lookup.topology
+    devices = [device]
+    if downstream:
+        fed = topology.downstream(("device", device.id))
+        devices.extend(lookup.devices[ident] for kind, ident in fed if kind == "device")
+    for each in devices:
+        supply = lookup.devices.get(each.supply_device_id or 0)
+        if each.phase in (None, THREE_PHASE) or supply is None:
+            continue
+        theirs = topology.printed_phase(supply.id)
+        ours = (each.supply_phase_map or {}).get(each.phase, each.phase)
+        if theirs not in (None, THREE_PHASE) and ours != theirs:
+            raise Invalid("supply_phase_mismatch")
 
 
 def check_row(state: SiteState, row: Row) -> None:

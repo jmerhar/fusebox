@@ -11,6 +11,9 @@ from fusebox import validation
 from fusebox.models import Change, Device
 from fusebox.topology import PALETTE
 
+#: The refusal of a device whose phase is not the one its supply is on.
+MISMATCH = "supply_phase_mismatch"
+
 
 @pytest.fixture
 async def site(client, user) -> Builder:
@@ -454,13 +457,32 @@ class TestDeviceRules:
 
     async def test_a_phase_is_one_the_site_knows(self, client, site, row) -> None:
         for phase in ("L1", "L3", "3-phase", None):
-            device = await site.device(row["id"], 0, phase=phase)
+            poles = 3 if phase == "3-phase" else 1
+            device = await site.device(row["id"], 0, phase=phase, poles=poles)
             assert device["phase"] == phase
             await ok(client.delete(f"/api/devices/{device['id']}", params=await site.at()), 204)
         url = f"/api/sites/{site.site_id}/devices"
         for phase in ("L4", "l1", "", "R"):
             body = {"row_id": row["id"], "position": 0, "kind": "breaker", "phase": phase}
             await refused(client.post(url, json=body, params=await site.at()), 422, "bad_phase")
+
+    async def test_a_phase_suits_the_poles(self, client, site, row) -> None:
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {"row_id": row["id"], "position": 0, "kind": "breaker"}
+        for phase, poles in (("3-phase", 1), ("3-phase", 2), ("L1", 3), ("L2", 4)):
+            await refused(
+                client.post(
+                    url, json=body | {"phase": phase, "poles": poles}, params=await site.at()
+                ),
+                422,
+                "phase_poles",
+            )
+        device = await site.device(row["id"], 0, phase="3-phase", poles=4)
+        await refused(put_device(client, device, poles=2), 422, "phase_poles")
+        # Without a phase of its own, any number of poles will do.
+        for poles in (1, 4):
+            assert (await ok(put_device(client, device, phase=None, poles=poles)))["poles"] == poles
+        await site.device(row["id"], 4, phase="L1", poles=2)
 
     async def test_a_blank_label_is_no_label(self, site, row) -> None:
         assert (await site.device(row["id"], 0, label="  "))["label"] is None
@@ -540,6 +562,53 @@ class TestSupply:
         assert (await ok(put_device(client, a, supply_node_id=grid["id"])))[
             "supply_node_id"
         ] == grid["id"]
+
+    async def test_nothing_is_fed_from_a_surge_protector(self, client, site, row) -> None:
+        spd = await site.device(row["id"], 0, "spd", span=2)
+        breaker = await site.device(row["id"], 2)
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {
+            "row_id": row["id"],
+            "position": 3,
+            "kind": "breaker",
+            "supply_device_id": spd["id"],
+        }
+        await refused(client.post(url, json=body, params=await site.at()), 422, "supply_is_spd")
+        await refused(put_device(client, breaker, supply_device_id=spd["id"]), 422, "supply_is_spd")
+        node = {"kind": "switch", "supply_device_id": spd["id"]}
+        nodes = f"/api/sites/{site.site_id}/nodes"
+        await refused(client.post(nodes, json=node, params=await site.at()), 422, "supply_is_spd")
+        # A meter or a terminal block feeds what is behind it.
+        for kind in ("meter", "terminal"):
+            feeder = await ok(put_device(client, spd, kind=kind))
+            fed = await ok(put_device(client, breaker, supply_device_id=feeder["id"]))
+            assert fed["supply_device_id"] == spd["id"]
+            await ok(put_device(client, fed, supply_device_id=None))
+
+    async def test_a_phase_of_its_own_is_its_supplys(self, client, site, row) -> None:
+        rcd = await site.device(row["id"], 0, "rcd", span=2, phase="L2")
+        middle = await site.device(row["id"], 2, "breaker", supply_device_id=rcd["id"])
+        url = f"/api/sites/{site.site_id}/devices"
+        body = {"row_id": row["id"], "kind": "breaker", "supply_device_id": rcd["id"]}
+        mismatch = body | {"position": 3, "phase": "L3"}
+        await refused(client.post(url, json=mismatch, params=await site.at()), 422, MISMATCH)
+        # Through a map, the phase is the supply's once mapped.
+        rotated = {"L1": "L2", "L2": "L3", "L3": "L1"}
+        crossed = await site.device(row["id"], 3, phase="L1", supply_device_id=rcd["id"],
+                                    supply_phase_map=rotated)  # fmt: skip
+        await refused(put_device(client, crossed, phase="L2"), 422, MISMATCH)
+        # A breaker without a phase takes the RCD's, so what it feeds is held to that too.
+        below = await site.device(row["id"], 4, phase="L2", supply_device_id=middle["id"])
+        await refused(put_device(client, below, phase="L1"), 422, MISMATCH)
+        # Changing the RCD would leave what it feeds on another phase.
+        await refused(put_device(client, rcd, phase="L1"), 422, MISMATCH)
+        # A supply on all three phases, or on none, takes any.
+        await ok(put_device(client, rcd, phase="3-phase", poles=4))
+        await ok(put_device(client, below, phase="L1"))
+        await ok(put_device(client, crossed, phase="L3"))
+        await ok(put_device(client, rcd, phase=None, poles=4))
+        isolator = await site.device(row["id"], 6, "isolator")
+        await site.device(row["id"], 7, phase="L3", supply_device_id=isolator["id"])
 
     async def test_a_phase_map_permutes_the_sites_phases(self, client, site, row) -> None:
         feeder = await site.device(row["id"], 0, "isolator", span=4)
@@ -638,8 +707,9 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     row = await site.row(house["id"], 12)
     shed_top, shed_row = await site.row(shed["id"], 4), await site.row(shed["id"], 6)
     main = await site.device(
-        row["id"], 0, "isolator", span=4, name="Main", phase="3-phase", supply_node_id=backup["id"]
-    )
+        row["id"], 0, "isolator", span=4, poles=4, name="Main", phase="3-phase",
+        supply_node_id=backup["id"],
+    )  # fmt: skip
     rcd = await site.device(row["id"], 4, "rcd", span=2, phase="L3", supply_device_id=main["id"])
     lights = await site.device(row["id"], 6, name="Lights", supply_device_id=rcd["id"])
     rcbo = await site.device(
@@ -647,7 +717,7 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     )
     crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
     feed = await site.device(
-        shed_top["id"], 0, "isolator", span=4, name="Shed feed", phase="3-phase",
+        shed_top["id"], 0, "isolator", span=4, poles=4, name="Shed feed", phase="3-phase",
         supply_device_id=main["id"], supply_phase_map=crossed,
     )  # fmt: skip
     pump = await site.device(

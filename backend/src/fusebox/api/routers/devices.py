@@ -8,7 +8,7 @@ from fastapi import APIRouter, status
 
 from ...history import Recorder, snapshot
 from ...models import Device, Node
-from ...validation import check_device, check_room, check_supply
+from ...validation import check_device, check_room, check_supply, check_supply_phase
 from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep
 from ..editing import apply, load, load_holding, remove
 from ..schemas import DeviceDetail, DeviceIn, NodeDetail, NodeIn
@@ -29,6 +29,7 @@ async def create_device(
     apply(device, body)
     check_device(state, device)
     check_supply(state, device, None)
+    check_supply_phase(state, device)
     db.add(device)
     await db.flush()
     Recorder(db, user, state.site).created("device", device)
@@ -46,6 +47,7 @@ async def update_device(
     apply(device, body)
     check_device(state, device)
     check_supply(state, device, ("device", device.id))
+    check_supply_phase(state, device, downstream=True)
     Recorder(db, user, state.site).updated("device", device, before)
     await db.flush()
     return device_detail(state.topology(), device)

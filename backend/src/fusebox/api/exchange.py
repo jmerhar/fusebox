@@ -24,6 +24,7 @@ from ..validation import (
     check_device,
     check_phase_names,
     check_supply,
+    check_supply_phase,
     check_template,
 )
 from .document import (
@@ -227,6 +228,7 @@ async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> S
         if isinstance(item, Device):
             at(location, check_device, state, item, lookup)
             at(location, check_supply, state, item, ("device", item.id), lookup)
+            at(location, check_supply_phase, state, item, lookup)
         else:
             at(location, check_supply, state, item, ("node", item.id), lookup)
     await db.flush()
