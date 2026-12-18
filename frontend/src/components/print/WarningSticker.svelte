@@ -1,9 +1,10 @@
 <!--
   A panel's second-power-source warning sticker: a yellow sticker with the warning triangle, the
   sources behind the panel, what that means for it, and the site's isolation instructions when
-  written. The print view fits its text to it.
+  written. The print view fits its text to it, its words no smaller than `WARNING_FONT_MM.least`.
 -->
 <script lang="ts">
+  import { WARNING_FONT_MM } from "../../lib/print/sheets";
   import type { Warning } from "../../lib/print/warning";
 
   let { warning }: { warning: Warning } = $props();
@@ -15,7 +16,7 @@
     <path d="M15 5.5 25.6 22.6H4.4z" fill="#ffd400" />
     <path d="M16.6 9 12 16.2h3l-1.6 5.3 4.8-7.4h-3.1z" fill="#111" />
   </svg>
-  <div class="fit" data-base="3.6">
+  <div class="fit" data-base={WARNING_FONT_MM.title} data-min={(WARNING_FONT_MM.least / 0.68).toFixed(3)} data-part="warning">
     <div class="nm">{warning.title}</div>
     <div class="dt">
       {warning.body}{#if warning.instructions}<span class="how">{warning.instructions}</span>{/if}

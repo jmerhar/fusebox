@@ -65,9 +65,26 @@ describe("Print stickers", () => {
       isolation_instructions: "Switch off the backup unit first.",
       revision: 4,
     });
-    await fireEvent.change(screen.getByLabelText("Printer nudge down (mm)"), { target: { value: "" } });
+    await fireEvent.change(screen.getByLabelText("Printer nudge down (mm)"), { target: { value: "0.5" } });
     await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
-    expect(calls.at(-1)!.body).toMatchObject({ nudge_y_mm: 0, revision: 5 });
+    expect(calls.at(-1)!.body).toMatchObject({ nudge_y_mm: 0.5, revision: 5 });
+  });
+
+  it("refuses a nudge that is blank, not a number or past 20 mm with a sentence, saving nothing", async () => {
+    const { calls } = await open();
+    const down = screen.getByLabelText<HTMLInputElement>("Printer nudge down (mm)");
+    for (const value of ["", "25", "-20.5"]) {
+      await fireEvent.change(down, { target: { value } });
+      expect(screen.getByRole("alert")).toHaveTextContent("The printer nudge takes a number of millimetres from −20 to 20.");
+      expect(down.value).toBe("-0.5");
+      // The control keeps the focus it had.
+      down.focus();
+      expect(document.activeElement).toBe(down);
+    }
+    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
+    await fireEvent.change(down, { target: { value: "-20" } });
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1));
+    expect(screen.queryByText(/The printer nudge takes/)).toBeNull();
   });
 
   it("changes the site's template, and the page size with it", async () => {
@@ -202,6 +219,65 @@ describe("Print stickers", () => {
     expect([...select.options].map((option) => option.text)).toEqual(["Avery L7168", "Bin labels", "Letter 3 × 4"]);
   });
 
+  it("lists a piece whose caption or band cannot be fitted legibly, and nothing when all fit", async () => {
+    // jsdom lays nothing out: a caption or band is as wide as 100 pixels a millimetre of its font.
+    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    let wide = (element: HTMLElement) => element.dataset.part === "caption" && (element.textContent ?? "").includes("Row 1");
+    const width = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return wide(this) ? parseFloat(this.style.fontSize) * 100 : 0;
+    });
+    try {
+      await open();
+      const alert = await screen.findByText(/^Too much text to print legibly/);
+      expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Hall · Row 1 · modules 1–5: its caption"]);
+      // Shrunk no further than the least a caption takes.
+      const caption = document.querySelector<HTMLElement>(".cap")!;
+      expect(parseFloat(caption.style.fontSize)).toBeGreaterThanOrEqual(1.2);
+      expect(parseFloat(caption.style.fontSize) * 0.94).toBeLessThan(1.2);
+
+      wide = (element) => element.dataset.part === "band" && element.textContent === "1";
+      await fireEvent.click(screen.getByLabelText("Test print"));
+      await waitFor(() =>
+        expect([...screen.getByText(/^Too much text/).querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+          "Hall · Row 1 · modules 1–5: a label's number",
+        ]),
+      );
+      wide = () => false;
+      await fireEvent.click(screen.getByLabelText("Stickers"));
+      await waitFor(() => expect(screen.queryByText(/^Too much text/)).toBeNull());
+    } finally {
+      room.mockRestore();
+      width.mockRestore();
+    }
+  });
+
+  it("lists the pieces the printer nudge takes into the paper's edge", async () => {
+    await open({}, { ...WITH_SOURCES, nudge_x_mm: -4 });
+    const alert = screen.getByText(/^Off the paper, or within 4 mm of its edge/);
+    expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(captions());
+    cleanup();
+    await open();
+    expect(screen.queryByText(/^Off the paper/)).toBeNull();
+  });
+
+  it("starts at a later label of a partly used sheet, without saving it, and refuses one not on the sheet", async () => {
+    const { calls } = await open({}, { ...WITH_SOURCES, default_template_id: 2 });
+    const first = () => document.querySelector<HTMLElement>(".stk")!;
+    expect([first().style.left, first().style.top]).toEqual(["5mm", "4mm"]);
+    const start = screen.getByLabelText<HTMLInputElement>("Start at label");
+    expect(start.max).toBe("12");
+    await fireEvent.change(start, { target: { value: "5" } });
+    // Label 5 of three columns is the middle one of the second row.
+    await waitFor(() => expect([first().style.left, first().style.top]).toEqual(["74mm", "72.5mm"]));
+    for (const value of ["0", "13", "2.5", ""]) {
+      await fireEvent.change(start, { target: { value } });
+      expect(screen.getByRole("alert")).toHaveTextContent("Start at a label from 1 to 12, the labels of one sheet.");
+      expect(start.value).toBe("5");
+    }
+    expect([first().style.left, first().style.top]).toEqual(["74mm", "72.5mm"]);
+    expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+  });
+
   it("fits every label's text to its label once drawn", async () => {
     // jsdom lays nothing out: a box's content is as tall as ten times its name's size in mm.
     const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(30);
@@ -212,8 +288,8 @@ describe("Print stickers", () => {
     try {
       await open();
       const boxes = [...document.querySelectorAll<HTMLElement>(".pages .fit")];
-      // Three labels, two warning stickers and the three pieces' captions.
-      expect(boxes).toHaveLength(8);
+      // Three labels and two warning stickers.
+      expect(boxes).toHaveLength(5);
       await waitFor(() => {
         for (const each of boxes) expect(each.scrollHeight).toBeLessThanOrEqual(each.clientHeight + 1);
       });
@@ -459,7 +535,7 @@ describe("Print refusals", () => {
   it("puts every control back to what the site holds when its change is refused", async () => {
     await open({ "PUT /sites/3": refuse(422, "invalid"), "PUT /rows/11": refuse(404, "not_found") });
     const nudge = screen.getByLabelText<HTMLInputElement>("Printer nudge right (mm)");
-    await fireEvent.change(nudge, { target: { value: "30" } });
+    await fireEvent.change(nudge, { target: { value: "3" } });
     await waitFor(() => expect(nudge.value).toBe("1.5"));
     expect(screen.getByRole("alert")).toHaveTextContent("Some of that is not valid.");
 

@@ -3,7 +3,11 @@
   the door map, at true size, for the browser to print at 100%. The controls (the template, the
   rows to print, the printer nudge and the isolation instructions) save to the site; they and
   the rest of the app are hidden in print, and @page takes the size of what is shown, without
-  margins for the sticker sheets and with the door map's own. Every label's text is shrunk to fit once the page is drawn and its fonts are loaded.
+  margins for the sticker sheets and with the door map's own. Every label's text is shrunk to
+  fit once the page is drawn and its fonts are loaded, and the page lists the pieces whose text
+  it could not fit legibly, and those printing off the paper or into the edge a printer cannot
+  reach. The sheets can start at a later label of the first sheet, for one partly used, which
+  is not saved.
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
@@ -13,9 +17,9 @@
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
-  import { fit } from "../lib/fit";
+  import { fit, fitLine } from "../lib/fit";
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
-  import { calibration, layout } from "../lib/print/sheets";
+  import { calibration, layout, offPaper, PRINTER_MARGIN_MM } from "../lib/print/sheets";
   import { settings } from "../lib/settings";
   import { Turns } from "../lib/turns.svelte";
 
@@ -45,6 +49,16 @@
   const A4 = "210mm 297mm";
   /** The most characters of isolation instructions the API takes. */
   const MAX_INSTRUCTIONS = 4000;
+  /** The furthest the printer nudge shifts a sheet either way, in millimetres, as the API takes it. */
+  const MAX_NUDGE_MM = 20;
+  /** What a piece's text that could not be fitted legibly is, by its element's `data-part`. */
+  const PARTS: Record<string, string> = {
+    caption: "its caption",
+    band: "a label's number",
+    foot: "a label's rating and phase",
+    name: "a label's name and details",
+    warning: "the warning's words",
+  };
 
   let site = $state<SiteDetail | null>(null);
   let templates = $state<Template[]>([]);
@@ -65,6 +79,12 @@
    */
   let typed = $derived(site?.isolation_instructions.length ?? 0);
   let pages = $state<HTMLElement>();
+  /** The label of the first sheet the print starts at, for a partly used sheet; never saved. */
+  let start = $state(1);
+  /** Why a value typed into a control was not taken; empty when it was. */
+  let invalid = $state("");
+  /** The pieces holding text that could not be fitted legibly, each with what that text is. */
+  let illegible = $state<string[]>([]);
 
   /**
    * The site's template; when it has none, the one a new site takes (the lowest id, the seeded
@@ -74,7 +94,13 @@
     templates.find((each) => each.id === site?.default_template_id) ??
       templates.reduce<Template | null>((first, each) => (first && first.id < each.id ? first : each), null),
   );
-  const sheets = $derived(site && template ? layout(site, template) : null);
+  /** How many labels one sheet of the template holds. */
+  const perSheet = $derived(template ? template.columns * template.rows : 1);
+  const sheets = $derived(site && template ? layout(site, template, Math.min(start, perSheet)) : null);
+  /** The pieces printing off the paper or into the edge a printer cannot reach. */
+  const edge = $derived(
+    view !== "map" && template && sheets ? offPaper(sheets.pages, template, { x: site!.nudge_x_mm, y: site!.nudge_y_mm }) : [],
+  );
   /** Where the test print's calibration bar goes on each sheet, or on an extra sheet of its own. */
   const bar = $derived(
     view === "test" && template && sheets
@@ -173,12 +199,49 @@
     await save({ default_template_id: made.id });
   }
 
-  /** A number typed into a nudge field, or 0 when it is blank. */
-  const nudge = (input: HTMLInputElement) => (input.value === "" ? 0 : input.valueAsNumber);
+  /**
+   * Save a nudge field's millimetres as `field`, when it holds a number the API takes; else say
+   * so and put it back to what the site holds, saving nothing.
+   */
+  function saveNudge(input: HTMLInputElement, field: "nudge_x_mm" | "nudge_y_mm"): void {
+    const value = input.valueAsNumber;
+    if (input.value === "" || !Number.isFinite(value) || Math.abs(value) > MAX_NUDGE_MM) {
+      invalid = `The printer nudge takes a number of millimetres from −${MAX_NUDGE_MM} to ${MAX_NUDGE_MM}.`;
+      input.value = String(site![field]);
+      return;
+    }
+    invalid = "";
+    void saveFrom(input, { [field]: value }, (s) => s[field]);
+  }
 
-  /** Fit the text of every label, sticker and warning shown. */
+  /** Start at the label a field names, when it is one of the sheet's; else say so and put it back. */
+  function startAt(input: HTMLInputElement): void {
+    const value = input.valueAsNumber;
+    if (!Number.isInteger(value) || value < 1 || value > perSheet) {
+      invalid = `Start at a label from 1 to ${perSheet}, the labels of one sheet.`;
+      input.value = String(start);
+      return;
+    }
+    invalid = "";
+    start = value;
+  }
+
+  /**
+   * Fit the text of every label, sticker and warning shown, and list the pieces holding text
+   * that does not fit even at the smallest size it may take.
+   */
   function fitAll(): void {
-    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) fit(box);
+    const short: { caption: string; parts: string[] }[] = [];
+    const note = (element: HTMLElement, fits: boolean) => {
+      const caption = element.closest<HTMLElement>(".pw")?.dataset.caption;
+      const part = PARTS[element.dataset.part ?? ""];
+      if (fits || caption === undefined || !part) return;
+      const entry = short.find((each) => each.caption === caption) ?? short[short.push({ caption, parts: [] }) - 1]!;
+      if (!entry.parts.includes(part)) entry.parts.push(part);
+    };
+    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) note(box, fit(box));
+    for (const line of pages?.querySelectorAll<HTMLElement>(".fit-line") ?? []) note(line, fitLine(line));
+    illegible = short.map(({ caption, parts }) => `${caption}: ${parts.join(", ")}`);
   }
 
   // Refit whenever what is shown changes, once it is drawn.
@@ -240,8 +303,7 @@
               min="-20"
               max="20"
               value={site.nudge_x_mm}
-              onchange={(event) =>
-                void saveFrom(event.currentTarget, { nudge_x_mm: nudge(event.currentTarget) }, (s) => s.nudge_x_mm)}
+              onchange={(event) => saveNudge(event.currentTarget, "nudge_x_mm")}
             />
           </label>
           <label>
@@ -252,11 +314,26 @@
               min="-20"
               max="20"
               value={site.nudge_y_mm}
-              onchange={(event) =>
-                void saveFrom(event.currentTarget, { nudge_y_mm: nudge(event.currentTarget) }, (s) => s.nudge_y_mm)}
+              onchange={(event) => saveNudge(event.currentTarget, "nudge_y_mm")}
+            />
+          </label>
+          <label>
+            Start at label
+            <input
+              type="number"
+              step="1"
+              min="1"
+              max={perSheet}
+              value={start}
+              aria-describedby="start-hint"
+              onchange={(event) => startAt(event.currentTarget)}
             />
           </label>
         </div>
+        <p class="muted hint" id="start-hint">
+          For a sheet already partly used: its labels are counted across each row, then down. Not saved.
+        </p>
+        {#if invalid}<p role="alert">{invalid}</p>{/if}
         <details class="add-template" open={!template}>
           <summary>Add a sticker template</summary>
           <TemplateForm {api} onmade={added} />
@@ -304,6 +381,23 @@
             Too large for a label of {template.name}, so left out:
             <ul>
               {#each sheets.tooLarge as piece, index (index)}<li>{piece.caption}</li>{/each}
+            </ul>
+          </div>
+        {/if}
+        {#if edge.length > 0}
+          <div role="alert">
+            Off the paper, or within {PRINTER_MARGIN_MM} mm of its edge where many printers cannot print, with the printer
+            nudge:
+            <ul>
+              {#each edge as piece, index (index)}<li>{piece.caption}</li>{/each}
+            </ul>
+          </div>
+        {/if}
+        {#if illegible.length > 0}
+          <div role="alert">
+            Too much text to print legibly, so cut short; shorten it to print it whole:
+            <ul>
+              {#each illegible as line, index (index)}<li>{line}</li>{/each}
             </ul>
           </div>
         {/if}

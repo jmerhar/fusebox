@@ -1,20 +1,26 @@
 <!--
   One sheet of a sticker template, at its true size: each label used on it with its pieces, every
-  piece captioned with where it goes (in smaller type where the piece is too narrow for it) and
-  outlined where to cut. The whole sheet is shifted by the site's printer nudge. As the
+  piece captioned with where it goes (in smaller type where the piece is too narrow for it, down
+  to `CAPTION_MIN_MM`) and outlined where to cut. Each piece names its caption in
+  `data-caption`, so the print view can say which piece holds text it could not fit. The whole sheet is shifted by the site's printer nudge. As the
   plain-paper test print, it also outlines each label's edge, numbers the labels and shows a bar
   that must measure 100 mm where `calibration` puts it, which the nudge does not shift.
 -->
 <script lang="ts">
   import type { SiteDetail, Template } from "../../lib/api";
   import { labelFace } from "../../lib/drawing";
-  import { CALIBRATION_MM, CAPTION_MM, INSET_MM, NUMBER_MM, type Page } from "../../lib/print/sheets";
+  import {
+    CALIBRATION_MM,
+    CAPTION_FONT_MM,
+    CAPTION_MIN_MM,
+    CAPTION_MM,
+    INSET_MM,
+    NUMBER_MM,
+    type Page,
+  } from "../../lib/print/sheets";
   import { warningFor } from "../../lib/print/warning";
   import StickerLabel from "./StickerLabel.svelte";
   import WarningSticker from "./WarningSticker.svelte";
-
-  /** The caption's starting font size, shrunk to fit a narrow piece's width. */
-  const CAPTION_FONT_MM = 2.3;
 
   let {
     site,
@@ -48,19 +54,23 @@
         {#each sticker.items as { piece, x, y }, index (index)}
           <div
             class="pw"
+            data-caption={piece.caption}
             style:left="{INSET_MM + x}mm"
             style:top="{INSET_MM + y}mm"
             style:width="{piece.width}mm"
             style:height="{piece.height + CAPTION_MM}mm"
           >
             <div
-              class="cap fit"
+              class="cap fit-line"
               data-base={CAPTION_FONT_MM}
+              data-min={CAPTION_MIN_MM}
+              data-part="caption"
               style:width="{piece.width}mm"
               style:height="{CAPTION_MM}mm"
               style:line-height="{CAPTION_MM}mm"
+              style:font-size="{CAPTION_FONT_MM}mm"
             >
-              <span class="nm">{piece.caption}</span>
+              {piece.caption}
             </div>
             <div class="pc" style:top="{CAPTION_MM}mm" style:width="{piece.width}mm" style:height="{piece.height}mm">
               {#if piece.kind === "warning"}
@@ -123,7 +133,8 @@
     left: 0;
     overflow: hidden;
     color: #777;
-    font: 500 2.3mm system-ui, sans-serif;
+    font-family: system-ui, sans-serif;
+    font-weight: 500;
     white-space: nowrap;
   }
 

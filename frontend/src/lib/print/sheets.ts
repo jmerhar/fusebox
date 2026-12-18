@@ -10,6 +10,7 @@
  */
 
 import type { Device, Panel, Row, SiteDetail, Template } from "../api";
+import { warningFor, type Warning } from "./warning";
 
 /** The margin kept clear inside each label's edge, which a sticker sheet's die-cut can miss. */
 export const INSET_MM = 2;
@@ -19,13 +20,25 @@ export const GAP_MM = 3;
 export const SHELF_GAP_MM = 1.5;
 /** The height of the caption above every piece. */
 export const CAPTION_MM = 3.4;
+/** The caption's font size, which a caption too long for its piece shrinks from. */
+export const CAPTION_FONT_MM = 2.3;
+/** The smallest a caption shrinks to; one that does not fit then is listed as cut short. */
+export const CAPTION_MIN_MM = 1.2;
 /**
- * The size of a warning sticker on a label large enough for it; smaller labels get less, down
- * to `WARNING_MIN_MM`.
+ * The size of a warning sticker on a label large enough for it, when its words fit; a smaller
+ * label gives it less, down to `WARNING_MIN_MM`, and more words make it larger, up to the
+ * label's room (`warningSize`).
  */
 export const WARNING_MM = { width: 110, height: 40 };
 /** The smallest a warning sticker is printed, so it can be read; a smaller label cannot take one. */
 export const WARNING_MIN_MM = { width: 60, height: 25 };
+/** The warning's title and its words: the title's font, and the smallest the words shrink to. */
+export const WARNING_FONT_MM = { title: 3.6, least: 2 };
+/**
+ * Paper within this distance of its edge is where many printers cannot print, so a piece that
+ * reaches into it (or off the sheet), shifted by the printer nudge, is listed.
+ */
+export const PRINTER_MARGIN_MM = 4;
 /** Slack for sizes that add up to a label's edge, against floating-point rounding. */
 const SLACK_MM = 0.01;
 
@@ -144,6 +157,41 @@ export function split(run: Device[], most: number): Device[][] {
 }
 
 /**
+ * The room a warning sticker's words take beside its triangle, from its outer size: its border
+ * (0.6 mm), padding (2.5 mm across, 1.5 mm down), the triangle (15 mm) and the gap after it (2 mm).
+ */
+const WARNING_TEXT = { width: 2 * (0.6 + 2.5) + 15 + 2, height: 2 * (0.6 + 1.5) };
+/**
+ * An average character's width as a share of its size in the warning's condensed face, rounded
+ * up to allow for the room a line loses where it wraps.
+ */
+const WARNING_CHAR = 0.5;
+
+/** How tall a warning's words are, in mm, set `width` mm wide at the title's starting size. */
+function warningHeight(warning: Warning, width: number): number {
+  const title = WARNING_FONT_MM.title;
+  const words = title * 0.68;
+  const lines = (text: string, size: number) =>
+    text.split("\n").reduce((sum, paragraph) => sum + Math.max(1, Math.ceil((paragraph.length * WARNING_CHAR * size) / width)), 0);
+  const instructions = warning.instructions ? lines(warning.instructions, words) * words * 1.1 + 0.6 : 0;
+  return lines(warning.title, title) * title * 1.05 + 0.8 + lines(warning.body, words) * words * 1.1 + instructions;
+}
+
+/**
+ * A warning sticker's size on a label with `space` for it beside its caption: `WARNING_MM` when
+ * its words fit that at their starting size, else taller, then as wide as the label too, as
+ * their length asks, up to the label's room. The page then shrinks the words to fit, and lists
+ * the sticker if they would go below `WARNING_FONT_MM.least`.
+ */
+export function warningSize(warning: Warning, space: { width: number; height: number }): { width: number; height: number } {
+  const most = { width: space.width, height: space.height - CAPTION_MM };
+  const needed = (width: number) => warningHeight(warning, width - WARNING_TEXT.width) + WARNING_TEXT.height;
+  let width = Math.min(WARNING_MM.width, most.width);
+  if (needed(width) > most.height) width = most.width;
+  return { width, height: Math.min(most.height, Math.max(WARNING_MM.height, needed(width))) };
+}
+
+/**
  * Every piece to print for `site` on `template`: the strips of each row chosen for printing, in
  * panel and rail order, then a warning sticker for each panel that needs one.
  */
@@ -177,8 +225,7 @@ export function pieces(site: SiteDetail, template: Template): Piece[] {
       kind: "warning",
       panel,
       caption: `Warning sticker · ${panel.name}, beside its main switch or on its door`,
-      width: Math.min(WARNING_MM.width, space.width),
-      height: Math.min(WARNING_MM.height, space.height - CAPTION_MM),
+      ...warningSize(warningFor(site, panel), space),
     });
   }
   return result;
@@ -250,20 +297,50 @@ function placeOnNewShelf(bins: Bin[], piece: Piece, height: number, roomHeight: 
   return true;
 }
 
-/** The print of `site` on `template`: its pieces packed onto labels, page by page. */
-export function layout(site: SiteDetail, template: Template): Layout {
+/**
+ * The print of `site` on `template`: its pieces packed onto labels, page by page, from label
+ * `start` of the first sheet (1, the first, unless a partly used sheet goes in first; a start
+ * past the sheet's last label is its last).
+ */
+export function layout(site: SiteDetail, template: Template, start = 1): Layout {
   const all = pieces(site, template);
   const packed = pack(
     all.filter((piece) => fits(piece, template)),
     template,
   );
   const places = slots(template);
+  const skipped = Math.min(Math.max(1, Math.floor(start)), places.length) - 1;
   const pages: Page[] = [];
   packed.forEach((items, index) => {
-    if (index % places.length === 0) pages.push({ stickers: [] });
-    pages.at(-1)!.stickers.push({ number: index + 1, ...places[index % places.length]!, items });
+    const at = index + skipped;
+    if (index === 0 || at % places.length === 0) pages.push({ stickers: [] });
+    pages.at(-1)!.stickers.push({ number: at + 1, ...places[at % places.length]!, items });
   });
   return { pages, tooLarge: all.filter((piece) => !fits(piece, template)) };
+}
+
+/**
+ * The pieces that print off the paper, or within `PRINTER_MARGIN_MM` of its edge, where the
+ * printer nudge shifts them, caption included: in the order they are printed.
+ */
+export function offPaper(pages: Page[], template: Template, nudge: { x: number; y: number }): Piece[] {
+  const edge = PRINTER_MARGIN_MM - SLACK_MM;
+  return pages.flatMap((page) =>
+    page.stickers.flatMap((sticker) =>
+      sticker.items
+        .filter(({ piece, x, y }) => {
+          const left = sticker.x + INSET_MM + x + nudge.x;
+          const top = sticker.y + INSET_MM + y + nudge.y;
+          return (
+            left < edge ||
+            top < edge ||
+            left + piece.width > template.page_width_mm - edge ||
+            top + piece.height + CAPTION_MM > template.page_height_mm - edge
+          );
+        })
+        .map(({ piece }) => piece),
+    ),
+  );
 }
 
 /**

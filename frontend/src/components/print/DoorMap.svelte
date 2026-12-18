@@ -7,7 +7,11 @@
 -->
 <script lang="ts">
   import type { SiteDetail } from "../../lib/api";
+  import { LINE_MIN_MM } from "../../lib/drawing";
   import { legend, MAP_MARGIN_MM, mapRows, table, tips } from "../../lib/print/doormap";
+
+  /** The band's font size, which a label too long for its cell shrinks from. */
+  const BAND_FONT_MM = 2.2;
 
   let { site, today = new Date() }: { site: SiteDetail; today?: Date } = $props();
 
@@ -29,7 +33,7 @@
                 <div class="cell free" style:flex={cell.span}></div>
               {:else}
                 <div class="cell" style:flex={cell.span}>
-                  <div class="b" style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
+                  <div class="b fit-line" data-base={BAND_FONT_MM} data-min={LINE_MIN_MM} style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
                   {#if cell.name}<div class="n">{cell.name}</div>{/if}
                 </div>
               {/if}
@@ -149,9 +153,10 @@
   }
 
   .b {
+    height: 3.5mm;
     overflow: hidden;
     color: #fff;
-    font: 700 6.2pt/1.6 system-ui, sans-serif;
+    font: 700 2.2mm/3.5mm system-ui, sans-serif;
     text-align: center;
     white-space: nowrap;
   }

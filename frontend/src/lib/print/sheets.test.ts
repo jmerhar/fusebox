@@ -10,6 +10,7 @@ import {
   INSET_MM,
   layout,
   NUMBER_MM,
+  offPaper,
   pack,
   type Piece,
   pieces,
@@ -20,8 +21,10 @@ import {
   type StripPiece,
   WARNING_MIN_MM,
   WARNING_MM,
+  warningSize,
 } from "./sheets";
 import { L7168, LETTER } from "./testing";
+import { warningFor } from "./warning";
 
 /** A row of a made-up site: its modules, label height, whether it prints, and its devices. */
 type RowSpec = { modules: number; height?: number; print?: boolean; spans: (number | null)[] };
@@ -213,6 +216,37 @@ describe("pieces", () => {
   });
 });
 
+describe("warningSize", () => {
+  const site = siteOf([[{ modules: 4, spans: [1] }]], { warning: [0] });
+  const warning = (instructions: string) => warningFor({ ...site, isolation_instructions: instructions }, site.panels[0]!);
+  const l7168 = room(L7168);
+
+  it("is WARNING_MM while its words fit that", () => {
+    expect(warningSize(warning(""), l7168)).toEqual(WARNING_MM);
+    expect(warningSize(warning("Switch off the main switch."), l7168)).toEqual(WARNING_MM);
+  });
+
+  it("grows taller for longer instructions, then as wide as the label, up to its room", () => {
+    const some = warningSize(warning("Switch off the main switch, then the inverter's isolator. ".repeat(16)), l7168);
+    expect(some.width).toBe(WARNING_MM.width);
+    expect(some.height).toBeGreaterThan(WARNING_MM.height);
+    expect(some.height).toBeLessThan(l7168.height - CAPTION_MM);
+    // The most instructions the API takes, 4000 characters, need the label's whole width.
+    const many = warningSize(warning("Lock off each isolator and prove the tester before and after. ".repeat(63)), l7168);
+    expect(many.width).toBe(l7168.width);
+    expect(many.height).toBeGreaterThan(some.height);
+    expect(many.height).toBeLessThanOrEqual(l7168.height - CAPTION_MM);
+    // Lines of their own take a line each, however short.
+    const lines = warningSize(warning(Array.from({ length: 14 }, (_, index) => `${index + 1}.`).join("\n")), l7168);
+    expect(lines.height).toBeGreaterThan(WARNING_MM.height);
+  });
+
+  it("takes no more than a small label's room", () => {
+    expect(warningSize(warning("x ".repeat(2000)), room(LETTER))).toEqual({ width: 62, height: 62 - CAPTION_MM });
+    expect(warningSize(warning(""), { width: 70, height: 30 })).toEqual({ width: 70, height: 30 - CAPTION_MM });
+  });
+});
+
 /** Two placed pieces' boxes, captions included, overlap. */
 function overlap(a: Placed, b: Placed): boolean {
   return (
@@ -381,6 +415,21 @@ describe("pack and layout", () => {
     }
   });
 
+  it("starts at a later label of the first sheet, numbering the labels as the sheet does", () => {
+    // Two rows of nine modules: six pieces of three, a label each.
+    const site = siteOf([[1, 2].map(() => ({ modules: 9, spans: Array<number>(9).fill(1) }))]);
+    const numbers = (start: number) => layout(site, LETTER, start).pages.map((page) => page.stickers.map((s) => s.number));
+    expect(numbers(1)).toEqual([[1, 2, 3, 4, 5, 6]]);
+    expect(numbers(5)).toEqual([[5, 6, 7, 8, 9, 10]]);
+    // Past the sheet's last label, the rest goes on the next sheet from its first.
+    expect(numbers(10)).toEqual([[10, 11, 12], [13, 14, 15]]);
+    const [, onSecond] = layout(site, LETTER, 10).pages;
+    expect(onSecond!.stickers[0]).toMatchObject(slots(LETTER)[0]!);
+    // A start before the first label, or past the last, is the first or the last.
+    expect(numbers(0)).toEqual(numbers(1));
+    expect(numbers(40)).toEqual([[12], [13, 14, 15, 16, 17]]);
+  });
+
   it("prints nothing for a site with nothing to print", () => {
     expect(layout(siteOf([[{ modules: 4, spans: [null] }]]), L7168)).toEqual({ pages: [], tooLarge: [] });
   });
@@ -457,6 +506,39 @@ describe("calibrationSpot", () => {
     const small = { ...LETTER, page_width_mm: 100, page_height_mm: 100, label_width_mm: 80, label_height_mm: 80, columns: 1, rows: 1 };
     expect(calibrationSpot(small, { stickers: [] }, none)).toBeNull();
     expect(calibrationSpot(LETTER, FULL_PAGE, none)).toBeNull();
+  });
+});
+
+describe("offPaper", () => {
+  const site = siteOf([[{ modules: 12, spans: Array<number>(12).fill(1) }]], { warning: [0] });
+  const { pages } = layout(site, L7168);
+  const captions = (nudge: { x: number; y: number }) => offPaper(pages, L7168, nudge).map((piece) => piece.caption);
+
+  it("lists nothing printing clear of the paper's edge", () => {
+    // L7168's margins and the label inset keep its pieces 7 mm or more from the edge.
+    expect(captions({ x: 0, y: 0 })).toEqual([]);
+    expect(captions({ x: -3, y: -3 })).toEqual([]);
+  });
+
+  it("lists the pieces the nudge takes into the printer's margin or off the paper, caption included", () => {
+    // Every piece starts at its label's inset, 7.2 mm from the left edge.
+    expect(captions({ x: -3.5, y: 0 })).toEqual([
+      "Panel 1 · Row 1 · modules 1–6",
+      "Panel 1 · Row 1 · modules 7–12",
+      "Warning sticker · Panel 1, beside its main switch or on its door",
+    ]);
+    const pieceRight = pages.flatMap((page) => page.stickers.flatMap((s) => s.items.map((i) => s.x + INSET_MM + i.x + i.piece.width)));
+    const furthest = Math.max(...pieceRight);
+    expect(captions({ x: L7168.page_width_mm - 4 - furthest + 0.1, y: 0 }).length).toBeGreaterThan(0);
+    expect(captions({ x: L7168.page_width_mm - 4 - furthest - 0.1, y: 0 })).toEqual([]);
+    // Only the piece at the top of the first label reaches the top edge.
+    expect(captions({ x: 0, y: -3.5 })).toEqual(["Panel 1 · Row 1 · modules 1–6"]);
+    const pieceBottom = pages.flatMap((page) =>
+      page.stickers.flatMap((s) => s.items.map((i) => s.y + INSET_MM + i.y + i.piece.height + CAPTION_MM)),
+    );
+    const lowest = Math.max(...pieceBottom);
+    expect(captions({ x: 0, y: L7168.page_height_mm - 4 - lowest + 0.1 }).length).toBeGreaterThan(0);
+    expect(captions({ x: 0, y: L7168.page_height_mm - 4 - lowest - 0.1 })).toEqual([]);
   });
 });
 

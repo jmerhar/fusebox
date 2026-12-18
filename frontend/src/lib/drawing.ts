@@ -20,6 +20,8 @@ export const PLATE_PADDING_MM = 3;
 export const MIN_PLATE_MM = 50;
 /** The smallest scale the drawing shrinks to; a frame narrower than that scrolls sideways. */
 export const MIN_SCALE = 0.5;
+/** The smallest a label's band or foot text shrinks to, to fit its width, in millimetres. */
+export const LINE_MIN_MM = 1.2;
 /** The band colour of a device in no RCD's group. */
 export const NO_GROUP_COLOUR = "#4b5563";
 
@@ -98,6 +100,9 @@ export interface LabelFace {
   width: number;
   bandHeight: number;
   footHeight: number;
+  /** The band's and the foot's starting font sizes, which text too wide for them shrinks from. */
+  bandFont: number;
+  footFont: number;
   /** The name's starting font size before it is shrunk to fit. */
   base: number;
   /** A narrow, tall label sets its text sideways. */
@@ -134,6 +139,8 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
     width,
     bandHeight,
     footHeight,
+    bandFont: bandHeight * 0.62,
+    footFont: footHeight * 0.66,
     base: vertical ? Math.min(4.3, width * 0.25) : Math.min(5.8, available * 0.22, width * 0.16),
     vertical,
   };

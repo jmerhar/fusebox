@@ -1,11 +1,11 @@
 import { render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import type { LabelFace } from "../lib/drawing";
+import { LINE_MIN_MM, type LabelFace } from "../lib/drawing";
 import Label from "./Label.svelte";
 
 const FACE: LabelFace = {
   band: "1", colour: "#e8a33d", tag: "", name: "Kitchen", details: "Hob and oven", foot: "B16 · L1",
-  width: 17.5, bandHeight: 6.5, footHeight: 4.4, base: 5, vertical: false, ink: "#111111",
+  width: 17.5, bandHeight: 6.5, footHeight: 4.4, base: 5, vertical: false, ink: "#111111", bandFont: 4.03, footFont: 2.9,
 };
 
 /**
@@ -47,5 +47,30 @@ describe("Label", () => {
     await rerender({ face: { ...FACE, name: "Kitchen and utility" } });
     expect(nameSize(container)).toBeLessThan(fitted);
     expect(nameSize(container) * 4 * 19).toBeLessThanOrEqual(101);
+  });
+
+  it("shrinks its band and foot to their width, no smaller than LINE_MIN_MM", async () => {
+    // A band or foot 50 pixels wide whose text is 20 pixels a millimetre of font for each character.
+    const fake = (name: string, get: (element: HTMLElement) => number) =>
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains("fit-line") ? get(this) : 0;
+        },
+      });
+    fake("clientWidth", () => 50);
+    fake("scrollWidth", (element) => parseFloat(element.style.fontSize) * 20 * element.textContent!.trim().length);
+    const { container, rerender } = render(Label, { face: { ...FACE, band: "12" }, left: 0, title: "12 Kitchen", selected: false, onselect: () => {} });
+    const band = () => parseFloat(container.querySelector<HTMLElement>(".bd")!.style.fontSize);
+    const foot = () => parseFloat(container.querySelector<HTMLElement>(".ft")!.style.fontSize);
+    // "12" at 4.03 mm is 161 pixels: shrunk until no more than 51.
+    expect(band() * 20 * 2).toBeLessThanOrEqual(51);
+    expect((band() / 0.94) * 20 * 2).toBeGreaterThan(51);
+    expect(foot()).toBeGreaterThanOrEqual(LINE_MIN_MM);
+    expect(foot() * 0.94).toBeLessThan(LINE_MIN_MM);
+
+    await rerender({ face: { ...FACE, band: "1" } });
+    expect(band() * 20).toBeLessThanOrEqual(51);
+    expect(band()).toBeGreaterThan(2);
   });
 });
