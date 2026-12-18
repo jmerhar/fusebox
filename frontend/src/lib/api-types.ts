@@ -1166,6 +1166,8 @@ export interface components {
          * @description A panel with its rows, and whether it needs the second-power-source warning.
          */
         PanelDetail: {
+            /** Backed Up */
+            backed_up: boolean;
             /** Id */
             id: number;
             /** Module Width Mm */
@@ -1185,6 +1187,8 @@ export interface components {
             rows: components["schemas"]["RowOut"][];
             /** Site Id */
             site_id: number;
+            /** Warning Sources */
+            warning_sources: number[];
         };
         /**
          * PanelDocument
@@ -1416,10 +1420,16 @@ export interface components {
             devices: components["schemas"]["DeviceDetail"][];
             /** Id */
             id: number;
+            /** Isolation Instructions */
+            isolation_instructions: string;
             /** Name */
             name: string;
             /** Nodes */
             nodes: components["schemas"]["NodeDetail"][];
+            /** Nudge X Mm */
+            nudge_x_mm: number;
+            /** Nudge Y Mm */
+            nudge_y_mm: number;
             /** Panels */
             panels: components["schemas"]["PanelDetail"][];
             /** Phase Names */
@@ -1466,8 +1476,23 @@ export interface components {
         SiteIn: {
             /** Default Template Id */
             default_template_id?: number | null;
+            /**
+             * Isolation Instructions
+             * @default
+             */
+            isolation_instructions: string;
             /** Name */
             name: string;
+            /**
+             * Nudge X Mm
+             * @default 0
+             */
+            nudge_x_mm: number;
+            /**
+             * Nudge Y Mm
+             * @default 0
+             */
+            nudge_y_mm: number;
             /** Phase Names */
             phase_names?: string[];
             /**
@@ -1500,8 +1525,14 @@ export interface components {
             default_template_id: number | null;
             /** Id */
             id: number;
+            /** Isolation Instructions */
+            isolation_instructions: string;
             /** Name */
             name: string;
+            /** Nudge X Mm */
+            nudge_x_mm: number;
+            /** Nudge Y Mm */
+            nudge_y_mm: number;
             /** Phase Names */
             phase_names: string[];
             /** Revision */
@@ -1524,8 +1555,23 @@ export interface components {
          */
         SiteSettingsDocument: {
             default_template?: components["schemas"]["TemplateDocument"] | null;
+            /**
+             * Isolation Instructions
+             * @default
+             */
+            isolation_instructions: string;
             /** Name */
             name: string;
+            /**
+             * Nudge X Mm
+             * @default 0
+             */
+            nudge_x_mm: number;
+            /**
+             * Nudge Y Mm
+             * @default 0
+             */
+            nudge_y_mm: number;
             /** Phase Names */
             phase_names?: string[];
             /**
@@ -1551,8 +1597,23 @@ export interface components {
         SiteUpdate: {
             /** Default Template Id */
             default_template_id?: number | null;
+            /**
+             * Isolation Instructions
+             * @default
+             */
+            isolation_instructions: string;
             /** Name */
             name: string;
+            /**
+             * Nudge X Mm
+             * @default 0
+             */
+            nudge_x_mm: number;
+            /**
+             * Nudge Y Mm
+             * @default 0
+             */
+            nudge_y_mm: number;
             /** Phase Names */
             phase_names?: string[];
             /** Revision */

@@ -49,6 +49,9 @@ async def rich(client, user) -> Builder:
         show_details=False,
         show_rating=False,
         default_template_id=1,
+        isolation_instructions="Switch off the main isolator, then the backup box.",
+        nudge_x_mm=-1.5,
+        nudge_y_mm=0.5,
     )
     grid = await site.node("grid", name="Grid connection", details="3 × 25 A")
     meter = await site.node("meter", name="Utility meter", supply_node_id=grid["id"])
@@ -183,6 +186,8 @@ def without_ids(site: dict) -> list:
                 value = ("at", references[key][value])
             if key == "protects":
                 value = [devices[ident] for ident in value]
+            if key == "warning_sources":
+                value = [nodes[ident] for ident in value]
             if key == "rows":
                 value = [clean(row) for row in value]
             cleaned[key] = value
@@ -190,7 +195,16 @@ def without_ids(site: dict) -> list:
 
     settings = {
         key: site[key]
-        for key in ("name", "phase_names", "show_details", "show_phase", "show_rating")
+        for key in (
+            "name",
+            "phase_names",
+            "show_details",
+            "show_phase",
+            "show_rating",
+            "isolation_instructions",
+            "nudge_x_mm",
+            "nudge_y_mm",
+        )
     }
     return [
         settings,
@@ -236,6 +250,9 @@ class TestExport:
                 "show_details": True,
                 "show_phase": True,
                 "show_rating": True,
+                "isolation_instructions": "",
+                "nudge_x_mm": 0.0,
+                "nudge_y_mm": 0.0,
                 "default_template": None,
             },
             "panels": [],

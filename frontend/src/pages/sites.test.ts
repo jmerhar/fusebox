@@ -50,6 +50,9 @@ describe("Sites", () => {
       show_phase: true,
       show_rating: true,
       default_template_id: 1,
+      isolation_instructions: "Switch off the backup unit first.",
+      nudge_x_mm: 1.5,
+      nudge_y_mm: -0.5,
       revision: 4,
     });
   });
@@ -126,7 +129,17 @@ describe("Sites", () => {
     const DOCUMENT: SiteDocument = {
       format: "fusebox-site",
       version: 1,
-      site: { name: "Barn", phase_names: ["L1", "L2", "L3"], show_details: true, show_phase: true, show_rating: true, default_template: null },
+      site: {
+        name: "Barn",
+        phase_names: ["L1", "L2", "L3"],
+        show_details: true,
+        show_phase: true,
+        show_rating: true,
+        isolation_instructions: "",
+        nudge_x_mm: 0,
+        nudge_y_mm: 0,
+        default_template: null,
+      },
       panels: [],
       nodes: [],
     };

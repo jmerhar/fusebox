@@ -61,6 +61,9 @@ export const SITE: Site = {
   show_phase: true,
   show_rating: true,
   default_template_id: 1,
+  isolation_instructions: "Switch off the backup unit first.",
+  nudge_x_mm: 1.5,
+  nudge_y_mm: -0.5,
   revision: 4,
   created_at: "2026-10-18T14:05:00Z",
   updated_at: "2026-10-18T14:05:00Z",
@@ -117,12 +120,14 @@ export const SITE_DETAIL: SiteDetail = {
       module_width_mm: 17.5,
       numbering: "sequential",
       needs_warning: true,
+      warning_sources: [],
+      backed_up: true,
       rows: [
         { id: 10, panel_id: 1, position: 0, modules: 12, label_height_mm: 57, print: true },
         { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
       ],
     },
-    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", needs_warning: false, rows: [] },
+    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", needs_warning: false, warning_sources: [], backed_up: false, rows: [] },
   ],
   devices: [
     device({

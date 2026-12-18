@@ -11,6 +11,8 @@ from ..models import DEFAULT_PHASE_NAMES
 #: The largest id or position the API takes: well inside the integers SQLite stores, so a
 #: number past it is refused as invalid instead of failing when it is bound.
 MAX_INT = 2**31 - 1
+#: The furthest the printer nudge shifts a sheet either way, in millimetres.
+MAX_NUDGE_MM = 20.0
 
 
 class Out(BaseModel):
@@ -116,12 +118,24 @@ class SiteFields(BaseModel):
     show_details: bool = True
     show_phase: bool = True
     show_rating: bool = True
+    #: How to make the site safe to work on, in the owner's words; printed on the warning
+    #: stickers and the door map when set.
+    isolation_instructions: str = Field("", max_length=4000)
+    #: The printer nudge: how far the sticker sheets print shifted right and down, in mm.
+    nudge_x_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
+    nudge_y_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
 
     @field_validator("name")
     @classmethod
     def _strip(cls, value: str) -> str:
         """Names are kept without surrounding spaces, and cannot be only spaces."""
         return _stripped(value)
+
+    @field_validator("isolation_instructions")
+    @classmethod
+    def _trim(cls, value: str) -> str:
+        """Instructions are kept without surrounding spaces; only spaces is none."""
+        return value.strip()
 
 
 class SiteIn(SiteFields):
@@ -148,6 +162,9 @@ class SiteOut(Out):
     show_phase: bool
     show_rating: bool
     default_template_id: int | None
+    isolation_instructions: str
+    nudge_x_mm: float
+    nudge_y_mm: float
     #: Counts every batch of changes to the site or anything in it, and every undo.
     revision: int
     created_at: datetime
@@ -222,6 +239,12 @@ class PanelDetail(PanelOut):
     """A panel with its rows, and whether it needs the second-power-source warning."""
 
     needs_warning: bool
+    #: The ids of the source nodes (inverters, batteries…) that can keep part of it live with
+    #: its supply switched off, in the site's order of nodes; the warning names them.
+    warning_sources: list[int]
+    #: Whether a backup unit is upstream of anything in it, which the main switch then does
+    #: not disconnect from the sources.
+    backed_up: bool
     rows: list[RowOut]
 
 

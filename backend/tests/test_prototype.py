@@ -212,8 +212,13 @@ class TestCottage:
             "The colour of RCD 7 has no RCD to go on; it was not kept.",
             "The warning sticker is not a setting here: panels get it when a power source is "
             "connected behind them, so add the sources as supply equipment.",
-            "The printer offset was not kept; set it again when printing.",
         ]
+
+    async def test_the_printer_offset_becomes_the_nudge(self, client, cottage) -> None:
+        assert (cottage[0]["nudge_x_mm"], cottage[0]["nudge_y_mm"]) == (1.5, 0)
+        site, report = await imported_site(client, data_file([], [{}], offX=-20, offY=20.5))
+        assert (site["nudge_x_mm"], site["nudge_y_mm"]) == (-20, 0)
+        assert report == ["The printer offset of 20.5 mm down is not usable; it was left at 0 mm."]
 
     async def test_the_import_exports_like_any_site(self, client, cottage) -> None:
         site, _ = cottage

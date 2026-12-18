@@ -9,13 +9,16 @@
   import type { SiteIn, Template } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { errorMessage } from "../lib/errors";
+  import { settingsIn } from "../lib/settings";
 
   let { editor }: { editor: SiteEditor } = $props();
 
-  /** The settings as the site holds them, for the form to start from. */
+  /**
+   * The settings as the site holds them, for the form to start from; those it does not show (the
+   * print view's) are carried along, so saving the form keeps them.
+   */
   function stored(): SiteIn {
-    const { name, phase_names, show_details, show_phase, show_rating, default_template_id } = editor.site!;
-    return { name, phase_names: [...phase_names], show_details, show_phase, show_rating, default_template_id };
+    return settingsIn(editor.site!);
   }
 
   let draft = $state<SiteIn>(stored());

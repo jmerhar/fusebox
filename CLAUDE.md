@@ -82,7 +82,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 
 - **A site** is one installation, shared by everyone who can log in (no owners, no roles). It
   names its three phases (L1–L3 by default; distinct in any case) and holds panels, supply
-  nodes and its history.
+  nodes and its history. It also keeps the printer nudge and the isolation instructions its
+  owner writes, which the warning stickers and the door map print as written; the app never
+  makes up a safety procedure.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a
@@ -104,7 +106,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   link's map); the site phase (through every map on the way up); backed up (a backup unit
   upstream); second source (a source connected into its chain, itself included, or itself on
   a source's path back to the grid: the connection point and everything upstream of it,
-  through backup units); a panel's warning; and the numbering. If the interface or a new
+  through backup units), and which sources those are; a panel's warning, the sources it names
+  and whether anything in it is backed up; and the numbering. If the interface or a new
   endpoint needs one of these, it asks the topology.
 
 ## Things worth knowing before changing anything

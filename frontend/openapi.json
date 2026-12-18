@@ -1275,6 +1275,10 @@
       "PanelDetail": {
         "description": "A panel with its rows, and whether it needs the second-power-source warning.",
         "properties": {
+          "backed_up": {
+            "title": "Backed Up",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1313,6 +1317,13 @@
           "site_id": {
             "title": "Site Id",
             "type": "integer"
+          },
+          "warning_sources": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Warning Sources",
+            "type": "array"
           }
         },
         "required": [
@@ -1323,6 +1334,8 @@
           "module_width_mm",
           "numbering",
           "needs_warning",
+          "warning_sources",
+          "backed_up",
           "rows"
         ],
         "title": "PanelDetail",
@@ -1796,6 +1809,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "isolation_instructions": {
+            "title": "Isolation Instructions",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1806,6 +1823,14 @@
             },
             "title": "Nodes",
             "type": "array"
+          },
+          "nudge_x_mm": {
+            "title": "Nudge X Mm",
+            "type": "number"
+          },
+          "nudge_y_mm": {
+            "title": "Nudge Y Mm",
+            "type": "number"
           },
           "panels": {
             "items": {
@@ -1851,6 +1876,9 @@
           "show_phase",
           "show_rating",
           "default_template_id",
+          "isolation_instructions",
+          "nudge_x_mm",
+          "nudge_y_mm",
           "revision",
           "created_at",
           "updated_at",
@@ -1918,11 +1946,31 @@
             ],
             "title": "Default Template Id"
           },
+          "isolation_instructions": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Isolation Instructions",
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "nudge_x_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge X Mm",
+            "type": "number"
+          },
+          "nudge_y_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge Y Mm",
+            "type": "number"
           },
           "phase_names": {
             "items": {
@@ -1980,9 +2028,21 @@
             "title": "Id",
             "type": "integer"
           },
+          "isolation_instructions": {
+            "title": "Isolation Instructions",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "nudge_x_mm": {
+            "title": "Nudge X Mm",
+            "type": "number"
+          },
+          "nudge_y_mm": {
+            "title": "Nudge Y Mm",
+            "type": "number"
           },
           "phase_names": {
             "items": {
@@ -2021,6 +2081,9 @@
           "show_phase",
           "show_rating",
           "default_template_id",
+          "isolation_instructions",
+          "nudge_x_mm",
+          "nudge_y_mm",
           "revision",
           "created_at",
           "updated_at"
@@ -2042,11 +2105,31 @@
               }
             ]
           },
+          "isolation_instructions": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Isolation Instructions",
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "nudge_x_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge X Mm",
+            "type": "number"
+          },
+          "nudge_y_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge Y Mm",
+            "type": "number"
           },
           "phase_names": {
             "items": {
@@ -2097,11 +2180,31 @@
             ],
             "title": "Default Template Id"
           },
+          "isolation_instructions": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Isolation Instructions",
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "nudge_x_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge X Mm",
+            "type": "number"
+          },
+          "nudge_y_mm": {
+            "default": 0.0,
+            "maximum": 20.0,
+            "minimum": -20.0,
+            "title": "Nudge Y Mm",
+            "type": "number"
           },
           "phase_names": {
             "items": {

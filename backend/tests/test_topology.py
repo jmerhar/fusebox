@@ -296,6 +296,16 @@ class TestTheFarmhouse:
             True,
         )
 
+    def test_each_panels_warning_names_the_sources_behind_it(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+        every_source = [f.inverter, f.battery, f.micro]
+
+        for panel in (f.hall, f.utility, f.annex):
+            assert t.warning_sources(panel) == every_source, panel
+        assert t.sources(dev(f.spd)) == []
+        # The backup unit is downstream of the hall's main switch and upstream of the rest.
+        assert [t.panel_backed_up(p) for p in (f.hall, f.utility, f.annex)] == [False, True, True]
+
     def test_numbering_in_rail_order_and_by_module(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
 
@@ -352,6 +362,35 @@ def test_a_source_in_a_sub_panel_feeds_back_through_every_board_to_the_grid() ->
     assert not t.second_source(dev(sibling))
     assert not t.second_source(node(generator))
     assert (t.needs_warning(main), t.needs_warning(garage)) == (True, True)
+
+
+def test_a_panel_names_only_the_sources_behind_it() -> None:
+    """Main panel: grid → switch → RCD → three feeds; the garage behind the first with an
+    inverter in it, the shed behind the second with a battery, the barn behind the third with
+    nothing. The battery is added first, so it comes first in the site's order of nodes."""
+    s = Installation()
+    main, garage, shed, barn = s.panel(), s.panel(), s.panel(), s.panel()
+    main_row = s.row(main)
+    grid = s.node("grid")
+    switch = s.device(main_row, 0, "isolator", span=2, supply_node_id=grid)
+    rcd = s.device(main_row, 2, "rcd", span=2, supply_device_id=switch)
+    feeds = [s.device(main_row, 4 + i, "breaker", supply_device_id=rcd) for i in range(3)]
+    circuits = {}
+    for panel, feed in zip((garage, shed, barn), feeds, strict=True):
+        circuits[panel] = s.device(s.row(panel), 0, "breaker", supply_device_id=feed)
+    battery = s.node("battery", supply_device_id=circuits[shed])
+    inverter = s.node("inverter", supply_device_id=circuits[garage])
+    t = s.topology()
+
+    assert t.warning_sources(main) == [battery, inverter]
+    assert t.warning_sources(garage) == [inverter]
+    assert t.warning_sources(shed) == [battery]
+    assert t.warning_sources(barn) == []
+    assert [t.needs_warning(p) for p in (main, garage, shed, barn)] == [True, True, True, False]
+    # A feed carries back only the source behind it; the switch and RCD carry both.
+    assert [t.sources(dev(feed)) for feed in feeds] == [[inverter], [battery], []]
+    assert t.sources(dev(switch)) == [battery, inverter]
+    assert not any(t.panel_backed_up(p) for p in (main, garage, shed, barn))
 
 
 class TestTheChain:
@@ -418,6 +457,38 @@ class TestTheChain:
         found = Lookup(state).in_cycles
         assert found == {ref for ref in refs if t.in_cycle(ref)}
         assert found == {dev(2), node(1), dev(3), dev(4), dev(6), dev(7)}
+
+    def test_sources_on_and_off_cycles_are_behind_what_the_rule_says(self) -> None:
+        # The cycles above, with a branch off each, and a source connected into a cycle, into a
+        # branch off one, into a chain leading into one and into the chain apart.
+        s = Installation()
+        row = s.row(s.panel(), 24)
+        s.device(row, 0, "breaker", supply_device_id=2)
+        s.device(row, 1, "breaker", supply_node_id=1)
+        s.device(row, 2, "breaker", supply_device_id=2)
+        s.node("switch", supply_device_id=3)
+        s.device(row, 3, "breaker", supply_device_id=4)
+        s.device(row, 4, "breaker", supply_device_id=4)
+        s.device(row, 5, "breaker", supply_device_id=7)
+        s.device(row, 6, "breaker", supply_device_id=6)
+        s.device(row, 7, "breaker", supply_node_id=2)
+        s.node("grid")
+        s.device(row, 8, "breaker", supply_device_id=6)
+        for entry in (2, 3, 1, 8):
+            s.node("battery", supply_device_id=entry)
+        t = s.topology()
+        refs = [dev(d.id) for d in s.devices] + [node(n.id) for n in s.nodes]
+        entries = [(t.parent(node(n.id)), n.id) for n in s.nodes if n.kind == "battery"]
+
+        for ref in refs:
+            # A source is behind its connection point, what that is fed through and what is fed
+            # through it.
+            expected = [
+                ident
+                for entry, ident in entries
+                if entry == ref or entry in t.upstream(ref) or ref in t.upstream(entry)
+            ]
+            assert t.sources(ref) == expected, ref
 
     def test_an_rcbo_on_a_cycle_does_not_protect_itself(self) -> None:
         s = Installation()

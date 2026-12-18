@@ -112,8 +112,9 @@ class Topology:
         self._upstream: dict[Ref, list[Ref]] = {}
         self._order: list[DeviceLike] | None = None
         self._numbers: dict[int, str | None] | None = None
-        self._entries: set[Ref] = set()
-        self._back_feed: set[Ref] | None = None
+        self._entries: list[tuple[Ref, int]] | None = None
+        self._fed: dict[Ref, list[Ref]] | None = None
+        self._behind: dict[Ref, set[Ref]] = {}
 
     def item(self, ref: Ref) -> Supplied:
         """The device or node ``ref`` names."""
@@ -265,32 +266,82 @@ class Topology:
 
     def second_source(self, ref: Ref) -> bool:
         """Whether ``ref`` can be live from a power source (an inverter, a battery…) with its
-        supply switched off.
+        supply switched off: whether any source is behind it (``sources``)."""
+        return bool(self.sources(ref))
 
-        That is so when a source is connected into ``ref`` or anything in its upstream chain,
-        and when ``ref`` lies on a source's path back towards the grid: its connection point
-        and everything upstream of that, through any backup unit, which exports through the
-        main switch while the grid is on.
+    def sources(self, ref: Ref) -> list[int]:
+        """The ids of the source nodes ``ref`` can be live from with its supply switched off,
+        in the site's order of nodes.
+
+        A source is behind ``ref`` when it is connected into ``ref`` or anything in its
+        upstream chain, and when ``ref`` lies on the source's path back towards the grid: its
+        connection point and everything upstream of that, through any backup unit, which
+        exports through the main switch while the grid is on.
         """
-        if self._back_feed is None:
-            self._entries = set()
-            self._back_feed = set()
+        return [
+            node_id for entry, node_id in self._source_entries() if ref in self._behind_of(entry)
+        ]
+
+    def _source_entries(self) -> list[tuple[Ref, int]]:
+        """Each source node that is connected into something, as (connection point, node id)."""
+        if self._entries is None:
+            self._entries = []
             for node in self.nodes.values():
                 entry = self.parent(("node", node.id)) if node.kind in SOURCE_KINDS else None
                 if entry is not None:
-                    self._entries.add(entry)
-                    self._back_feed.update([entry, *self.upstream(entry)])
-        return ref in self._back_feed or any(
-            element in self._entries for element in self.upstream(ref)
-        )
+                    self._entries.append((entry, node.id))
+        return self._entries
+
+    def _behind_of(self, entry: Ref) -> set[Ref]:
+        """What a source connected into ``entry`` is behind: ``entry``, everything upstream of it
+        and everything fed through it. Gathered once for each connection point, so naming the
+        sources of every element costs one set lookup per source."""
+        if entry not in self._behind:
+            fed = {entry}
+            waiting = [entry]
+            while waiting:
+                for child in self._feeds().get(waiting.pop(), ()):
+                    if child not in fed:
+                        fed.add(child)
+                        waiting.append(child)
+            self._behind[entry] = fed.union(self.upstream(entry))
+        return self._behind[entry]
+
+    def _feeds(self) -> dict[Ref, list[Ref]]:
+        """What each element feeds, or has connected into it: ``parent`` turned round."""
+        if self._fed is None:
+            self._fed = {}
+            refs = [
+                *(("device", ident) for ident in self.devices),
+                *(("node", ident) for ident in self.nodes),
+            ]
+            for ref in refs:
+                parent = self.parent(ref)
+                if parent is not None:
+                    self._fed.setdefault(parent, []).append(ref)
+        return self._fed
+
+    def _panel_devices(self, panel_id: int) -> list[Ref]:
+        """The devices in a panel, in rail order."""
+        return [
+            ("device", device.id)
+            for device in self.rail_order()
+            if self.rows[device.row_id].panel_id == panel_id
+        ]
+
+    def warning_sources(self, panel_id: int) -> list[int]:
+        """The ids of the source nodes behind anything in a panel, in the site's order of
+        nodes: what its second-power-source warning names."""
+        behind = {node_id for ref in self._panel_devices(panel_id) for node_id in self.sources(ref)}
+        return [node_id for node_id in self.nodes if node_id in behind]
 
     def needs_warning(self, panel_id: int) -> bool:
         """Whether a panel needs the second-power-source warning: any device in it has one."""
-        return any(
-            self.second_source(("device", device.id))
-            for device in self.rail_order()
-            if self.rows[device.row_id].panel_id == panel_id
-        )
+        return bool(self.warning_sources(panel_id))
+
+    def panel_backed_up(self, panel_id: int) -> bool:
+        """Whether a backup unit is upstream of anything in a panel."""
+        return any(self.backed_up(ref) for ref in self._panel_devices(panel_id))
 
     def rail_order(self) -> list[DeviceLike]:
         """Every device in physical order: panels in order, then their rows, then left to right."""

@@ -120,6 +120,13 @@ class Site(TimestampMixin, Base):
     default_template_id: Mapped[int | None] = mapped_column(
         ForeignKey("sticker_template.id"), nullable=True, index=True
     )
+    #: How to make the site safe to work on, as its owner writes it; printed on the
+    #: second-power-source warning stickers and the door map when set.
+    isolation_instructions: Mapped[str] = mapped_column(Text, default="")
+    #: How far the sticker sheets are shifted right and down when printed, in millimetres, to
+    #: make up for a printer's offset.
+    nudge_x_mm: Mapped[float] = mapped_column(Float, default=0.0)
+    nudge_y_mm: Mapped[float] = mapped_column(Float, default=0.0)
     #: Counts the batches of changes recorded to the site and its contents, and the undos; a
     #: client sends the revision it read with a change to the settings, so it cannot overwrite
     #: a change it has not seen.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fakeApi } from "../testing";
+import { SITE, fakeApi } from "../testing";
+import { settings } from "./settings";
 
 describe("Api", () => {
   it("names each endpoint the interface uses", async () => {
@@ -20,7 +21,7 @@ describe("Api", () => {
     await api.sites();
     await api.site(4);
     await api.createSite({ name: "Farm" });
-    await api.updateSite(4, { name: "Farm", show_details: true, show_phase: true, show_rating: true, revision: 2 });
+    await api.updateSite(4, settings({ ...SITE, name: "Farm", revision: 2 }));
     await api.deleteSite(4);
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([

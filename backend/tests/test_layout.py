@@ -532,7 +532,7 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     RCBO; a sub-panel numbered by module, fed with L1 and L3 crossed."""
     grid = await site.node("grid")
     backup = await site.node("backup_unit", supply_node_id=grid["id"])
-    await site.node("inverter", supply_node_id=backup["id"])
+    inverter = await site.node("inverter", supply_node_id=backup["id"])
     house = await site.panel("House")
     shed = await site.panel("Shed", numbering="module")
     row = await site.row(house["id"], 12)
@@ -588,6 +588,8 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     assert (devices[pump["id"]]["number"], devices[pump["id"]]["site_phase"]) == ("7", "L3")
     assert devices[main["id"]]["group"] is None and devices[main["id"]]["group_colour"] is None
     assert [p["needs_warning"] for p in whole["panels"]] == [True, True, False]
+    assert [p["warning_sources"] for p in whole["panels"]] == [[inverter["id"]]] * 2 + [[]]
+    assert [p["backed_up"] for p in whole["panels"]] == [True, True, False]
     nodes = {n["id"]: n for n in whole["nodes"]}
     assert (nodes[backup["id"]]["backed_up"], nodes[backup["id"]]["second_source"]) == (False, True)
     # The inverter feeds back through the backup unit to the grid connection.

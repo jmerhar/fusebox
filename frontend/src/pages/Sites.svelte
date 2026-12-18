@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { ApiError, type Api, type ImportResult, type Site, type SiteDocument, type SiteUpdate } from "../lib/api";
+  import { ApiError, type Api, type ImportResult, type Site, type SiteDocument } from "../lib/api";
   import { saveFile } from "../lib/download";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
+  import { settings } from "../lib/settings";
 
   let {
     api,
@@ -29,12 +30,6 @@
   let importing = $state<File | null>(null);
   let importName = $state("");
   let imported = $state<ImportResult | null>(null);
-
-  /** A site's settings as the API takes them back, with a new name, from the revision read. */
-  function renamed(site: Site, to: string): SiteUpdate {
-    const { phase_names, show_details, show_phase, show_rating, default_template_id, revision } = site;
-    return { name: to, phase_names, show_details, show_phase, show_rating, default_template_id, revision };
-  }
 
   /** Fetch the list of sites, or say why it could not be fetched. */
   async function load(): Promise<void> {
@@ -85,7 +80,7 @@
   async function rename(event: SubmitEvent, site: Site): Promise<void> {
     event.preventDefault();
     await change(async () => {
-      await api.updateSite(site.id, renamed(site, newName));
+      await api.updateSite(site.id, settings(site, { name: newName }));
       renaming = null;
     });
   }

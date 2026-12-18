@@ -185,6 +185,10 @@ describe("Site settings", () => {
           show_phase: true,
           show_rating: false,
           default_template_id: null,
+          // The settings the print view keeps are carried along unchanged.
+          isolation_instructions: "Switch off the backup unit first.",
+          nudge_x_mm: 1.5,
+          nudge_y_mm: -0.5,
           revision: 4,
         },
       },

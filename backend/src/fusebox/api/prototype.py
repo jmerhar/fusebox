@@ -33,7 +33,7 @@ from ..models import DEFAULT_PHASE_NAMES
 from ..topology import PROTECTIVE_KINDS, THREE_PHASE, Topology
 from ..validation import Invalid
 from .document import FORMAT, VERSION, SiteDocument
-from .schemas import DeviceFields, PanelFields, RowFields
+from .schemas import DeviceFields, PanelFields, RowFields, SiteFields
 
 #: What precedes the object in the file.
 ASSIGNMENT = re.compile(r"window\.METERKAST_DATA\s*=\s*")
@@ -220,6 +220,8 @@ class Mapper:
         self.name = name
         self.report: list[str] = []
         self.devices = 0
+        #: The printer nudge the file's offset gives, by the site's field.
+        self.nudge: dict[str, float] = {}
         #: The place in the file each panel, row and device of the document came from.
         self.places: dict[tuple[str | int, ...], Place] = {}
         self.circuits: dict[str, Circuit] = {}
@@ -266,6 +268,7 @@ class Mapper:
                 "name": self.name,
                 "phase_names": list(DEFAULT_PHASE_NAMES),
                 "show_details": self.data.cfg.details,
+                **self.nudge,
             },
             "panels": [
                 {
@@ -445,8 +448,8 @@ class Mapper:
                 )
 
     def settings(self, placed: dict[str, dict[str, Any]]) -> None:
-        """Carry the RCDs' colours over, the "Own RCD" colour to every RCBO, and note the
-        settings and colours that have no place here."""
+        """Carry the RCDs' colours over, the "Own RCD" colour to every RCBO and the printer offset
+        to the site's nudge, and note the settings and colours that have no place here."""
         by_number = {}
         for device in placed.values():
             number = rcd_number(device["_circuit"].id, RCD_ID)
@@ -472,8 +475,17 @@ class Mapper:
                 "The warning sticker is not a setting here: panels get it when a power source "
                 "is connected behind them, so add the sources as supply equipment."
             )
-        if self.data.cfg.offX or self.data.cfg.offY:
-            self.report.append("The printer offset was not kept; set it again when printing.")
+        cfg = self.data.cfg
+        for field, way, offset in (
+            ("nudge_x_mm", "across", cfg.offX),
+            ("nudge_y_mm", "down", cfg.offY),
+        ):
+            if usable(SiteFields, field, offset):
+                self.nudge[field] = offset
+            else:
+                self.report.append(
+                    f"The printer offset of {offset} mm {way} is not usable; it was left at 0 mm."
+                )
 
     def unnumber(self, document: dict[str, Any]) -> None:
         """Drop each label the panel's numbering gives the device anyway, so it keeps its

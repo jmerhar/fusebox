@@ -74,6 +74,33 @@ class TestSites:
             body = {"name": "x", "phase_names": names}
             await refused(client.post("/api/sites", json=body), 422, "bad_phase_names")
 
+    async def test_isolation_instructions_and_the_printer_nudge(self, client, user) -> None:
+        site = await Builder.new(client)
+        made = await site.get()
+        assert (made["isolation_instructions"], made["nudge_x_mm"], made["nudge_y_mm"]) == (
+            "",
+            0,
+            0,
+        )
+
+        steps = "  Switch off the backup unit, then the main switch.\n"
+        changed = await ok(
+            site.put(name="Test house", isolation_instructions=steps, nudge_x_mm=-1.5, nudge_y_mm=2)
+        )
+        assert changed["isolation_instructions"] == steps.strip()
+        assert (changed["nudge_x_mm"], changed["nudge_y_mm"]) == (-1.5, 2)
+        await site.undo()
+        assert (await site.get())["isolation_instructions"] == ""
+
+        for wrong in (
+            {"nudge_x_mm": 20.5},
+            {"nudge_y_mm": -20.5},
+            {"isolation_instructions": "x" * 4001},
+        ):
+            assert (await site.put(name="Test house", **wrong)).status_code == 422, wrong
+        for nudge in ({"nudge_x_mm": 20}, {"nudge_y_mm": -20}):
+            await ok(site.put(name="Test house", **nudge))
+
     async def test_the_template_must_exist(self, client, user) -> None:
         body = {"name": "x", "default_template_id": 99}
         await refused(client.post("/api/sites", json=body), 422, "template_not_found")
