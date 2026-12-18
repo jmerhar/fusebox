@@ -61,7 +61,14 @@
 </script>
 
 <p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/diagram">Wiring diagram</a></p>
-{#if editor.error}<p role="alert" class="alert bad editor-alert">{editor.error}</p>{/if}
+{#if editor.error}
+  <div role="alert" class="alert bad editor-alert">
+    <p>{editor.error}</p>
+    {#if editor.repeatable}
+      <button type="button" class="secondary small" aria-disabled={editor.busy} onclick={() => editor.busy || editor.again()}>Apply my change again</button>
+    {/if}
+  </div>
+{/if}
 {#if editor.stale}
   <div role="alert" class="alert bad editor-alert stale">
     <p>The site could not be fetched again, so what is shown may be out of date, and nothing can be changed until it is: {editor.stale}</p>

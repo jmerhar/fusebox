@@ -15,14 +15,14 @@
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
-  import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
+  import type { Api, Row, SiteDetail, SiteUpdate, Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit, fitLine } from "../lib/fit";
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
   import { calibration, layout, offPaper, PRINTER_MARGIN_MM } from "../lib/print/sheets";
+  import { ChangeRunner } from "../lib/runner.svelte";
   import { settings } from "../lib/settings";
-  import { Turns } from "../lib/turns.svelte";
 
   let {
     api,
@@ -69,11 +69,14 @@
   let view = $state<View>("stickers");
   /**
    * The changes being saved, one at a time, each built from the site as the one before left
-   * it; the controls stay usable, and keep the focus, while they are on their way.
+   * it; the controls stay usable, and keep the focus, while they are on their way. A refusal
+   * that means the site is out of date fetches it again.
    */
-  const turns = new Turns();
+  const changes = new ChangeRunner(async () => {
+    site = await api.site(id);
+  });
   /** The last change asked for, answering whether it was made; null once it is done. */
-  let saving: Promise<boolean> | null = null;
+  let saving: Promise<true | undefined> | null = null;
   /** Whether Print waits for the changes being saved; it is marked unavailable meanwhile. */
   let waiting = $state(false);
   /**
@@ -142,24 +145,11 @@
   }
 
   /**
-   * Run a change to the site once the changes before it are done, and answer whether it was
-   * made; say why it failed if it did, and reload the site when someone else changed it
-   * meanwhile, or the record changed is gone.
+   * Run a change to the site once the changes before it are done (`ChangeRunner.run`), and
+   * answer true when it was made; `after` says whether the site is fetched again once it is.
    */
-  function change(run: () => Promise<void>): Promise<boolean> {
-    const made = turns.run(async () => {
-      try {
-        await run();
-        error = "";
-        return true;
-      } catch (failure) {
-        error = errorMessage(failure);
-        if (failure instanceof ApiError && (failure.message === "site_changed" || failure.status === 404)) {
-          site = await api.site(id).catch(() => site);
-        }
-        return false;
-      }
-    });
+  function change(run: () => Promise<unknown>, after: "fetch" | "keep"): Promise<true | undefined> {
+    const made = changes.run(async () => (await run(), true as const), { after });
     saving = made;
     void made.then(() => {
       if (saving === made) saving = null;
@@ -186,10 +176,10 @@
   }
 
   /** Save some of the site's settings, keeping the rest as the site holds them when its turn comes. */
-  const save = (changes: Partial<SiteUpdate>) =>
+  const save = (fields: Partial<SiteUpdate>) =>
     change(async () => {
-      site = { ...site!, ...(await api.updateSite(id, settings(site!, changes))) };
-    });
+      site = { ...site!, ...(await api.updateSite(id, settings(site!, fields))) };
+    }, "keep");
 
   /**
    * Save what a control now holds as some of the site's settings; a refused change puts the
@@ -203,17 +193,26 @@
   const printed = (id: number) => site?.panels.flatMap((panel) => panel.rows).find((each) => each.id === id)?.print;
 
   /**
-   * Print a row's labels or leave them out, as its box now says, then reload the site, whose
+   * Print a row's labels or leave them out, as its box now says, then fetch the site, whose
    * revision has moved on; a refused change ticks or unticks the box to what the site holds.
    */
   async function toggle(box: HTMLInputElement, row: Row): Promise<void> {
     const print = box.checked;
-    const saved = await change(async () => {
+    const saved = await change(() => {
       const current = site!.panels.flatMap((panel) => panel.rows).find((each) => each.id === row.id) ?? row;
-      await api.updateRow(row.id, { ...rowBody(current), print }, site!.revision);
-      site = await api.site(id);
-    });
+      return api.updateRow(row.id, { ...rowBody(current), print }, site!.revision);
+    }, "fetch");
     if (!saved) box.checked = printed(row.id) ?? row.print;
+  }
+
+  /** The page's heading, which takes the focus from a button that goes once pressed. */
+  let heading = $state<HTMLElement>();
+
+  /** Make the change refused because the site changed again; its button goes, so the heading takes the focus. */
+  function again(): void {
+    if (changes.busy) return;
+    void changes.again();
+    heading?.focus();
   }
 
   /** List a template just made, by name as the API lists them, and take it as the site's own. */
@@ -346,9 +345,24 @@
 <div class="print-view">
   <div class="screen">
     <p><a href="#/sites/{id}">Back to the site</a></p>
-    {#if error}<p role="alert">{error}</p>{/if}
+    {#if error || changes.error}
+      <div role="alert">
+        <p>{error || changes.error}</p>
+        {#if changes.repeatable}
+          <button type="button" class="secondary small" aria-disabled={changes.busy} onclick={again}
+            >Apply my change again</button
+          >
+        {/if}
+      </div>
+    {/if}
+    {#if changes.stale}
+      <div role="alert">
+        <p>The site could not be fetched again, so what is shown may be out of date, and nothing is saved until it is: {changes.stale}</p>
+        <button type="button" class="secondary small" onclick={() => changes.retry()}>Fetch it again</button>
+      </div>
+    {/if}
     {#if site}
-      <h1>Print {site.name}</h1>
+      <h1 tabindex="-1" bind:this={heading}>Print {site.name}</h1>
       <div class="tabs" role="radiogroup" aria-label="What to print">
         {#each VIEWS as option (option.value)}
           <label><input type="radio" name="view" value={option.value} bind:group={view} /> {option.label}</label>

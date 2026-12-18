@@ -6,7 +6,6 @@
  */
 
 import {
-  ApiError,
   type Api,
   type Device,
   type DeviceIn,
@@ -22,7 +21,7 @@ import {
 import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
 import { describe } from "./changes";
 import { errorMessage } from "./errors";
-import { Turns } from "./turns.svelte";
+import { ChangeRunner } from "./runner.svelte";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
 export type Selection =
@@ -60,10 +59,12 @@ export interface RowPlace {
 export class SiteEditor {
   site = $state<SiteDetail | null>(null);
   selection = $state<Selection>(null);
-  /** Why the last action failed, as a sentence; empty when it did not. */
-  error = $state("");
-  /** The changes, and fetches after a failed one, waiting their turn or on their way. */
-  private readonly turns = new Turns();
+  /** Why the site could not be fetched when the page opened, as a sentence; empty when it was. */
+  failed = $state("");
+  /** The changes, and the fetch after each, in turns, with the policy every page's changes share. */
+  private readonly changes = new ChangeRunner(async () => {
+    this.site = await this.api.site(this.id);
+  });
   /** What the last undo reverted, in words; empty after any other action. */
   notice = $state("");
   /**
@@ -87,7 +88,12 @@ export class SiteEditor {
 
   /** Whether a change is waiting its turn or on its way to the API. */
   get busy(): boolean {
-    return this.turns.busy;
+    return this.changes.busy;
+  }
+
+  /** Why the last action failed, as a sentence; empty when it did not. */
+  get error(): string {
+    return this.failed || this.changes.error;
   }
 
   /**
@@ -95,66 +101,54 @@ export class SiteEditor {
    * While it is not empty the editor's copy may be out of date, so every change is refused
    * without being sent until `retry` fetches the site.
    */
-  stale = $state("");
+  get stale(): string {
+    return this.changes.stale;
+  }
+
+  /** Whether the last change was refused because the site changed meanwhile, and can be made again. */
+  get repeatable(): boolean {
+    return this.changes.repeatable;
+  }
 
   /** Fetch the site, or say why it could not be fetched. */
   async load(): Promise<void> {
     try {
       this.site = await this.api.site(this.id);
     } catch (failure) {
-      this.error = errorMessage(failure);
-    }
-  }
-
-  /**
-   * Fetch the site again. A selection whose device, row or panel has gone selects nothing in
-   * the drawing and shows nothing in the inspector, and ids are never reused, so it is left.
-   * A failure is said in `stale`, which holds back every change until a fetch succeeds.
-   */
-  private async reload(): Promise<void> {
-    try {
-      this.site = await this.api.site(this.id);
-      this.stale = "";
-    } catch (failure) {
-      this.stale = errorMessage(failure);
+      this.failed = errorMessage(failure);
     }
   }
 
   /**
    * Fetch the site again after a fetch failed, once the changes before it are done; when it is
-   * fetched, the inspector takes the focus from the button that asked.
+   * fetched, the inspector takes the focus from the button that asked. A selection whose record
+   * has gone selects nothing in the drawing and shows nothing in the inspector, and ids are never
+   * reused, so it is left.
    */
   async retry(): Promise<void> {
-    await this.turns.run(() => this.reload());
-    if (this.stale === "") this.handoff("heading");
+    if (await this.changes.retry()) this.handoff("heading");
   }
 
   /**
    * Make a change once the changes before it are done, then fetch the site, so every derived
-   * value shown is the API's. A refused change is said in `error` until another change is asked
-   * for; one refused because the site changed meanwhile, because what it changes is gone, or
-   * because an order does not match, fetches the site too, so a retry starts from what is
-   * there. A change made whose fetch fails is still made: it answers as made, and `stale` says
-   * the site could not be fetched. Answers the change's own answer, or undefined when it was
-   * refused or held back.
+   * value shown is the API's (`ChangeRunner.run`). Answers the change's own answer, or undefined
+   * when it was refused or held back.
    */
-  async run<T>(change: () => Promise<T>): Promise<T | undefined> {
-    // Cleared as the change is queued, so a refusal of the change before it stays in view.
-    this.error = "";
+  run<T>(change: () => Promise<T>): Promise<T | undefined> {
     this.notice = "";
-    return this.turns.run(async () => {
-      if (this.stale) return undefined;
-      let answer: T;
-      try {
-        answer = await change();
-      } catch (failure) {
-        this.error = errorMessage(failure);
-        if (failure instanceof ApiError && (STALE.includes(failure.message) || failure.status === 404)) await this.reload();
-        return undefined;
-      }
-      await this.reload();
-      return answer;
-    });
+    return this.changes.run(change);
+  }
+
+  /**
+   * Make the last change refused because the site changed meanwhile again, as a function of the
+   * site as fetched since. The button that asked goes as the change is queued, so the inspector
+   * takes the focus.
+   */
+  async again(): Promise<void> {
+    this.notice = "";
+    const made = this.changes.again();
+    this.handoff("heading");
+    await made;
   }
 
   /**
@@ -368,9 +362,6 @@ export class SiteEditor {
     return this.site?.devices.filter((device) => device.row_id === rowId) ?? [];
   }
 }
-
-/** The refusals that mean the editor's copy of the site is out of date. */
-const STALE = ["site_changed", "bad_order"];
 
 /** The fields `change` sets on `current`. */
 function apply<R, B>(change: Change<R, B>, current: R): Partial<B> {

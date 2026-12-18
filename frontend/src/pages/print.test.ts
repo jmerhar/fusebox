@@ -474,7 +474,7 @@ describe("Print test page, door map and instructions", () => {
     await waitFor(() => expect(document.querySelector(".how")).toHaveTextContent("Main switch off."));
     expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ isolation_instructions: "Main switch off." });
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
-    expect(printPage).toHaveBeenCalledOnce();
+    await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
   });
 });
 
@@ -547,7 +547,7 @@ describe("Print while a change is saved", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Print" })).toHaveAttribute("aria-disabled", "false"));
     expect(printPage).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
-    expect(printPage).toHaveBeenCalledOnce();
+    await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
   });
 });
 
@@ -595,21 +595,67 @@ describe("Print failures", () => {
     }
   });
 
-  it("keeps the site it has when the reload fails too, and clears the message on the next success", async () => {
+  it("holds changes back when the fetch after a refusal fails too, until the site is fetched again", async () => {
     let failing = false;
-    await open({
+    const { calls } = await open({
       "GET /sites/3": () => (failing ? refuse(500, "boom") : WITH_SOURCES),
       "PUT /sites/3": () => (failing ? refuse(409, "site_changed") : { ...WITH_SOURCES, nudge_x_mm: 2 }),
     });
     failing = true;
-    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "3" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    const nudge = screen.getByLabelText("Printer nudge right (mm)");
+    await fireEvent.change(nudge, { target: { value: "3" } });
+    expect(await screen.findByText(/^Someone else changed this site meanwhile/)).toBeInTheDocument();
+    const stale = await screen.findByText(/^The site could not be fetched again/);
+    expect(stale).toHaveTextContent("Something went wrong (boom).");
     expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(1.5mm, -0.5mm)");
+    const puts = () => calls.filter((call) => call.method === "PUT").length;
+    await fireEvent.change(nudge, { target: { value: "2" } });
+    await waitFor(() => expect(nudge).toHaveValue(1.5));
+    expect(puts()).toBe(1);
 
     failing = false;
-    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "2" } });
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(2mm, -0.5mm)");
+    await fireEvent.click(screen.getByRole("button", { name: "Fetch it again" }));
+    await waitFor(() => expect(screen.queryByText(/^The site could not be fetched again/)).toBeNull());
+    await fireEvent.change(nudge, { target: { value: "2" } });
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(2mm, -0.5mm)"));
+    expect(puts()).toBe(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps a row's box as saved when the fetch after it fails, and offers to fetch the site again", async () => {
+    let fetched = 0;
+    await open({
+      "GET /sites/3": () => (++fetched > 1 ? refuse(500, "boom") : WITH_SOURCES),
+      "PUT /rows/11": { ...WITH_SOURCES.panels[0]!.rows[1]!, print: true },
+    });
+    const row = screen.getByLabelText<HTMLInputElement>("Hall · Row 2");
+    await fireEvent.click(row);
+    expect(await screen.findByText(/^The site could not be fetched again/)).toBeInTheDocument();
+    expect(row.checked).toBe(true);
+  });
+
+  it("makes a change refused because the site changed again, once fetched, from the site as it is then", async () => {
+    let revision = 4;
+    const { calls } = await open({
+      "GET /sites/3": () => ({ ...WITH_SOURCES, revision }),
+      "PUT /sites/3": (body: unknown) => {
+        if ((body as { revision: number }).revision === 4) {
+          revision = 7;
+          return refuse(409, "site_changed");
+        }
+        return { ...WITH_SOURCES, revision: 8, nudge_x_mm: 3 };
+      },
+    });
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "3" } });
+    const again = await screen.findByRole("button", { name: "Apply my change again" });
+    await fireEvent.click(again);
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(3mm, -0.5mm)"));
+    expect(calls.filter((call) => call.method === "PUT").map((call) => (call.body as { revision: number; nudge_x_mm: number }))).toMatchObject([
+      { revision: 4, nudge_x_mm: 3 },
+      { revision: 7, nudge_x_mm: 3 },
+    ]);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Print Farmhouse" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
