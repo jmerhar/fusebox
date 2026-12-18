@@ -23,7 +23,7 @@ The layout is a tidy tree, top down from each grid connection:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .topology import SOURCE_KINDS, Ref, Topology
@@ -39,12 +39,13 @@ BOX_WIDTH = 184.0
 BOX_HEIGHT = 72.0
 #: The horizontal distance between two columns' centres.
 SLOT = BOX_WIDTH + 40.0
-#: The space between two rows of boxes, where the lines between them run.
-GAP = 64.0
-#: The vertical distance between two rows' tops.
-ROW = BOX_HEIGHT + GAP
 #: The vertical distance between two leaves hung in one column.
-STACK = BOX_HEIGHT + 12.0
+STACK = BOX_HEIGHT + 8.0
+#: The vertical distance between two rows' tops: two leaves' worth, so every box's top lies on
+#: one grid of ``STACK`` and the drawing can be cut across between any two lines of it.
+ROW = 2 * STACK
+#: The space between two rows of boxes, where the lines between them run.
+GAP = ROW - BOX_HEIGHT
 #: How far a hung leaf sits right of its column, leaving room for the spine on its left.
 INDENT = 16.0
 #: Where the spine of hung leaves runs, right of the column's left edge.
@@ -145,6 +146,26 @@ class Diagram:
 
 
 @dataclass
+class _Frame:
+    """An element on the layout's walk: where its subtree starts, its children by how they are
+    drawn (as subtrees of their own, hung in a column beneath it, or beside it), and its
+    branches laid out so far: how many, their centre columns, and the next free column."""
+
+    ref: Ref
+    depth: int
+    start: float
+    branches: list[Ref]
+    hung: list[Ref]
+    beside: list[Ref]
+    next: int = 0
+    centres: list[float] = field(default_factory=list)
+    cursor: float = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.cursor = self.start
+
+
+@dataclass
 class _Spot:
     """An element's place before it is turned into coordinates: its column, row, and for a
     hung leaf its place in the column."""
@@ -187,33 +208,54 @@ class _Layout:
             or self.t.crossed_phases(ref)
         )
 
-    def place(self, ref: Ref, depth: int, start: float) -> tuple[float, float]:
-        """Lay out ``ref``'s subtree from column ``start``: its centre column, and the first
-        column after the subtree.
+    def place(self, root: Ref, start: float) -> float:
+        """Lay out ``root``'s subtree on the top row from column ``start``, and give the first
+        column after it.
 
-        Its branches come first, each a subtree of its own, then the column of its leaves;
-        ``ref`` is centred over them, and the sources beside it take the column after them.
+        Each element's branches come first, each a subtree of its own, then the column of its
+        leaves; the element is centred over them, and the sources beside it take the column
+        after them. The walk keeps its own stack, so a chain of any length is laid out.
         """
+        stack = [_Frame(root, 0, start, *self.split(root))]
+        while True:
+            frame = stack[-1]
+            if frame.next < len(frame.branches):
+                branch = frame.branches[frame.next]
+                stack.append(_Frame(branch, frame.depth + 1, frame.cursor, *self.split(branch)))
+                continue
+            centre, end = self.finish(frame)
+            stack.pop()
+            if not stack:
+                return end
+            parent = stack[-1]
+            parent.centres.append(centre)
+            parent.cursor = end
+            parent.next += 1
+
+    def split(self, ref: Ref) -> tuple[list[Ref], list[Ref], list[Ref]]:
+        """``ref``'s children in drawing order, as its branches, its hung leaves and the
+        sources beside it."""
         children = self.order(self.t.children(ref))
         beside = [child for child in children if self.beside(child)]
         hung = [child for child in children if child not in beside and self.hangs(child)]
         branches = [child for child in children if child not in beside and child not in hung]
-        cursor = start
-        centres: list[float] = []
-        for branch in branches:
-            centre, cursor = self.place(branch, depth + 1, cursor)
-            centres.append(centre)
-        if hung:
-            for index, leaf in enumerate(hung):
-                self.spots[leaf] = _Spot(cursor, depth + 1, "stack", index)
+        return branches, hung, beside
+
+    def finish(self, frame: _Frame) -> tuple[float, float]:
+        """Place an element whose branches are laid out, with its leaves and the sources beside
+        it: its centre column, and the first column after its subtree."""
+        cursor, centres = frame.cursor, frame.centres
+        if frame.hung:
+            for index, leaf in enumerate(frame.hung):
+                self.spots[leaf] = _Spot(cursor, frame.depth + 1, "stack", index)
             centres.append(cursor)
             cursor += 1
-        centre = (centres[0] + centres[-1]) / 2 if centres else start
-        self.spots[ref] = _Spot(centre, depth, "tree")
-        if beside:
+        centre = (centres[0] + centres[-1]) / 2 if centres else frame.start
+        self.spots[frame.ref] = _Spot(centre, frame.depth, "tree")
+        if frame.beside:
             column = max(cursor, centre + 1)
-            for index, source in enumerate(beside):
-                self.spots[source] = _Spot(column, depth, "beside", index)
+            for index, source in enumerate(frame.beside):
+                self.spots[source] = _Spot(column, frame.depth, "beside", index)
             cursor = column + 1
         return centre, max(cursor, centre + 1)
 
@@ -245,17 +287,17 @@ def layout(topology: Topology) -> Diagram:
     )
     cursor = 0.0
     for root in roots:
-        cursor = run.place(root, 0, cursor)[1]
+        cursor = run.place(root, cursor)
 
     boxes = {ref: Box(ref, run.rect(spot), spot.placement) for ref, spot in run.spots.items()}
     edges = [_edge(topology, boxes, ref) for ref in boxes if ref not in roots]
-    regions = _regions(topology, boxes)
     every: list[Ref] = [
         *(("device", device.id) for device in topology.rail_order()),
         *run.order([("node", ident) for ident in topology.nodes]),
     ]
     order = {ref: index for index, ref in enumerate(every)}
     drawn = sorted(boxes.values(), key=lambda box: order[box.ref])
+    regions = _regions(topology, boxes, [box.ref for box in drawn])
     rects = [box.rect for box in drawn] + [edge.label for edge in edges if edge.label]
     return Diagram(
         width=max((rect.x + rect.width for rect in rects), default=0.0) + MARGIN,
@@ -319,14 +361,14 @@ def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float],
     return tuple(kept)
 
 
-def _regions(topology: Topology, boxes: dict[Ref, Box]) -> list[Region]:
+def _regions(topology: Topology, boxes: dict[Ref, Box], order: list[Ref]) -> list[Region]:
     """The shaded regions over what each drawn backup unit keeps supplied: one over what hangs
     below it, one over the sources beside it. Columns belong to one subtree each, so neither
     covers anything the unit does not supply."""
     regions: list[Region] = []
-    units = sorted(
-        ref for ref in boxes if ref[0] == "node" and topology.nodes[ref[1]].kind == "backup_unit"
-    )
+    units = [
+        ref for ref in order if ref[0] == "node" and topology.nodes[ref[1]].kind == "backup_unit"
+    ]
     for unit in units:
         behind = [box for ref, box in boxes.items() if unit in topology.upstream(ref)]
         beside = [

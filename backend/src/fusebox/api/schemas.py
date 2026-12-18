@@ -480,6 +480,8 @@ class DiagramRect(BaseModel):
 
 
 class DiagramPoint(BaseModel):
+    """A point of a line in the diagram, in CSS pixels."""
+
     x: float
     y: float
 

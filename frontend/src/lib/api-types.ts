@@ -1089,7 +1089,10 @@ export interface components {
             /** Width */
             width: number;
         };
-        /** DiagramPoint */
+        /**
+         * DiagramPoint
+         * @description A point of a line in the diagram, in CSS pixels.
+         */
         DiagramPoint: {
             /** X */
             x: number;

@@ -1000,6 +1000,7 @@
         "type": "object"
       },
       "DiagramPoint": {
+        "description": "A point of a line in the diagram, in CSS pixels.",
         "properties": {
           "x": {
             "title": "X",

@@ -16,7 +16,7 @@ from helpers import Builder, ok, refused
 from test_topology import D, Farmhouse, Installation, N, dev, node
 from test_topology import farmhouse as farmhouse  # the fixture, shared
 
-from fusebox.diagram import BOX_HEIGHT, MARGIN, Diagram, Rect, layout
+from fusebox.diagram import BOX_HEIGHT, MARGIN, STACK, TOP, Diagram, Rect, layout
 from fusebox.topology import Ref, Topology
 
 #: Every element of the farmhouse that is a node; everything else in its ids is a device.
@@ -110,6 +110,8 @@ def problems(topology: Topology, diagram: Diagram) -> list[str]:
     }:
         found.append("the lines are not the supply links")
     for ref, rect in drawn.items():
+        if (rect.y - TOP) % STACK:
+            found.append(f"{ref} is off the grid every box's top lies on")
         shaded = any(region.rect.contains(rect) for region in diagram.regions)
         if shaded != topology.backed_up(ref):
             found.append(f"{ref} is {'' if shaded else 'not '}shaded")
@@ -199,8 +201,8 @@ def random_site(seed: int) -> Installation:
         s.device(rows[0], used[rows[0]], "breaker")
         s.node("inverter", supply_node_id=s.node("switch", name="Loose"))
     if rng.random() < 0.3:
-        first = s.node("switch", name="Loop", supply_node_id=len(s.nodes) + 2)
-        s.node("switch", name="Loop", supply_node_id=first)
+        first = s.node("switch", name="Loop A", supply_node_id=len(s.nodes) + 2)
+        s.node("switch", name="Loop B", supply_node_id=first)
     return s
 
 
@@ -348,6 +350,37 @@ def test_any_site_is_drawn_without_anything_on_top_of_anything_else(seed: int) -
 
     assert problems(t, diagram) == []
     assert diagram == layout(random_site(seed).topology())
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_no_site_is_drawn_differently_for_the_order_it_was_made_in(seed: int) -> None:
+    site = random_site(seed)
+    before = layout(site.topology())
+    moved, new = renumbered(site, seed)
+    after = layout(moved.topology())
+
+    assert [(new[b.ref], b.rect, b.placement) for b in before.boxes] == [
+        (b.ref, b.rect, b.placement) for b in after.boxes
+    ]
+    assert [(new[e.child], e.points, e.label) for e in before.edges] == [
+        (e.child, e.points, e.label) for e in after.edges
+    ]
+    assert [(new[node(r.backup_unit)], r.rect) for r in before.regions] == [
+        (node(r.backup_unit), r.rect) for r in after.regions
+    ]
+    assert [new[ref] for ref in before.unconnected] == list(after.unconnected)
+
+
+def test_a_chain_of_any_length_is_laid_out() -> None:
+    s = Installation()
+    row = s.row(s.panel(), 200)
+    previous = {"supply_node_id": s.node("grid")}
+    for position in range(3000):
+        previous = {"supply_device_id": s.device(row, position, "isolator", **previous)}
+    diagram = layout(s.topology())
+
+    assert len(diagram.boxes) == 3001
+    assert diagram.height > 2999 * 2 * STACK
 
 
 def test_the_checks_catch_a_broken_drawing(farmhouse: Farmhouse) -> None:
