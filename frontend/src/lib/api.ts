@@ -150,6 +150,10 @@ export class Api extends ApiClient {
   addPasskey = (label: string, credential: unknown) =>
     this.request<Passkey>("POST", "/auth/passkeys", { label, credential });
   removePasskey = (id: number) => this.request<void>("DELETE", `/auth/passkeys/${id}`);
+  /** The account's logged-in browsers, this one marked `current`. */
+  sessions = () => this.request<SessionOut[]>("GET", "/auth/sessions");
+  /** Log a browser of the account out. */
+  endSession = (id: number) => this.request<void>("DELETE", `/auth/sessions/${id}`);
   passkeyLoginOptions = () => this.request<Record<string, unknown>>("POST", "/auth/passkey-login/options");
   passkeyLogIn = (credential: unknown) => this.request<Me>("POST", "/auth/passkey-login", { credential });
 

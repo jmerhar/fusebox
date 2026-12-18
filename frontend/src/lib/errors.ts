@@ -70,5 +70,21 @@ export function errorMessage(failure: unknown, where: (path: Path) => string = f
       return place ? `${BY_CODE[failure.message]!} It is at ${place}.` : BY_CODE[failure.message]!;
     }
   }
+  // A DOMException, which is not an Error in every browser.
+  const name = failure !== null && typeof failure === "object" ? (failure as { name?: unknown }).name : undefined;
+  if (typeof name === "string" && Object.hasOwn(BY_BROWSER, name)) return BY_BROWSER[name]!;
   return `Something went wrong (${failure instanceof Error ? failure.message : String(failure)}).`;
 }
+
+/**
+ * The sentence for a passkey request the browser refused, by the DOMException's name; the
+ * person dismissing a request (NotAllowedError, AbortError) is not said at all where jigkit can
+ * tell, and is explained here where it cannot.
+ */
+const BY_BROWSER: Record<string, string> = {
+  SecurityError: "Passkeys cannot be used at this address; open the app at its name (such as localhost) rather than an IP address.",
+  NotAllowedError: "The passkey request was cancelled or took too long; try again.",
+  AbortError: "The passkey request was cancelled.",
+  InvalidStateError: "This device already has a passkey here.",
+  NotSupportedError: "This browser or device cannot make a passkey.",
+};

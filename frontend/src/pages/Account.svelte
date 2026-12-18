@@ -1,10 +1,11 @@
 <script lang="ts">
   import { PasskeyList } from "@jmerhar/jigkit/auth/svelte";
-  import type { Authenticator } from "@jmerhar/jigkit/passkeys";
-  import { onMount } from "svelte";
-  import type { Api, Me, Passkey } from "../lib/api";
+  import { deviceName, type Authenticator } from "@jmerhar/jigkit/passkeys";
+  import { onMount, tick } from "svelte";
+  import type { Api, Me, Passkey, SessionOut } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
+  import { LIMITS } from "../lib/limits";
   import { preferences } from "../lib/preferences.svelte";
   import { chooseTheme } from "../lib/theme";
 
@@ -15,6 +16,9 @@
   let current = $state("");
   let next = $state("");
   let passkeys = $state<Passkey[]>([]);
+  let sessions = $state<SessionOut[]>([]);
+  /** The heading of the logged-in browsers, which takes the focus from a button that goes. */
+  let sessionsHeading = $state<HTMLElement>();
   let error = $state("");
   let notice = $state("");
 
@@ -49,33 +53,68 @@
     }
   }
 
+  /** A logged-in browser in words: its kind of device and browser, from what it said it was. */
+  function browser(session: SessionOut): string {
+    const agent = session.user_agent;
+    const name = /Edg\//.test(agent)
+      ? "Edge"
+      : /Firefox\//.test(agent)
+        ? "Firefox"
+        : /Chrome\//.test(agent)
+          ? "Chrome"
+          : /Safari\//.test(agent)
+            ? "Safari"
+            : "";
+    const device = deviceName(agent, "");
+    return [name, device].filter(Boolean).join(" on ") || "An unknown browser";
+  }
+
+  /** Log another browser out; the focus goes to the list's heading, since its button goes with it. */
+  async function end(session: SessionOut): Promise<void> {
+    try {
+      await api.endSession(session.id);
+      sessions = sessions.filter((each) => each.id !== session.id);
+      done(`Logged out ${browser(session)}.`);
+      await tick();
+      sessionsHeading?.focus();
+    } catch (failure) {
+      failed(failure);
+    }
+  }
+
   onMount(async () => {
     try {
-      passkeys = await api.passkeys();
+      [passkeys, sessions] = await Promise.all([api.passkeys(), api.sessions()]);
     } catch (failure) {
       failed(failure);
     }
   });
 </script>
 
+<svelte:head><title>Account · Fusebox</title></svelte:head>
+
 <h1>Account</h1>
-{#if error}<p role="alert">{error}</p>{/if}
-{#if notice}<p role="status">{notice}</p>{/if}
+{#if error}<p role="alert" class="alert bad">{error}</p>{/if}
+<p role="status" class:alert={notice !== ""} class:ok={notice !== ""}>{notice}</p>
 
 <form class="card" onsubmit={save}>
-  <label>Name<input bind:value={name} required maxlength="100" autocomplete="name" /></label>
+  <label>Name<input bind:value={name} required maxlength={LIMITS.account.name} autocomplete="name" /></label>
+  <div class="actions">
+    <button type="submit">Save the name</button>
+  </div>
+</form>
+
+<div class="card">
+  <!-- Kept on this browser the moment it changes, apart from the account's own details. -->
   <label>
-    Theme
+    Theme on this browser
     <select bind:value={preferences.theme} onchange={() => chooseTheme(preferences.theme)}>
       <option value="auto">As the device</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>
     </select>
   </label>
-  <div class="actions">
-    <button type="submit">Save</button>
-  </div>
-</form>
+</div>
 
 <h2>Password</h2>
 <form class="card" onsubmit={changePassword}>
@@ -107,3 +146,22 @@
   {errorMessage}
   {authenticator}
 />
+
+<h2 tabindex="-1" bind:this={sessionsHeading}>Logged-in browsers</h2>
+<ul class="list">
+  {#each sessions as session (session.id)}
+    <li>
+      <span class="what">
+        <span>{browser(session)}</span>
+        <small>Logged in {moment(session.created_at)}, last seen {moment(session.last_seen_at)}</small>
+      </span>
+      {#if session.current}
+        <span class="tag accent">This browser</span>
+      {:else}
+        <button type="button" class="link" aria-label="Log out {browser(session)}, last seen {moment(session.last_seen_at)}" onclick={() => end(session)}
+          >Log out</button
+        >
+      {/if}
+    </li>
+  {/each}
+</ul>

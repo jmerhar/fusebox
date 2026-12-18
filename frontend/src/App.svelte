@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LoginForm, PasskeyOffer, SetupForm } from "@jmerhar/jigkit/auth/svelte";
   import { AppNav, type NavSwitch } from "@jmerhar/jigkit/nav/svelte";
-  import { browserAuthenticator, type Authenticator } from "@jmerhar/jigkit/passkeys";
+  import type { Authenticator } from "@jmerhar/jigkit/passkeys";
   import CircleUser from "@lucide/svelte/icons/circle-user";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import HousePlug from "@lucide/svelte/icons/house-plug";
@@ -13,31 +13,32 @@
   import { onMount } from "svelte";
   import { Api, ApiError, type Me } from "./lib/api";
   import { errorMessage } from "./lib/errors";
-  import { memory } from "./lib/passkeys";
+  import { appAuthenticator, memory } from "./lib/passkeys";
   import { preferences } from "./lib/preferences.svelte";
   import { chooseTheme, type Theme } from "./lib/theme";
+  import NotFound from "./components/NotFound.svelte";
   import Account from "./pages/Account.svelte";
   import Diagram from "./pages/Diagram.svelte";
   import Print from "./pages/Print.svelte";
   import Site from "./pages/Site.svelte";
   import Sites from "./pages/Sites.svelte";
 
-  let { api = new Api(), authenticator = browserAuthenticator }: { api?: Api; authenticator?: Authenticator } =
-    $props();
+  let { api = new Api(), authenticator = appAuthenticator() }: { api?: Api; authenticator?: Authenticator } = $props();
 
   /** What the app is showing. */
   let stage = $state<"loading" | "setup" | "login" | "ready" | "error">("loading");
   type Page =
-    | { name: "sites" }
+    | { name: "sites" | "account" | "missing" }
     | { name: "site"; id: number; select: string | null }
-    | { name: "print" | "diagram"; id: number }
-    | { name: "account" };
+    | { name: "print" | "diagram"; id: number };
   /** The page shown, from the address: #/account, #/sites/<id>[/print|/diagram], or the list of
-   * sites. The editor's address may name what to select: #/sites/<id>?select=device:<id>. */
+   * sites at #/ (or no address); anything else is not a page here. The editor's address may name
+   * what to select: #/sites/<id>?select=device:<id>. */
   function pageOf(hash: string): Page {
+    if (hash === "" || hash === "#" || hash === "#/") return { name: "sites" };
     if (hash === "#/account") return { name: "account" };
     const site = /^#\/sites\/(\d+)(?:\/(print|diagram))?(?:\?(.*))?$/.exec(hash);
-    if (!site) return { name: "sites" };
+    if (!site) return { name: "missing" };
     const id = Number(site[1]);
     if (site[2] === "print" || site[2] === "diagram") return { name: site[2], id };
     return { name: "site", id, select: new URLSearchParams(site[3] ?? "").get("select") };
@@ -46,6 +47,17 @@
   let me = $state<Me | null>(null);
   let problem = $state("");
   let offerPasskey = $state(false);
+
+  /**
+   * Show the login form after a request was refused because the session ended (logged out
+   * elsewhere, or expired); the address is kept, so logging in again goes back to the same page.
+   */
+  function signedOut(): void {
+    if (stage !== "ready") return;
+    me = null;
+    offerPasskey = false;
+    stage = "login";
+  }
 
   async function start(): Promise<void> {
     try {
@@ -95,16 +107,22 @@
   onMount(() => {
     const follow = () => (page = pageOf(location.hash));
     addEventListener("hashchange", follow);
+    api.signedOut = signedOut;
     void start();
     return () => removeEventListener("hashchange", follow);
   });
 </script>
 
+<svelte:head>
+  {#if stage === "setup"}<title>Welcome · Fusebox</title>{:else if stage === "login"}<title>Log in · Fusebox</title>{/if}
+</svelte:head>
+
 {#if stage === "loading"}
-  <p class="muted centre">Loading…</p>
+  <main><p class="muted centre">Loading…</p></main>
 {:else if stage === "error"}
-  <p role="alert" class="centre">The app could not start: {problem}</p>
+  <main><p role="alert" class="alert bad centre">The app could not start: {problem}</p></main>
 {:else if stage === "setup"}
+  <main>
   <SetupForm
     labels={{
       heading: "Welcome",
@@ -123,7 +141,9 @@
     {errorMessage}
     onDone={loggedIn}
   />
+  </main>
 {:else if stage === "login"}
+  <main>
   <LoginForm
     title="Fusebox"
     labels={{
@@ -152,11 +172,12 @@
       loggedIn();
     }}
   />
+  </main>
 {:else if me}
   <AppNav
     brand="Fusebox"
     home="#/"
-    pages={[{ label: "Sites", href: "#/", icon: HousePlug, current: page.name !== "account" }]}
+    pages={[{ label: "Sites", href: "#/", icon: HousePlug, current: page.name !== "account" && page.name !== "missing" }]}
     account={{
       name: me.name,
       icon: CircleUser,
@@ -189,8 +210,10 @@
       {#key page.id}<Print {api} id={page.id} />{/key}
     {:else if page.name === "diagram"}
       {#key page.id}<Diagram {api} id={page.id} />{/key}
-    {:else}
+    {:else if page.name === "account"}
       <Account {api} {authenticator} bind:me={me} />
+    {:else}
+      <NotFound />
     {/if}
   </main>
 {/if}

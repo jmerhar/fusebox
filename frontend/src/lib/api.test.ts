@@ -17,6 +17,8 @@ describe("Api", () => {
     await api.passkeyOptions();
     await api.addPasskey("Phone", { id: "c" });
     await api.removePasskey(3);
+    await api.sessions();
+    await api.endSession(5);
     await api.passkeyLoginOptions();
     await api.passkeyLogIn({ id: "c" });
     await api.sites();
@@ -37,6 +39,8 @@ describe("Api", () => {
       "POST /auth/passkeys/options",
       "POST /auth/passkeys",
       "DELETE /auth/passkeys/3",
+      "GET /auth/sessions",
+      "DELETE /auth/sessions/5",
       "POST /auth/passkey-login/options",
       "POST /auth/passkey-login",
       "GET /sites",

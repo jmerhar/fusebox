@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 function account(answers: Record<string, unknown>) {
-  const { api, calls } = fakeApi({ "GET /auth/passkeys": [], ...answers });
+  const { api, calls } = fakeApi({ "GET /auth/passkeys": [], "GET /auth/sessions": [], ...answers });
   render(Account, { api, authenticator: fakeAuthenticator(), me: ME });
   return { calls };
 }
@@ -18,7 +18,7 @@ describe("Account", () => {
   it("saves the name", async () => {
     const { calls } = account({ "PUT /account": { ...ME, name: "Ana Silva" } });
     await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Ana Silva" } });
-    await fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    await fireEvent.submit(screen.getByRole("button", { name: "Save the name" }).closest("form")!);
 
     expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
     expect(calls.find((call) => call.method === "PUT")!.body).toEqual({ name: "Ana Silva" });
@@ -26,7 +26,7 @@ describe("Account", () => {
 
   it("chooses a theme on this browser", async () => {
     account({});
-    await fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "dark" } });
+    await fireEvent.change(screen.getByLabelText("Theme on this browser"), { target: { value: "dark" } });
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
@@ -62,7 +62,7 @@ describe("Account", () => {
 
   it("says why the account could not be saved", async () => {
     account({ "PUT /account": refuse(422, "invalid") });
-    await fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    await fireEvent.submit(screen.getByRole("button", { name: "Save the name" }).closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
   });
 
@@ -82,6 +82,27 @@ describe("Account", () => {
     await waitFor(() => expect(screen.queryByText("Phone")).not.toBeInTheDocument());
     expect(calls.some((call) => call.method === "DELETE" && call.path === "/auth/passkeys/1")).toBe(true);
     vi.restoreAllMocks();
+  });
+
+  it("lists the logged-in browsers, and logs another one out", async () => {
+    const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+    const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+    const { calls } = account({
+      "GET /auth/sessions": [
+        { id: 7, created_at: "2026-12-01T10:00:00Z", last_seen_at: "2026-12-18T11:00:00Z", user_agent: chrome, current: true },
+        { id: 8, created_at: "2026-11-02T10:00:00Z", last_seen_at: "2026-12-10T09:00:00Z", user_agent: phone, current: false },
+        { id: 9, created_at: "2026-11-02T10:00:00Z", last_seen_at: "2026-12-10T09:00:00Z", user_agent: "curl/8.0", current: false },
+      ],
+      "DELETE /auth/sessions/8": undefined,
+    });
+    expect(await screen.findByText("Chrome on Mac")).toBeInTheDocument();
+    expect(screen.getByText("This browser")).toBeInTheDocument();
+    expect(screen.getByText("An unknown browser")).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: /^Log out Safari on iPhone/ }));
+    await waitFor(() => expect(screen.queryByText("Safari on iPhone")).not.toBeInTheDocument());
+    expect(calls.some((call) => call.method === "DELETE" && call.path === "/auth/sessions/8")).toBe(true);
+    expect(screen.getByRole("status")).toHaveTextContent("Logged out Safari on iPhone.");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logged-in browsers" }));
   });
 
   it("explains a passkey that could not be added", async () => {

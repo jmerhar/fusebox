@@ -60,6 +60,10 @@
   onMount(() => void editor.load());
 </script>
 
+<svelte:head>
+  {#if editor.site}<title>{editor.site.name} · Fusebox</title>{/if}
+</svelte:head>
+
 <p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/diagram">Wiring diagram</a></p>
 {#if editor.error}
   <div role="alert" class="alert bad editor-alert">

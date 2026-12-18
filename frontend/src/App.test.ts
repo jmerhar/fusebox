@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, describe, expect, it } from "vitest";
 import App from "./App.svelte";
 import { DIAGRAM, DIAGRAM_SITE } from "./diagram-testing";
+import { appAuthenticator } from "./lib/passkeys";
 import { ME, SITE, SITE_DETAIL, fakeApi, fakeAuthenticator, refuse } from "./testing";
 
 afterEach(() => {
@@ -251,5 +252,72 @@ describe("starting", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That took too long; try again.");
     await fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Set it up" })).not.toBeInTheDocument());
+  });
+});
+
+describe("addresses and sessions", () => {
+  it("shows a page that says so for an address it does not have, with the way back", async () => {
+    location.hash = "#/nowhere";
+    const { api } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": ME, "GET /sites": [] });
+    render(App, { api, authenticator: fakeAuthenticator() });
+    expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
+    expect(document.title).toBe("Not found · Fusebox");
+    await fireEvent.click(screen.getByRole("link", { name: "All sites" }));
+    location.hash = "#/";
+    expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument();
+    expect(document.title).toBe("Sites · Fusebox");
+  });
+
+  it("names each page in the browser's title", async () => {
+    location.hash = "#/sites/3";
+    const { api } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": ME, "GET /sites/3": SITE_DETAIL, "GET /auth/passkeys": [], "GET /auth/sessions": [] });
+    render(App, { api, authenticator: fakeAuthenticator() });
+    await screen.findByRole("heading", { name: "Farmhouse" });
+    expect(document.title).toBe("Farmhouse · Fusebox");
+    location.hash = "#/account";
+    await screen.findByRole("heading", { name: "Account" });
+    expect(document.title).toBe("Account · Fusebox");
+  });
+
+  it("shows the login form when the session has ended, and the same page once logged in again", async () => {
+    let ended = false;
+    location.hash = "#/sites/3";
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": () => (ended ? refuse(401, "not_authenticated") : SITE_DETAIL),
+      "POST /sites/3/undo": () => ((ended = true), refuse(401, "not_authenticated")),
+      "POST /auth/login": () => ((ended = false), ME),
+    });
+    render(App, { api, authenticator: fakeAuthenticator() });
+    await fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(document.querySelector("main")).not.toBeNull();
+    expect(document.title).toBe("Log in · Fusebox");
+    await fill("Username", "ana");
+    await fill("Password", "correct horse battery");
+    await fireEvent.submit(screen.getByRole("button", { name: "Log in" }).closest("form")!);
+    expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
+  });
+
+  it("offers no passkey at an IP address, and says nothing when waiting in the autofill fails", async () => {
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": refuse(401, "not_authenticated"),
+      "POST /auth/passkey-login/options": { challenge: "c" },
+    });
+    const refusing = fakeAuthenticator({
+      autofill: async () => true,
+      authenticate: async () => Promise.reject(new DOMException("127.0.0.1 is an invalid domain", "SecurityError")),
+    });
+    const { unmount } = render(App, { api, authenticator: appAuthenticator(refusing, { hostname: "127.0.0.1", secure: true }) });
+    await screen.findByRole("heading", { name: "Log in" });
+    expect(screen.queryByRole("button", { name: "Log in with a passkey" })).not.toBeInTheDocument();
+    unmount();
+
+    render(App, { api, authenticator: appAuthenticator(refusing, { hostname: "localhost", secure: true }) });
+    await screen.findByRole("button", { name: "Log in with a passkey" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

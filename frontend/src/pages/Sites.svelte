@@ -211,6 +211,8 @@
   onMount(load);
 </script>
 
+<svelte:head><title>Sites · Fusebox</title></svelte:head>
+
 <h1>Sites</h1>
 {#if error || changes.error}<p role="alert" class="alert bad">{error || changes.error}</p>{/if}
 {#if changes.stale}
