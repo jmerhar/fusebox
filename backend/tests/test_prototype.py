@@ -3,6 +3,7 @@ shape, every circuit placed where its cells say, the guesses made from the devic
 supply links its RCDs give, and the report of what could not be carried over."""
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -259,15 +260,15 @@ class TestSmallFiles:
         huge = "9" * 5000
         text = data_file(
             [
-                circuit(f"RCD {huge}", f"Brightline RCD {huge} A {huge} mA"),
+                circuit(f"RCD {huge}", f"Brightline RCD {huge} mA"),
                 circuit("A1", prot=f"RCD {huge}"),
-                circuit("A2", prot="RCD 1234567"),
+                circuit("A2", f"Brightline {huge} A", prot="RCD 1234567"),
             ],
             [{"cells": f"RCD {huge}*2, A1, A2"}],
         )
         site, report = await imported_site(client, text)
         rcd, a1, a2 = site["devices"]
-        assert (rcd["kind"], rcd["rating"], rcd["sensitivity_ma"]) == ("rcd", "", None)
+        assert (rcd["kind"], rcd["sensitivity_ma"], a2["rating"]) == ("rcd", None, "")
         assert rcd["label"] == f"RCD {huge}"[:20]
         assert a1["supply_device_id"] is a2["supply_device_id"] is None
         unfed = "which is not another of the file's RCDs; set what it is fed from in the editor."
@@ -314,6 +315,17 @@ class TestSmallFiles:
             "A1: protected by “Own”, which is not another of the file's RCDs; set what it is fed "
             "from in the editor.",
         ]
+
+    async def test_hostile_cells_and_protection_are_read_in_linear_time(self, client, user) -> None:
+        # Spaces between an id and something that is not a span, and brackets that never
+        # close, are what a pattern that backtracks takes quadratic time over.
+        circuits = [circuit(f"A{i}", prot="(" * 10_000) for i in range(20)]
+        row = ", ".join([*(f"A{i}" for i in range(20)), "B" + " " * 50_000 + "C"])
+        text = data_file(circuits, [{"cells": row}])
+        started = time.perf_counter()
+        site, _ = await imported_site(client, text)
+        assert time.perf_counter() - started < 0.5
+        assert len(site["devices"]) == 20
 
     async def test_a_label_that_would_be_its_number_under_the_rules_is_dropped(
         self, client, user
@@ -368,6 +380,10 @@ class TestRefusals:
         for span in ("9" * 5000, "1000000"):
             text = data_file([circuit("A1")], [{"cells": f"A1*{span}"}])
             await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+
+    async def test_a_circuit_field_too_long_to_read(self, client) -> None:
+        text = data_file([circuit("A1", "M" * 10_001)], [{"cells": "A1"}])
+        await self.refused(client, text, ["circuits", 0, "device"])
 
     async def test_data_nested_too_deep_to_read(self, client, monkeypatch) -> None:
         # How deep the parser gets before giving up depends on the stack it runs on, so the
@@ -440,10 +456,20 @@ def test_poles_are_read_from_the_text(device: str, expected: int) -> None:
 
 
 def test_cells_take_spans_and_gaps() -> None:
-    assert cells(" A1, B2 * 3 ,,_, -*2, C3*0 ") == [
+    assert cells(" A1, B2 * 3 ,,_, -*2, C3*0 , a*b*2, x*, 7") == [
         ("A1", 1),
         ("B2", 3),
         ("_", 1),
         ("-", 2),
         ("C3", 1),
+        ("a*b", 2),
+        ("x*", 1),
+        ("7", 1),
     ]
+
+
+def test_cells_are_read_in_linear_time() -> None:
+    hostile = "A" + " " * 50_000 + "B"
+    started = time.perf_counter()
+    assert cells(hostile) == [(hostile, 1)]
+    assert time.perf_counter() - started < 0.25

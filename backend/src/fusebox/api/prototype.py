@@ -17,9 +17,9 @@ same. Anything else is left for the owner to set in the editor, and said in the 
 import json
 import re
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from pydantic.fields import FieldInfo
 
 from ..models import DEFAULT_PHASE_NAMES
@@ -30,8 +30,6 @@ from .schemas import DeviceFields, PanelFields, RowFields
 
 #: What precedes the object in the file.
 ASSIGNMENT = re.compile(r"window\.METERKAST_DATA\s*=\s*")
-#: A cell: a circuit's id, and its span after a star.
-SPAN = re.compile(r"^(.*?)\s*\*\s*(\d+)$")
 #: The most digits a number in the file is read with; a longer one is no RCD's number, rating or
 #: sensitivity, and a span that long is wider than any rail.
 DIGITS = 6
@@ -48,6 +46,10 @@ CURVE = re.compile(r"\b([BCD])\s?(\d{1,2})\b")
 AMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?A\b")
 MILLIAMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?mA\b", re.IGNORECASE)
 POLES = re.compile(r"\b([1-4])\s?-?\s?pole\b|\b([1-4])P\b", re.IGNORECASE)
+#: What the prototype takes out of ``prot`` before reading it: each bracketed aside.
+BRACKETED = re.compile(r"\([^()]*\)")
+#: The longest text a circuit's field may hold; the API keeps less, and the rest is cut.
+CIRCUIT_TEXT = 10_000
 #: Text the prototype writes for "nothing here".
 NOTHING = frozenset({"", "-"})
 NO_LABEL = "(no label)"
@@ -62,16 +64,20 @@ class Lenient(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+#: One of a circuit's fields.
+CircuitText = Annotated[str, StringConstraints(max_length=CIRCUIT_TEXT)]
+
+
 class Circuit(Lenient):
     """One of the file's circuits."""
 
-    id: str
-    current: str = ""
-    name: str = ""
-    details: str = ""
-    device: str = ""
-    prot: str = ""
-    phase: str = ""
+    id: CircuitText
+    current: CircuitText = ""
+    name: CircuitText = ""
+    details: CircuitText = ""
+    device: CircuitText = ""
+    prot: CircuitText = ""
+    phase: CircuitText = ""
 
 
 class RowLayout(Lenient):
@@ -127,18 +133,18 @@ def parse(text: str) -> Prototype:
 
 def cells(text: str) -> list[tuple[str, int]]:
     """A row's cells as (id, span), as the prototype reads them: a span of at least 1."""
-    parsed = []
-    for cell in (part.strip() for part in text.split(",")):
-        if not cell:
-            continue
-        spanned = SPAN.match(cell)
-        if spanned:
-            count = spanned.group(2)
-            span = max(1, int(count)) if len(count) <= DIGITS else BEYOND_ANY_RAIL
-            parsed.append((spanned.group(1).strip(), span))
-        else:
-            parsed.append((cell, 1))
-    return parsed
+    return [cell_span(cell) for cell in (part.strip() for part in text.split(",")) if cell]
+
+
+def cell_span(cell: str) -> tuple[str, int]:
+    """One cell as (id, span): a span is the digits after the last star, with spaces around
+    them allowed; a cell without one spans a module."""
+    ident, star, count = cell.rpartition("*")
+    count = count.strip()
+    if not star or not count.isdecimal():
+        return cell, 1
+    span = max(1, int(count)) if len(count) <= DIGITS else BEYOND_ANY_RAIL
+    return ident.strip(), span
 
 
 def guess_kind(ident: str, device: str) -> str:
@@ -372,7 +378,7 @@ class Mapper:
                 rcds.setdefault(number, device)
         for device in placed.values():
             circuit: Circuit = device["_circuit"]
-            prot = re.sub(r"\(.*?\)", "", circuit.prot).strip()
+            prot = BRACKETED.sub("", circuit.prot).strip()
             number = rcd_number(prot, RCD_PROT)
             supply = rcds.get(number) if number is not None else None
             if supply is not None and supply is not device:
