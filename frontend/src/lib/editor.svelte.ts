@@ -132,16 +132,18 @@ export class SiteEditor {
 
   /**
    * Make a change once the changes before it are done, then fetch the site, so every derived
-   * value shown is the API's. A refused change is said in `error`; one refused because the site
-   * changed meanwhile, because what it changes is gone, or because an order does not match,
-   * fetches the site too, so a retry starts from what is there. A change made whose fetch
-   * fails is still made: it answers as made, and `stale` says the site could not be fetched.
-   * Answers the change's own answer, or undefined when it was refused or held back.
+   * value shown is the API's. A refused change is said in `error` until another change is asked
+   * for; one refused because the site changed meanwhile, because what it changes is gone, or
+   * because an order does not match, fetches the site too, so a retry starts from what is
+   * there. A change made whose fetch fails is still made: it answers as made, and `stale` says
+   * the site could not be fetched. Answers the change's own answer, or undefined when it was
+   * refused or held back.
    */
   async run<T>(change: () => Promise<T>): Promise<T | undefined> {
+    // Cleared as the change is queued, so a refusal of the change before it stays in view.
+    this.error = "";
+    this.notice = "";
     return this.turn(async () => {
-      this.error = "";
-      this.notice = "";
       if (this.stale) return undefined;
       let answer: T;
       try {

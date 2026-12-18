@@ -630,6 +630,25 @@ describe("Changes in quick succession", () => {
     expect(writes()[3]!.body).toEqual({ position: null, modules: 14, label_height_mm: 40, print: true });
   });
 
+  it("still says why a change was refused when the next was made before its answer", async () => {
+    await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        if ((body as Device).position === 9) return refuse(422, "device_overlap");
+        state.site = changed(state.site, 21, body as Partial<Device>);
+        return state.site.devices[1];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    void fireEvent.input(field("First module"), { target: { value: "10" } });
+    void fireEvent.change(field("First module"));
+    void fireEvent.input(field("Rating"), { target: { value: "B20" } });
+    void fireEvent.change(field("Rating"));
+    await settle();
+    expect(await screen.findByRole("alert")).toHaveTextContent("That would overlap another device on the rail.");
+    expect(screen.getByLabelText("Rating of 1 Kitchen")).toHaveValue("B20");
+  });
+
   it("moves panels and rows from the order as the change before left it", async () => {
     const { writes, fetches } = await open((state) => ({
       "PUT /sites/3/panels/order": (body: unknown) => {
