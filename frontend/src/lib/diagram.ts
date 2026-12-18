@@ -280,18 +280,24 @@ export interface PrintPlan {
   pages: DiagramRect[];
 }
 
+/** How far a page's edge stays from a box it does not cut, in CSS pixels: clear of its outline. */
+export const CUT_GUTTER = 2;
+
 /**
- * Where to cut a length into parts no longer than `most`, preferring cuts between `spans`
- * (the extents of the boxes along that axis) so that no box is cut: the boundaries, from 0 to
- * `length`.
+ * Where to cut a length into parts at most `most` long, a gutter clear of every one of `spans`
+ * (the extents of the boxes along that axis) where possible: the boundaries, from 0 to `length`.
+ *
+ * Each cut is the furthest clean point in reach, which is the limit itself or a gutter before
+ * a box's start; where no point in reach is clean (a tree whose parents stand between their
+ * children's columns covers the whole width), it falls at the limit, through a box.
  */
 export function cuts(spans: [number, number][], length: number, most: number): number[] {
-  const inside = (at: number) => spans.some(([start, end]) => start < at && at < end);
+  const inside = (at: number) => spans.some(([start, end]) => start - CUT_GUTTER < at && at < end + CUT_GUTTER);
   const boundaries = [0];
   let start = 0;
   while (length - start > most) {
     const limit = start + most;
-    const candidates = [limit, ...spans.map(([begin]) => begin)].filter((at) => at > start && at <= limit && !inside(at));
+    const candidates = [limit, ...spans.map(([begin]) => begin - CUT_GUTTER)].filter((at) => at > start && at <= limit && !inside(at));
     const cut = candidates.length > 0 ? Math.max(...candidates) : limit;
     boundaries.push(cut);
     start = cut;
@@ -314,7 +320,7 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
     if (whole >= MIN_SCALE) {
       return { size, scale: Math.min(whole, MAX_SCALE), width, height, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
     }
-    // Boxes and phase labels are never cut where a cut between them will do: the layout puts
+    // Boxes and phase labels are cut only where no cut between them will do: the layout puts
     // every box's top on one grid, which leaves room to cut across between any two rows of it.
     const rects = [...diagram.boxes.map((box) => box.rect), ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))];
     const xs = cuts(

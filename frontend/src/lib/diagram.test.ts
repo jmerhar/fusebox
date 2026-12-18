@@ -1,9 +1,11 @@
 import { describe as group, expect, it } from "vitest";
 import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
+import tree from "../fixtures/binary-tree-diagram.json";
 import { device } from "../testing";
 import type { Diagram } from "./api";
 import {
   CHAR_WIDTH,
+  CUT_GUTTER,
   FONT,
   INSIDE,
   MAX_SCALE,
@@ -174,16 +176,63 @@ group("describing the drawn elements", () => {
 });
 
 group("printing", () => {
-  it("cuts a length only where no box is, and only when it must", () => {
+  it("cuts a length only where no box is, a gutter clear of it, and only when it must", () => {
+    expect(CUT_GUTTER).toBe(2);
     expect(cuts([[0, 10]], 50, 100)).toEqual([0, 50]);
-    // The cut falls at the start of the box that would not fit, not through it.
-    expect(cuts([[0, 40], [50, 90], [100, 140]], 140, 70)).toEqual([0, 50, 100, 140]);
+    // The cut falls a gutter before the box that would not fit, not through it.
+    expect(cuts([[0, 40], [50, 90], [100, 140]], 140, 70)).toEqual([0, 48, 98, 140]);
+    // Boxes closer than two gutters leave no clean cut between them.
+    expect(cuts([[0, 40], [43, 140]], 140, 60)).toEqual([0, 60, 120, 140]);
     // Where the limit falls in a gap, the cut is there.
     expect(cuts([[0, 40], [50, 90], [100, 140]], 140, 95)).toEqual([0, 95, 140]);
     // In a gap reaching past the limit, the cut is at the limit.
-    expect(cuts([[0, 40], [200, 240]], 240, 100)).toEqual([0, 100, 200, 240]);
+    expect(cuts([[0, 40], [200, 240]], 240, 100)).toEqual([0, 100, 198, 240]);
     // A box longer than a page is cut where it must be.
     expect(cuts([[0, 250]], 250, 100)).toEqual([0, 100, 200, 250]);
+  });
+
+  it("cuts through a box only where no clean cut is within a page's reach", () => {
+    /** Whether `at` lies a gutter clear of every span. */
+    const clean = (spans: [number, number][], at: number) => spans.every(([start, end]) => at <= start - CUT_GUTTER || at >= end + CUT_GUTTER);
+    /** Every way `cuts` must hold for these spans. */
+    const check = (spans: [number, number][], length: number, most: number) => {
+      const boundaries = cuts(spans, length, most);
+      expect(boundaries[0]).toBe(0);
+      expect(boundaries.at(-1)).toBe(length);
+      for (let index = 1; index < boundaries.length; index++) {
+        const [start, cut] = [boundaries[index - 1]!, boundaries[index]!];
+        expect(cut - start).toBeGreaterThan(0);
+        expect(cut - start).toBeLessThanOrEqual(most);
+        if (cut === length) continue;
+        // A clean cut is the furthest in reach; a cut through a box is where none was clean.
+        // Checked every half pixel.
+        const from = clean(spans, cut) ? cut + 0.5 : start + 0.5;
+        for (let at = from; at <= start + most; at += 0.5) expect(clean(spans, at)).toBe(false);
+      }
+      return boundaries;
+    };
+    // A tree whose parents stand between their children's columns, as the API lays it out: no
+    // clean cut down it once its first box starts, so every cut after that one falls at a
+    // page's full width.
+    const rects = (tree.boxes as Diagram["boxes"]).map((box) => box.rect);
+    expect(rects).toHaveLength(127);
+    const across = check(rects.map((r) => [r.x, r.x + r.width]), tree.width, 950);
+    const first = Math.min(...rects.map((r) => r.x)) - CUT_GUTTER;
+    expect(across[1]).toBe(first);
+    expect(across.slice(2, -1).every((cut, index) => cut === first + (index + 1) * 950)).toBe(true);
+    const down = check(rects.map((r) => [r.y, r.y + r.height]), tree.height, 600);
+    // Down it, every cut is clean: the rows' grid leaves room between any two lines.
+    expect(down.slice(1, -1).every((cut) => clean(rects.map((r) => [r.y, r.y + r.height]), cut))).toBe(true);
+    // And on made-up spans of every shape.
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let run = 0; run < 300; run++) {
+      const spans = Array.from({ length: 1 + Math.floor(random() * 12) }, (): [number, number] => {
+        const start = Math.floor(random() * 900);
+        return [start, start + 10 + Math.floor(random() * 200)];
+      });
+      check(spans, 1200, 150 + Math.floor(random() * 300));
+    }
   });
 
   it("prints a diagram that fits on one page, no larger than the largest scale", () => {

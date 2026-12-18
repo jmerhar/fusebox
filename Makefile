@@ -1,4 +1,4 @@
-.PHONY: install dev up down logs shell build test test-backend test-frontend coverage lint openapi \
+.PHONY: install dev up down logs shell build test test-backend test-frontend coverage fixtures lint openapi \
         contract check migrate revision release clean
 
 VENV := backend/.venv
@@ -50,6 +50,9 @@ test-frontend: ## Type-check the interface and run its suite
 
 coverage: ## Run both suites with coverage and print the combined summary
 	bin/coverage.sh --format md
+
+fixtures: ## Rewrite the interface's fixtures of the API's answers from the backend
+	FUSEBOX_WRITE_FIXTURES=1 bin/test-backend.sh -q tests/test_fixtures.py
 
 lint: ## ShellCheck, ruff, the lockfile, versions, compose files, and ESLint on the interface
 	.devtools/bin/lint.sh

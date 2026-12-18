@@ -91,6 +91,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/pan.ts   dragging a scrolled view around
   src/testing.ts   a stand-in API answering by method and path, and a sample site
   src/diagram-testing.ts  a sample site with supply links and its laid-out diagram
+  src/fixtures/    the API's answers for made-up sites, written by `make fixtures` and checked
+                   against the backend by test_fixtures.py
   openapi.json     the API's schema, committed so `make contract` can prove it current
 bin/               the scripts the Makefile and CI run that are fusebox's own
 devtools.toml      the shared scripts fetched from jmerhar/devtools into .devtools/ (gitignored)
@@ -309,7 +311,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
   it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
   0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
-  at that scale, cut between boxes, and leaves out pages with nothing on them. The page sets
+  at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree whose
+  parents stand between their children's columns can leave no clean cut down it, and is then
+  cut at the page's full width), and leaves out pages with nothing on them. The page sets
   `@page` with a stylesheet it adds to the head while it is open.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
@@ -324,6 +328,7 @@ make test           # both suites; ARGS=... passes through to pytest or vitest
 make coverage       # both suites with coverage and the combined summary
 make lint           # shellcheck, ruff, lockfile, versions, compose files, ESLint
 make openapi        # after changing the API: the schema and the interface's types
+make fixtures       # after changing the layout: the interface's fixtures of the API's answers
 make contract       # the committed schema and generated types are current
 make check          # all of the above: gate a commit on this
 make revision M="what changed"   # generate a migration from the models
@@ -347,4 +352,7 @@ make release V=X.Y.Z             # then push main and the tag
   and path (`urls` keeps each request's query; an answer that is a function may return a
   promise, to answer later). An editing test waits with `settle()` for the editor's `aria-busy`
   to clear before reading what was sent. jsdom lays nothing out, so a test of sizes reads the
-  inline styles (millimetres), and `fit` is tested with faked measurements.
+  inline styles (millimetres), and `fit` is tested with faked measurements. A fixture standing
+  for an answer the backend computes, such as a laid-out diagram, lives in `src/fixtures/` and
+  is rewritten by `make fixtures`; `test_fixtures.py` fails when one differs from what the
+  backend answers.
