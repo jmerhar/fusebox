@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { describe, expect, it } from "vitest";
 import type { Device, SiteDetail, SupplyNode } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, fakeApi, refuse } from "../testing";
+import { type Answer, SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 
 /** The Site page over a fake API whose site a write's answer can change. */
 async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({}), site = SITE_DETAIL) {
@@ -40,6 +40,7 @@ describe("Supply", () => {
   it("offers every device by panel and every node, but itself, edged in the group's colour", async () => {
     await open();
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     const fedFrom = field("Fed from");
     expect(fedFrom.value).toBe("d:20");
     expect(fedFrom.querySelector("option")).toHaveTextContent("Nothing");
@@ -51,12 +52,14 @@ describe("Supply", () => {
     expect(fedFrom).toHaveAttribute("title", "Protected by RCD 1");
 
     await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
+    await settle();
     expect(field("Fed from").value).toBe("");
     expect(field("Fed from").style.borderLeft).toBe("6px solid var(--line)");
     expect(field("Fed from")).toHaveAttribute("title", "Protected by no RCD");
     expect(within(inspector()).queryByRole("group", { name: /Phases from the supply/ })).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
     expect(field("Fed from").value).toBe("n:31");
   });
 
@@ -64,13 +67,17 @@ describe("Supply", () => {
     const mapped = { ...SITE_DETAIL, devices: SITE_DETAIL.devices.map((d) => (d.id === 21 ? { ...d, supply_phase_map: { L1: "L2", L2: "L1", L3: "L3" } } : d)) };
     const { writes } = await open((state) => ({ "PUT /devices/21": storeDevice(state, 21) }), mapped);
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     await fireEvent.change(field("Fed from"), { target: { value: "n:31" } });
+    await settle();
     expect(writes()[0]!.body).toMatchObject({ supply_device_id: null, supply_node_id: 31, supply_phase_map: { L1: "L2", L2: "L1", L3: "L3" } });
     await waitFor(() => expect(field("Fed from").value).toBe("n:31"));
     await fireEvent.change(field("Fed from"), { target: { value: "d:24" } });
+    await settle();
     expect(writes()[1]!.body).toMatchObject({ supply_device_id: 24, supply_node_id: null });
     await waitFor(() => expect(field("Fed from").value).toBe("d:24"));
     await fireEvent.change(field("Fed from"), { target: { value: "" } });
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ supply_device_id: null, supply_node_id: null, supply_phase_map: null });
     await waitFor(() => expect(within(inspector()).queryByRole("group", { name: /Phases from the supply/ })).not.toBeInTheDocument());
   });
@@ -78,7 +85,9 @@ describe("Supply", () => {
   it("says why a supply was refused and puts the select back", async () => {
     await open((state) => ({ "PUT /devices/20": storeDevice(state, 20, () => "supply_cycle") }));
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
     await fireEvent.change(field("Fed from"), { target: { value: "d:21" } });
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("That supply would end up feeding itself.");
     await waitFor(() => expect(field("Fed from").value).toBe("n:31"));
   });
@@ -89,6 +98,7 @@ describe("Supply", () => {
     expect(supply.value).toBe("");
     expect(supply.style.borderLeft).toBe("6px solid rgb(91, 103, 112)");
     await fireEvent.change(supply, { target: { value: "d:24" } });
+    await settle();
     expect(writes()[0]).toMatchObject({ path: "/devices/23", body: { supply_device_id: 24, supply_node_id: null, supply_phase_map: null } });
     await waitFor(() => expect((screen.getByLabelText("Supply of 3 Garden") as HTMLSelectElement).value).toBe("d:24"));
   });
@@ -101,31 +111,37 @@ describe("Phase map", () => {
       "PUT /devices/21": storeDevice(state, 21, () => (++calls === 3 ? "bad_phase_map" : null)),
     }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
     const select = (own: string) => within(map).getByLabelText(`${own} from`) as HTMLSelectElement;
     expect([select("L1").value, select("L2").value, select("L3").value]).toEqual(["L1", "L2", "L3"]);
 
     await fireEvent.change(select("L1"), { target: { value: "L2" } });
+    await settle();
     expect(writes()[0]!.body).toMatchObject({ supply_phase_map: { L1: "L2", L2: "L1", L3: "L3" }, supply_device_id: 20 });
     await waitFor(() => expect(select("L2").value).toBe("L1"));
     expect(within(inspector()).getByRole("group", { name: "Phases from the supply Crossed" })).toBeInTheDocument();
 
     // A rotation, which is not its own inverse.
     await fireEvent.change(select("L2"), { target: { value: "L3" } });
+    await settle();
     expect(writes()[1]!.body).toMatchObject({ supply_phase_map: { L1: "L2", L2: "L3", L3: "L1" } });
     await waitFor(() => expect([select("L1").value, select("L2").value, select("L3").value]).toEqual(["L2", "L3", "L1"]));
 
     // Refused: the message, and the select back where the map has it.
     await fireEvent.change(select("L2"), { target: { value: "L1" } });
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ supply_phase_map: { L1: "L2", L2: "L1", L3: "L3" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("A phase map needs a supply");
     await waitFor(() => expect(select("L2").value).toBe("L3"));
 
     // Back to each phase as itself: no map.
     await fireEvent.change(select("L1"), { target: { value: "L1" } });
+    await settle();
     expect(writes()[3]!.body).toMatchObject({ supply_phase_map: { L1: "L1", L2: "L3", L3: "L2" } });
     await waitFor(() => expect(select("L3").value).toBe("L2"));
     await fireEvent.change(select("L2"), { target: { value: "L2" } });
+    await settle();
     expect(writes()[4]!.body).toMatchObject({ supply_phase_map: null });
     await waitFor(() => expect(within(inspector()).getByRole("group", { name: "Phases from the supply" })).toBeInTheDocument());
   });
@@ -134,6 +150,7 @@ describe("Phase map", () => {
     const site = { ...SITE_DETAIL, phase_names: ["R", "S", "T"] };
     await open(() => ({}), site);
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await settle();
     const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
     expect(within(map).getAllByRole("combobox").map((s) => s.getAttribute("value") ?? (s as HTMLSelectElement).value)).toEqual(["R", "S", "T"]);
     expect(within(map).getByLabelText("T from")).toBeInTheDocument();
@@ -151,6 +168,7 @@ describe("Supply equipment", () => {
 
     const box = within(list).getByRole("button", { name: "Box" });
     await fireEvent.click(box);
+    await settle();
     expect(box).toHaveAttribute("aria-pressed", "true");
     expect(box.closest("li")).toHaveClass("selected");
     expect(within(inspector()).getByRole("heading", { name: "Box" })).toBeInTheDocument();
@@ -165,6 +183,7 @@ describe("Supply equipment", () => {
     const name = within(inspector()).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Backup box" } });
     await fireEvent.change(name);
+    await settle();
     expect(writes()[0]).toEqual({
       method: "PUT",
       path: "/nodes/31",
@@ -174,11 +193,15 @@ describe("Supply equipment", () => {
     const details = within(inspector()).getByLabelText("Details") as HTMLTextAreaElement;
     await fireEvent.input(details, { target: { value: "In the garage" } });
     await fireEvent.change(details);
+    await settle();
     await fireEvent.change(field("Fed from"), { target: { value: "d:24" } });
+    await settle();
     await waitFor(() => expect(field("Fed from").value).toBe("d:24"));
     const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
     await fireEvent.change(within(map).getByLabelText("L3 from"), { target: { value: "L1" } });
+    await settle();
     await fireEvent.change(field("Kind"), { target: { value: "inverter" } });
+    await settle();
     expect(writes().slice(1).map((write) => write.body)).toEqual([
       expect.objectContaining({ details: "In the garage" }),
       expect.objectContaining({ supply_device_id: 24, supply_node_id: null }),
@@ -203,9 +226,11 @@ describe("Supply equipment", () => {
     }));
     const list = screen.getByRole("region", { name: "Supply equipment" });
     await fireEvent.change(within(list).getByLabelText("Kind"), { target: { value: "microinverters" } });
+    await settle();
     const name = within(list).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Roof" } });
     await fireEvent.click(within(list).getByRole("button", { name: "Add equipment" }));
+    await settle();
     expect(writes()[0]).toEqual({
       method: "POST",
       path: "/sites/3/nodes",
@@ -217,6 +242,7 @@ describe("Supply equipment", () => {
     expect(within(inspector()).getByLabelText("Connected into")).toHaveValue("");
 
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove it" }));
+    await settle();
     expect(writes()[1]).toEqual({ method: "DELETE", path: "/nodes/32", body: undefined });
     await waitFor(() => expect(within(list).queryByText("Roof")).not.toBeInTheDocument());
   });
@@ -228,10 +254,12 @@ describe("Supply equipment", () => {
     const name = within(list).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Meter" } });
     await fireEvent.click(within(list).getByRole("button", { name: "Add equipment" }));
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     expect(name.value).toBe("Meter");
     // With no equipment, a device's supply offers devices only.
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     expect(options(field("Fed from")).map(([label]) => label)).toEqual(["Hall"]);
   });
 
@@ -246,9 +274,11 @@ describe("Supply equipment", () => {
     expect(within(list).getByText("connected into Box")).toBeInTheDocument();
     expect(within(list).getByText("Meter, fed from 1 Kitchen")).toBeInTheDocument();
     await fireEvent.click(within(list).getByRole("button", { name: "Battery" }));
+    await settle();
     expect(within(inspector()).getByText("Backed up")).toBeInTheDocument();
     expect(within(inspector()).queryByText("Second power source behind it")).not.toBeInTheDocument();
     await fireEvent.click(within(list).getByRole("button", { name: "Sub-meter" }));
+    await settle();
     expect(within(inspector()).getAllByRole("definition")[1]).toHaveTextContent("RCD 1");
     expect(within(inspector()).queryByText("Backed up")).not.toBeInTheDocument();
   });

@@ -4,16 +4,13 @@
   and whether it has been undone. Older batches come a page at a time.
 -->
 <script lang="ts">
-  import type { Change } from "../lib/api";
+  import { CHANGES_PAGE, type Change } from "../lib/api";
   import { batches, describe } from "../lib/changes";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
 
   let { editor }: { editor: SiteEditor } = $props();
-
-  /** How many changes a page holds, as the API pages them by default. */
-  const PAGE = 50;
 
   let open = $state(false);
   let changes = $state<Change[]>([]);
@@ -25,7 +22,7 @@
     try {
       const page = await editor.api.changes(editor.id, older ? changes.at(-1)!.id : undefined);
       changes = older ? [...changes, ...page] : page;
-      more = page.length === PAGE;
+      more = page.length === CHANGES_PAGE;
       problem = "";
     } catch (failure) {
       problem = errorMessage(failure);

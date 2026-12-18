@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { describe, expect, it } from "vitest";
 import type { SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, change, fakeApi, refuse } from "../testing";
+import { type Answer, SITE_DETAIL, change, fakeApi, refuse, settle } from "../testing";
 
 /** The Site page over a fake API whose site a write's answer can change. */
 async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({})) {
@@ -25,6 +25,7 @@ describe("Undo", () => {
   it("reverts the newest batch, says what it reverted, and fetches the site again", async () => {
     const { writes, calls } = await open(() => ({ "POST /sites/3/undo": CHANGES.slice(0, 2) }));
     await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Undone: Changed Kitchen (name, rating); Added the panel Loft."));
     expect(screen.getByRole("status")).toHaveClass("alert", "ok");
@@ -32,7 +33,9 @@ describe("Undo", () => {
 
     // The next action clears the notice.
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     await fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
     expect(screen.getByRole("status")).not.toHaveClass("alert");
   });
@@ -40,6 +43,7 @@ describe("Undo", () => {
   it("says when there is nothing left to undo", async () => {
     await open(() => ({ "POST /sites/3/undo": refuse(409, "nothing_to_undo") }));
     await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("There is nothing left to undo.");
     expect(screen.getByRole("status").textContent).toBe("");
   });
@@ -52,6 +56,7 @@ describe("Change history", () => {
 
     const history = screen.getByText("Change history").closest("details")!;
     await fireEvent.click(within(history).getByText("Change history"));
+    await settle();
     history.open = true;
     await fireEvent(history, new Event("toggle"));
     const items = await within(history).findAllByRole("listitem");
@@ -64,6 +69,7 @@ describe("Change history", () => {
 
     const before = calls.filter((call) => call.path === "/sites/3/changes").length;
     await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
     await waitFor(() => expect(calls.filter((call) => call.path === "/sites/3/changes").length).toBe(before + 1));
   });
 
@@ -80,7 +86,8 @@ describe("Change history", () => {
     await fireEvent(history, new Event("toggle"));
     await within(history).findAllByRole("listitem");
     await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
-    expect(urls.at(-1)).toBe("/api/sites/3/changes?before=51");
+    await settle();
+    expect(urls.filter((url) => url.includes("/changes"))).toEqual(["/api/sites/3/changes?limit=50", "/api/sites/3/changes?limit=50&before=51"]);
     await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
     expect(within(history).getAllByRole("listitem").at(-1)).toHaveTextContent("Changed the site's settings (name)");
     expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
@@ -114,10 +121,13 @@ describe("Site settings", () => {
     await fireEvent.input(field("Name"), { target: { value: "Old farm" } });
     await fireEvent.input(field("Phase 3"), { target: { value: "L3b" } });
     await fireEvent.click(field("Rating"));
+    await settle();
     const template = field("Sticker template") as unknown as HTMLSelectElement;
     template.selectedIndex = 0;
     await fireEvent.change(template);
+    await settle();
     await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    await settle();
 
     expect(writes()).toEqual([
       {
@@ -155,6 +165,7 @@ describe("Site settings", () => {
     const name = within(settings).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Mine" } });
     await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    await settle();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
@@ -165,6 +176,7 @@ describe("Site settings", () => {
 
     await fireEvent.input(name, { target: { value: "Mine" } });
     await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    await settle();
     expect(writes()[1]!.body).toMatchObject({ name: "Mine", revision: 7 });
     expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
   });

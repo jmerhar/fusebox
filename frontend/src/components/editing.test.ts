@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { describe, expect, it, vi } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, device, fakeApi, refuse } from "../testing";
+import { type Answer, SITE_DETAIL, device, fakeApi, refuse, settle } from "../testing";
 
 /**
  * The Site page over a fake API whose site is `state.site`: a write's answer can change it, and
@@ -36,6 +36,7 @@ async function enter(name: string, value: string): Promise<void> {
   const input = field(name);
   await fireEvent.input(input, { target: { value } });
   await fireEvent.change(input);
+  await settle();
 }
 
 describe("Editing a device", () => {
@@ -47,6 +48,7 @@ describe("Editing a device", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
 
     await enter("Name", "Cooker");
     expect(writes()).toHaveLength(1);
@@ -67,7 +69,9 @@ describe("Editing a device", () => {
     await enter("Details", "Hob and oven");
     await enter("Make and model", "Hager MBN116");
     await fireEvent.change(field("Poles"), { target: { value: "2" } });
+    await settle();
     await fireEvent.change(field("Phase"), { target: { value: "" } });
+    await settle();
     expect(writes().slice(3).map((write) => write.body)).toEqual([
       expect.objectContaining({ rating: "B20" }),
       expect.objectContaining({ details: "Hob and oven" }),
@@ -86,6 +90,7 @@ describe("Editing a device", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
     expect(field("Sensitivity (mA)").value).toBe("30");
     expect(field("RCD type").value).toBe("A");
     expect(field("The palette's colour").checked).toBe(true);
@@ -97,22 +102,30 @@ describe("Editing a device", () => {
     await enter("Sensitivity (mA)", "100");
     expect(writes()[1]!.body).toMatchObject({ sensitivity_ma: 100 });
     await fireEvent.change(field("RCD type"), { target: { value: "" } });
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ rcd_type: null });
     await fireEvent.click(field("The palette's colour"));
+    await settle();
     expect(writes()[3]!.body).toMatchObject({ colour: "#e8a33d" });
     await waitFor(() => expect(field("Colour")).toBeEnabled());
     await fireEvent.change(field("Colour"), { target: { value: "#123456" } });
+    await settle();
     expect(writes()[4]!.body).toMatchObject({ colour: "#123456" });
     await fireEvent.click(field("The palette's colour"));
+    await settle();
     expect(writes()[5]!.body).toMatchObject({ colour: null });
 
     await fireEvent.change(field("Kind"), { target: { value: "spd" } });
+    await settle();
     expect(writes()[6]!.body).toMatchObject({ kind: "spd", sensitivity_ma: null, rcd_type: null, colour: null });
     expect(await within(inspector()).findByLabelText("Configuration")).toBeInTheDocument();
     expect(within(inspector()).queryByLabelText("Sensitivity (mA)")).not.toBeInTheDocument();
     await fireEvent.change(field("Type"), { target: { value: "1+2" } });
+    await settle();
     await fireEvent.change(field("Configuration"), { target: { value: "3+1" } });
+    await settle();
     await fireEvent.click(field("A remote signalling contact"));
+    await settle();
     expect(writes().slice(7).map((write) => write.body)).toEqual([
       expect.objectContaining({ spd_type: "1+2" }),
       expect.objectContaining({ spd_config: "3+1" }),
@@ -124,7 +137,9 @@ describe("Editing a device", () => {
     const rcbo = SITE_DETAIL.devices[3]!;
     const { writes } = await open(() => ({ "PUT /devices/23": rcbo }));
     await fireEvent.click(screen.getByRole("button", { name: "3 Garden" }));
+    await settle();
     await fireEvent.click(field("The palette's colour"));
+    await settle();
     expect(writes()[0]!.body).toMatchObject({ colour: "#5b6770" });
   });
 
@@ -138,23 +153,30 @@ describe("Editing a device", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await settle();
     const button = (name: string) => within(inspector()).getByRole("button", { name });
 
     await fireEvent.click(button("Move right"));
+    await settle();
     expect(writes()[0]!.body).toMatchObject({ position: 4, span: 2, row_id: 10 });
     await waitFor(() => expect(field("First module").value).toBe("5"));
     await fireEvent.click(button("Move left"));
+    await settle();
     expect(writes()[1]!.body).toMatchObject({ position: 3 });
     await waitFor(() => expect(field("First module").value).toBe("4"));
     await fireEvent.click(button("Narrower"));
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ span: 1 });
     await waitFor(() => expect(field("Modules wide").value).toBe("1"));
     expect(button("Narrower")).toBeDisabled();
     await fireEvent.click(button("Wider"));
+    await settle();
     expect(writes()[3]!.body).toMatchObject({ span: 2 });
     await fireEvent.change(field("Row"), { target: { value: "11" } });
+    await settle();
     expect(writes()[4]!.body).toMatchObject({ row_id: 11 });
     await fireEvent.change(field("Row"), { target: { value: "10" } });
+    await settle();
     await enter("Modules wide", "3");
     expect(writes()[6]!.body).toMatchObject({ span: 3 });
 
@@ -167,15 +189,18 @@ describe("Editing a device", () => {
 
     // The next change clears the message.
     await fireEvent.click(button("Move right"));
+    await settle();
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   it("cannot move a device past either end of its rail", async () => {
     await open(() => ({}), undefined, changed(SITE_DETAIL, 24, { position: 6 }));
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeDisabled();
     expect(within(inspector()).getByRole("button", { name: "Narrower" })).toBeEnabled();
     await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move right" })).toBeDisabled();
     expect(within(inspector()).getByRole("button", { name: "Wider" })).toBeDisabled();
     expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeEnabled();
@@ -184,7 +209,9 @@ describe("Editing a device", () => {
   it("puts a refused checkbox back as it was", async () => {
     const { writes } = await open(() => ({ "PUT /devices/20": refuse(422, "field_not_for_kind") }));
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
     await fireEvent.click(field("The palette's colour"));
+    await settle();
     expect(writes()).toHaveLength(1);
     expect(await screen.findByRole("alert")).toHaveTextContent("That kind of device does not take some of those details.");
     await waitFor(() => expect(field("The palette's colour").checked).toBe(true));
@@ -198,15 +225,19 @@ describe("Editing a device", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    await settle();
     expect(writes()).toEqual([{ method: "DELETE", path: "/devices/21", body: undefined }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "1 Kitchen" })).not.toBeInTheDocument());
     expect(inspector()).toHaveTextContent("Select a label");
+    expect(document.activeElement).toBe(inspector());
   });
 
   it("fetches the site again when what it changes is gone, or the site moved on", async () => {
     const { writes, fetches } = await open(() => ({ "PUT /devices/21": refuse(404, "not_found") }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
     await enter("Name", "Cooker");
     expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
     expect(writes()).toHaveLength(1);
@@ -224,6 +255,7 @@ describe("Editing a device", () => {
     });
     render(Site, { api: fake.api, id: 3 });
     await fireEvent.click(await screen.findByRole("button", { name: "1 Kitchen" }));
+    await settle();
     await enter("Name", "Cooker");
     expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
   });
@@ -239,24 +271,32 @@ describe("Adding a device at a free module", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Free module 6 on row 1 of Hall" }));
+    await settle();
     expect(field("Modules wide")).toHaveAttribute("max", "7");
     await fireEvent.change(field("Kind"), { target: { value: "rcbo" } });
+    await settle();
     await fireEvent.input(field("Modules wide"), { target: { value: "2" } });
     await fireEvent.change(field("Poles"), { target: { value: "2" } });
+    await settle();
     await fireEvent.input(field("Rating"), { target: { value: "B16" } });
     await fireEvent.input(field("Name"), { target: { value: "Sauna" } });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add the device" }));
+    await settle();
 
     expect(writes()[0]).toMatchObject({ method: "POST", path: "/sites/3/devices" });
     expect(writes()[0]!.body).toMatchObject({ row_id: 10, position: 5, kind: "rcbo", span: 2, poles: 2, rating: "B16", name: "Sauna", label: null });
     expect(await screen.findByRole("button", { name: "4 Sauna" })).toHaveAttribute("aria-pressed", "true");
     expect(within(inspector()).getByRole("heading", { name: "4 Sauna" })).toBeInTheDocument();
+    // The form it was added from has gone, and the focus with it: it comes to the inspector.
+    expect(document.activeElement).toBe(inspector());
   });
 
   it("stays on the free module when the device is refused", async () => {
     await open(() => ({ "POST /sites/3/devices": refuse(422, "device_outside_row") }));
     await fireEvent.click(screen.getByRole("button", { name: "Free module 12 on row 1 of Hall" }));
+    await settle();
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add the device" }));
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("That would put a device past the end of its rail.");
     expect(within(inspector()).getByRole("heading", { name: "Free module 12" })).toBeInTheDocument();
   });
@@ -274,6 +314,7 @@ describe("Editing a row", () => {
       "PUT /panels/1/rows/order": [],
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move up" })).toBeDisabled();
 
     await enter("Modules", "14");
@@ -282,26 +323,33 @@ describe("Editing a row", () => {
     await enter("Label height (mm)", "40");
     expect(writes()[1]!.body).toMatchObject({ label_height_mm: 40 });
     await fireEvent.click(field("Print its labels"));
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ print: false });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move down" }));
+    await settle();
     expect(writes()[3]).toEqual({ method: "PUT", path: "/panels/1/rows/order", body: { ids: [11, 10] } });
 
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a device" }));
+    await settle();
     expect(within(inspector()).getByRole("heading", { name: "Free module 6" })).toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move down" })).toBeDisabled();
     await enter("Modules", "3");
     expect(await screen.findByRole("alert")).toHaveTextContent("That would put a device past the end of its rail.");
     await waitFor(() => expect(field("Modules").value).toBe("8"));
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move up" }));
+    await settle();
     expect(writes().at(-1)).toEqual({ method: "PUT", path: "/panels/1/rows/order", body: { ids: [11, 10] } });
   });
 
   it("puts a refused print choice back", async () => {
     await open(() => ({ "PUT /rows/11": refuse(404, "not_found") }));
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await settle();
     await fireEvent.click(field("Print its labels"));
+    await settle();
     await screen.findByRole("alert");
     await waitFor(() => expect(field("Print its labels").checked).toBe(false));
   });
@@ -315,6 +363,7 @@ describe("Editing a row", () => {
     };
     await open(() => ({}), undefined, full);
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Add a device" })).toBeDisabled();
   });
 
@@ -332,10 +381,13 @@ describe("Editing a row", () => {
       confirmDelete,
     );
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await settle();
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the row" }));
+    await settle();
     expect(confirmDelete).toHaveBeenCalledWith("Delete row 2 of Hall and the devices on it?");
     expect(writes()).toEqual([]);
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the row" }));
+    await settle();
     expect(writes()).toEqual([{ method: "DELETE", path: "/rows/11", body: undefined }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Row 2 of Hall" })).not.toBeInTheDocument());
     expect(inspector()).toHaveTextContent("Select a label");
@@ -361,6 +413,7 @@ describe("Editing a panel", () => {
       },
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toBeDisabled();
 
     await enter("Name", "Hallway");
@@ -368,21 +421,28 @@ describe("Editing a panel", () => {
     await enter("Module width (mm)", "18");
     expect(writes()[1]!.body).toMatchObject({ module_width_mm: 18 });
     await fireEvent.change(field("Numbering"), { target: { value: "module" } });
+    await settle();
     expect(writes()[2]!.body).toMatchObject({ numbering: "module" });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move later" }));
+    await settle();
     expect(writes()[3]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
+    await settle();
     expect(writes()[4]).toEqual({ method: "POST", path: "/panels/1/rows", body: { position: null, modules: 8, label_height_mm: 40, print: true } });
     expect(await within(inspector()).findByRole("heading", { name: "Row 3 of Hall" })).toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    await settle();
     expect(within(inspector()).getByRole("button", { name: "Move later" })).toBeDisabled();
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
+    await settle();
     expect(writes()[5]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
+    await settle();
     expect(writes()[6]!.body).toEqual({ position: null, modules: 12, label_height_mm: 57, print: true });
     expect(await within(inspector()).findByRole("heading", { name: "Row 1 of Shed" })).toBeInTheDocument();
     await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    await settle();
     await enter("Name", "  ");
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     await waitFor(() => expect(field("Name").value).toBe("Shed"));
@@ -400,10 +460,13 @@ describe("Editing a panel", () => {
       confirmDelete,
     );
     await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
+    await settle();
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the panel" }));
+    await settle();
     expect(confirmDelete).toHaveBeenCalledWith("Delete the panel Shed with its rows and the devices on them?");
     expect(writes()).toEqual([]);
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the panel" }));
+    await settle();
     await waitFor(() => expect(screen.queryByRole("region", { name: "Shed" })).not.toBeInTheDocument());
     expect(writes()).toEqual([{ method: "DELETE", path: "/panels/2", body: undefined }]);
   });
@@ -424,13 +487,68 @@ describe("Editing a panel", () => {
     const name = screen.getByLabelText("New panel") as HTMLInputElement;
     await fireEvent.input(name, { target: { value: "Loft" } });
     await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     expect(name.value).toBe("Loft");
 
     await fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await settle();
     expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", position: null, module_width_mm: 17.5, numbering: "sequential" } });
     expect(await screen.findByRole("region", { name: "Loft" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Panel Loft" })).toHaveAttribute("aria-pressed", "true"));
     expect(name.value).toBe("");
+  });
+});
+
+describe("Changes in quick succession", () => {
+  it("makes each change once the one before is done, from the record as that one left it", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        state.site = changed(state.site, 21, body as Partial<Device>);
+        return state.site.devices[1];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    const name = field("Name");
+    const rating = field("Rating");
+    // Both fields change before the first change has been answered.
+    void fireEvent.input(name, { target: { value: "Cooker" } });
+    void fireEvent.change(name);
+    void fireEvent.input(rating, { target: { value: "B20" } });
+    void fireEvent.change(rating);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]!.body).toMatchObject({ name: "Cooker", rating: "B20" });
+    expect(await screen.findByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Rating of 1 Cooker")).toHaveValue("B20");
+  });
+
+  it("moves panels and rows from the order as the change before left it", async () => {
+    const { writes, fetches } = await open((state) => ({
+      "PUT /sites/3/panels/order": (body: unknown) => {
+        const ids = (body as { ids: number[] }).ids;
+        state.site = { ...state.site, panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!) };
+        return [];
+      },
+      "PUT /panels/1/rows/order": refuse(422, "bad_order"),
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    await settle();
+    const later = within(inspector()).getByRole("button", { name: "Move later" });
+    void fireEvent.click(later);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await waitFor(() => expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toBeEnabled());
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
+    await settle();
+    expect(writes().map((write) => write.body)).toEqual([{ ids: [2, 1] }, { ids: [1, 2] }]);
+
+    // An order that does not match the rows there fetches the site again.
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    await settle();
+    const fetched = fetches();
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move down" }));
+    await settle();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The panels or rows changed meanwhile; they have been reloaded, so try again.");
+    expect(fetches()).toBe(fetched + 1);
   });
 });

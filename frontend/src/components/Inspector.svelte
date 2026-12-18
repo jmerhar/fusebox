@@ -25,6 +25,20 @@
   const panel = $derived(selection?.kind === "panel" ? editor.panel(selection.id) : undefined);
   const node = $derived(selection?.kind === "node" ? editor.node(selection.id) : undefined);
 
+  let aside = $state<HTMLElement>();
+  /** The editor's hand-offs already acted on. */
+  let handed = 0;
+
+  // An addition or removal takes away the control that had the focus (the form a device was
+  // added from, a removed record's button): the editor hands the focus here instead of letting
+  // it fall to the top of the page.
+  $effect(() => {
+    if (editor.handoffs > handed) {
+      handed = editor.handoffs;
+      aside?.focus();
+    }
+  });
+
   /** Where a device sits: its panel, row and modules. */
   function place(device: Device): string {
     const where = editor.row(device.row_id)!;
@@ -44,7 +58,7 @@
   const protects = (device: Device) => ranges(device.protects.map((id) => editor.device(id)!.display_label));
 </script>
 
-<aside class="inspector card" aria-label="Selected">
+<aside class="inspector card" aria-label="Selected" tabindex="-1" bind:this={aside}>
   {#if device}
     <h2>{deviceTitle(device)}</h2>
     <dl class="facts">

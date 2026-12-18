@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { describe, expect, it } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { SITE_DETAIL, fakeApi, refuse } from "../testing";
+import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 
 /** The Site page over a fake API whose site a write can change. */
 async function open(site: SiteDetail = SITE_DETAIL) {
@@ -57,6 +57,7 @@ describe("Circuit table", () => {
     const name = screen.getByLabelText("Name of 1 Kitchen");
     await fireEvent.input(name, { target: { value: "Cooker" } });
     await fireEvent.change(name);
+    await settle();
     expect(writes()[0]).toMatchObject({ method: "PUT", path: "/devices/21", body: { name: "Cooker", rating: "B16", supply_device_id: 20 } });
     expect(await screen.findByLabelText("Name of 1 Cooker")).toHaveValue("Cooker");
     expect(screen.getByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
@@ -64,9 +65,13 @@ describe("Circuit table", () => {
     const details = screen.getByLabelText("Details of 1 Cooker");
     await fireEvent.input(details, { target: { value: "Oven" } });
     await fireEvent.change(details);
+    await settle();
     await fireEvent.change(screen.getByLabelText("Kind of 1 Cooker"), { target: { value: "rcbo" } });
+    await settle();
     await fireEvent.change(screen.getByLabelText("Phase of 1 Cooker"), { target: { value: "" } });
+    await settle();
     await fireEvent.change(screen.getByLabelText("Phase of Hob"), { target: { value: "L2" } });
+    await settle();
     expect(writes().slice(1).map((write) => [write.path, write.body])).toEqual([
       ["/devices/21", expect.objectContaining({ details: "Oven" })],
       ["/devices/21", expect.objectContaining({ kind: "rcbo" })],
@@ -77,6 +82,7 @@ describe("Circuit table", () => {
     const rating = screen.getByLabelText("Rating of 1 Cooker");
     await fireEvent.input(rating, { target: { value: "X" } });
     await fireEvent.change(rating);
+    await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     await waitFor(() => expect(rating).toHaveValue("B16"));
   });
@@ -85,6 +91,7 @@ describe("Circuit table", () => {
     await open();
     const select = screen.getByRole("button", { name: "Select 1 Kitchen" });
     await fireEvent.click(select);
+    await settle();
     expect(select).toHaveAttribute("aria-pressed", "true");
     expect(rowOf("1 Kitchen")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).toHaveClass("selected");
@@ -94,6 +101,7 @@ describe("Circuit table", () => {
 
     // Selecting in the drawing marks the table's row and lets go of the other.
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await settle();
     expect(rowOf("Hob")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).not.toHaveAttribute("aria-current");
     expect(select).toHaveAttribute("aria-pressed", "false");

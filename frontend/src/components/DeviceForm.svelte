@@ -63,7 +63,7 @@
       <input
         type="number"
         min="1"
-        max={place.row.modules}
+        max={place.row.modules - device.span + 1}
         value={device.position + 1}
         onchange={(event) => save(event, { position: Number(event.currentTarget.value) - 1 }, device.position + 1)}
       />

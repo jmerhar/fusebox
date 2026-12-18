@@ -1,8 +1,8 @@
 <!--
   The site's settings: its name, its three phase names (renaming one renames it on every device
   and phase map), what its labels show, and its default sticker template. Saved together, from
-  the revision the editor holds: if someone changed the site meanwhile, the API refuses them,
-  the site is fetched again and the form starts over from it.
+  the revision the form started from: if the site changed since, the API refuses them, the
+  site is fetched again and the form starts over from it.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -19,19 +19,21 @@
   }
 
   let draft = $state<SiteIn>(stored());
+  /** The revision the form started from, which the save sends; the effect below sets it. */
+  let revision = $state(0);
   let templates = $state<Template[]>([]);
   let problem = $state("");
 
   // The form starts over whenever the site is fetched again: after a save, or a refusal.
   $effect(() => {
-    void editor.site;
     draft = stored();
+    revision = editor.site!.revision;
   });
 
   /** Save the settings. */
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    await editor.saveSettings($state.snapshot(draft));
+    await editor.saveSettings($state.snapshot(draft), revision);
   }
 
   onMount(async () => {

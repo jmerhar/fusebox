@@ -27,6 +27,9 @@ export type NodeIn = Schemas["NodeIn"];
 export type Change = Schemas["ChangeOut"];
 export type Template = Schemas["TemplateOut"];
 
+/** How many changes a page of a site's history holds. */
+export const CHANGES_PAGE = 50;
+
 /** The header every write carries; the API refuses a write without it. */
 export const WRITE_HEADER = writeHeader("fusebox");
 
@@ -61,9 +64,9 @@ export class Api extends ApiClient {
   /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
   updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
-  /** A site's changes, newest first, a page at a time: the next page is those before the last one's id. */
+  /** A site's changes, newest first, CHANGES_PAGE at a time: the next page is those before the last one's id. */
   changes = (siteId: number, before?: number) =>
-    this.request<Change[]>("GET", `/sites/${siteId}/changes${before === undefined ? "" : `?before=${before}`}`);
+    this.request<Change[]>("GET", `/sites/${siteId}/changes?limit=${CHANGES_PAGE}${before === undefined ? "" : `&before=${before}`}`);
   /** Revert the site's newest batch of changes not yet undone; answers its changes, marked undone. */
   undo = (siteId: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo`);
   templates = () => this.request<Template[]>("GET", "/templates");

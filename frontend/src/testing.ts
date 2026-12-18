@@ -1,6 +1,7 @@
 /** A fake API for the interface's tests: the real client, over a fetch that answers from a table. */
 
 import type { Authenticator } from "@jmerhar/jigkit/passkeys";
+import { waitFor } from "@testing-library/svelte";
 import { vi } from "vitest";
 import { Api, type Change, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
 
@@ -164,4 +165,12 @@ export function change(fields: Partial<Change>): Change {
     undone: false,
     ...fields,
   };
+}
+
+/** Wait until the site editor has no change waiting or on its way (its `aria-busy`). */
+export async function settle(): Promise<void> {
+  await waitFor(() => {
+    const editor = document.querySelector(".editor");
+    if (editor?.getAttribute("aria-busy") === "true") throw new Error("the editor is busy");
+  });
 }

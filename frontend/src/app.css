@@ -93,9 +93,12 @@ details.card > summary h2 {
     grid-template-columns: minmax(0, 1fr) 22rem;
   }
 
+  /* Kept in view beside a tall drawing, scrolling on its own when taller than the window. */
   .inspector {
     position: sticky;
     top: 4.5rem;
+    max-height: calc(100vh - 5.5rem);
+    overflow-y: auto;
   }
 }
 

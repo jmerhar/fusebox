@@ -44,7 +44,7 @@
     <button type="button" class="secondary" disabled={editor.busy} onclick={() => editor.undo()}>Undo</button>
   </div>
   <p class="muted">Phases {site.phase_names.join(", ")}</p>
-  <div class="editor">
+  <div class="editor" aria-busy={editor.busy}>
     <div class="board">
       <Drawing {editor} />
       <form class="add" onsubmit={addPanel}>

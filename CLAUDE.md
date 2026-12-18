@@ -174,7 +174,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **An edit is saved the moment its control changes**, as the record's whole body with the
   change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
   a change can move derived values anywhere in it. A refused change shows the code's sentence
-  and puts the control back (`commit.ts`); a 404 or `site_changed` refetches the site first.
+  and puts the control back (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
+  site first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
+  from the site as the change before left it, so two fields changed in quick succession both
+  stick.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead).
@@ -219,5 +222,6 @@ make release V=X.Y.Z             # then push main and the tag
   before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
   or it cannot tell the map from its inverse.
 - Interface tests drive the real client over `fakeApi` (`src/testing.ts`), answering by method
-  and path (`urls` keeps each request's query). jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
+  and path (`urls` keeps each request's query). An editing test waits with `settle()` for the
+  editor's `aria-busy` to clear before reading what was sent. jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
   and `fit` is tested with faked measurements.
