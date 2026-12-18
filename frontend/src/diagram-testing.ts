@@ -39,48 +39,273 @@ export const DIAGRAM_SITE: SiteDetail = {
   ],
 };
 
+/** The diagram the API lays out for `DIAGRAM_SITE`. */
 export const DIAGRAM: Diagram = {
-  width: 700,
-  height: 600,
+  width: 502,
+  height: 696,
   boxes: [
-    { ref: { type: "device", id: 20 }, rect: { x: 46, y: 304, width: 184, height: 72 }, placement: "tree" },
-    { ref: { type: "device", id: 21 }, rect: { x: 62, y: 440, width: 184, height: 72 }, placement: "stack" },
-    { ref: { type: "device", id: 22 }, rect: { x: 62, y: 524, width: 184, height: 72 }, placement: "stack" },
-    { ref: { type: "node", id: 30 }, rect: { x: 46, y: 32, width: 184, height: 72 }, placement: "tree" },
-    { ref: { type: "node", id: 31 }, rect: { x: 46, y: 168, width: 184, height: 72 }, placement: "tree" },
-    { ref: { type: "node", id: 32 }, rect: { x: 286, y: 168, width: 184, height: 72 }, placement: "beside" },
+    {
+      ref: {
+        type: "device",
+        id: 20
+      },
+      rect: {
+        x: 46,
+        y: 352,
+        width: 184,
+        height: 72
+      },
+      placement: "tree"
+    },
+    {
+      ref: {
+        type: "device",
+        id: 21
+      },
+      rect: {
+        x: 62,
+        y: 512,
+        width: 184,
+        height: 72
+      },
+      placement: "stack"
+    },
+    {
+      ref: {
+        type: "device",
+        id: 22
+      },
+      rect: {
+        x: 62,
+        y: 592,
+        width: 184,
+        height: 72
+      },
+      placement: "stack"
+    },
+    {
+      ref: {
+        type: "node",
+        id: 30
+      },
+      rect: {
+        x: 46,
+        y: 32,
+        width: 184,
+        height: 72
+      },
+      placement: "tree"
+    },
+    {
+      ref: {
+        type: "node",
+        id: 31
+      },
+      rect: {
+        x: 46,
+        y: 192,
+        width: 184,
+        height: 72
+      },
+      placement: "tree"
+    },
+    {
+      ref: {
+        type: "node",
+        id: 32
+      },
+      rect: {
+        x: 286,
+        y: 192,
+        width: 184,
+        height: 72
+      },
+      placement: "beside"
+    }
   ],
   edges: [
     {
-      parent: { type: "node", id: 31 },
-      child: { type: "device", id: 20 },
+      parent: {
+        type: "node",
+        id: 31
+      },
+      child: {
+        type: "device",
+        id: 20
+      },
       kind: "cable",
-      points: [{ x: 138, y: 240 }, { x: 138, y: 304 }],
-      crossed: [{ own: "L1", supply: "L3" }, { own: "L3", supply: "L1" }],
-      label: { x: 32, y: 276, width: 100, height: 24 },
+      points: [
+        {
+          x: 138,
+          y: 264
+        },
+        {
+          x: 138,
+          y: 352
+        }
+      ],
+      crossed: [
+        {
+          own: "L1",
+          supply: "L3"
+        },
+        {
+          own: "L3",
+          supply: "L1"
+        }
+      ],
+      label: {
+        x: 32,
+        y: 312,
+        width: 100,
+        height: 36
+      }
     },
     {
-      parent: { type: "device", id: 20 },
-      child: { type: "device", id: 21 },
+      parent: {
+        type: "device",
+        id: 20
+      },
+      child: {
+        type: "device",
+        id: 21
+      },
       kind: "wire",
-      points: [{ x: 138, y: 376 }, { x: 138, y: 408 }, { x: 50, y: 408 }, { x: 50, y: 476 }, { x: 62, y: 476 }],
+      points: [
+        {
+          x: 138,
+          y: 424
+        },
+        {
+          x: 138,
+          y: 468
+        },
+        {
+          x: 50,
+          y: 468
+        },
+        {
+          x: 50,
+          y: 548
+        },
+        {
+          x: 62,
+          y: 548
+        }
+      ],
       crossed: [],
-      label: null,
+      label: null
     },
     {
-      parent: { type: "device", id: 20 },
-      child: { type: "device", id: 22 },
+      parent: {
+        type: "device",
+        id: 20
+      },
+      child: {
+        type: "device",
+        id: 22
+      },
       kind: "wire",
-      points: [{ x: 138, y: 376 }, { x: 138, y: 408 }, { x: 50, y: 408 }, { x: 50, y: 560 }, { x: 62, y: 560 }],
+      points: [
+        {
+          x: 138,
+          y: 424
+        },
+        {
+          x: 138,
+          y: 468
+        },
+        {
+          x: 50,
+          y: 468
+        },
+        {
+          x: 50,
+          y: 628
+        },
+        {
+          x: 62,
+          y: 628
+        }
+      ],
       crossed: [],
-      label: null,
+      label: null
     },
-    { parent: { type: "node", id: 30 }, child: { type: "node", id: 31 }, kind: "cable", points: [{ x: 138, y: 104 }, { x: 138, y: 168 }], crossed: [], label: null },
-    { parent: { type: "node", id: 31 }, child: { type: "node", id: 32 }, kind: "source", points: [{ x: 230, y: 204 }, { x: 286, y: 204 }], crossed: [], label: null },
+    {
+      parent: {
+        type: "node",
+        id: 30
+      },
+      child: {
+        type: "node",
+        id: 31
+      },
+      kind: "cable",
+      points: [
+        {
+          x: 138,
+          y: 104
+        },
+        {
+          x: 138,
+          y: 192
+        }
+      ],
+      crossed: [],
+      label: null
+    },
+    {
+      parent: {
+        type: "node",
+        id: 31
+      },
+      child: {
+        type: "node",
+        id: 32
+      },
+      kind: "source",
+      points: [
+        {
+          x: 230,
+          y: 228
+        },
+        {
+          x: 286,
+          y: 228
+        }
+      ],
+      crossed: [],
+      label: null
+    }
   ],
   regions: [
-    { backup_unit_id: 31, rect: { x: 38, y: 296, width: 216, height: 308 } },
-    { backup_unit_id: 31, rect: { x: 278, y: 160, width: 200, height: 88 } },
+    {
+      backup_unit_id: 31,
+      rect: {
+        x: 38,
+        y: 344,
+        width: 216,
+        height: 328
+      }
+    },
+    {
+      backup_unit_id: 31,
+      rect: {
+        x: 278,
+        y: 184,
+        width: 200,
+        height: 88
+      }
+    }
   ],
-  unconnected: [{ type: "device", id: 23 }, { type: "node", id: 33 }],
+  unconnected: [
+    {
+      type: "device",
+      id: 23
+    },
+    {
+      type: "node",
+      id: 33
+    }
+  ]
 };

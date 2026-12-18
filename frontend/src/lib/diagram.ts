@@ -89,9 +89,6 @@ export interface Drawn {
   tooltip: string;
 }
 
-/** The kinds of supply equipment that generate or store power. */
-const SOURCE_KINDS = new Set(["inverter", "microinverters", "battery", "generator"]);
-
 /** The line of ratings under a device's name: what its kind is rated by. */
 function ratings(device: Device): string {
   const parts =
@@ -120,15 +117,15 @@ export function deviceText(device: Device, panel: string): BoxText {
   };
 }
 
-/** What a node's box says. */
-export function nodeText(node: SupplyNode): BoxText {
+/** What a node's box says; `source` when it generates or stores power. */
+export function nodeText(node: SupplyNode, source: boolean): BoxText {
   const kind = NODE_KINDS[node.kind];
   return {
     heading: "",
     title: node.name || kind,
     phase: "",
     name: node.name ? kind : "",
-    detail: SOURCE_KINDS.has(node.kind) ? "Power source" : "",
+    detail: source ? "Power source" : "",
   };
 }
 
@@ -157,22 +154,27 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
   const devices = new Map(site.devices.map((device) => [device.id, device]));
   const nodes = new Map(site.nodes.map((node) => [node.id, node]));
   const panels = new Map(site.panels.flatMap((panel) => panel.rows.map((row) => [row.id, panel.name] as const)));
-  const incoming = new Set(diagram.edges.filter((edge) => edge.kind === "cable").map((edge) => refKey(edge.child)));
+  const fedBy = (kind: DiagramEdge["kind"]) => new Set(diagram.edges.filter((edge) => edge.kind === kind).map((edge) => refKey(edge.child)));
+  // A cable into a device makes it its panel's incoming device; every drawn source is
+  // connected by a line of its own kind.
+  const incoming = fedBy("cable");
+  const sources = fedBy("source");
   return diagram.boxes.flatMap((box): Drawn[] => {
     const key = refKey(box.ref);
     const element = box.ref.type === "device" ? devices.get(box.ref.id) : nodes.get(box.ref.id);
     if (!element) return [];
+    const source = sources.has(key);
     const text =
       box.ref.type === "device"
         ? deviceText(element as Device, incoming.has(key) ? (panels.get((element as Device).row_id) ?? "") : "")
-        : nodeText(element as SupplyNode);
+        : nodeText(element as SupplyNode, source);
     const live = element.second_source;
     return [
       {
         key,
         box,
         kind: element.kind,
-        source: box.ref.type === "node" && SOURCE_KINDS.has(element.kind),
+        source,
         live,
         colour: element.group_colour,
         text,
@@ -189,6 +191,27 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
 export const crossedText = (edge: DiagramEdge): string =>
   edge.crossed.map((pair) => `${pair.supply}→${pair.own}`).join(" ");
 
+/** A crossed feed's label in the room the layout keeps for it, right-aligned beside its line:
+ * one line when it fits, else its pairs over two lines a size smaller. */
+export function crossedLines(edge: DiagramEdge, label: DiagramRect): { text: string; x: number; y: number; size: number }[] {
+  const right = label.x + label.width;
+  const middle = label.y + label.height / 2;
+  const whole = crossedText(edge);
+  if (textWidth(whole, FONT.label) <= label.width) {
+    return [{ text: whole, x: right, y: middle + FONT.label * 0.35, size: FONT.label }];
+  }
+  const size = FONT.label - 1;
+  const pitch = size * 1.5;
+  const pairs = edge.crossed.map((pair) => `${pair.supply}→${pair.own}`);
+  const half = Math.ceil(pairs.length / 2);
+  return [pairs.slice(0, half), pairs.slice(half)].map((row, index) => ({
+    text: fit(row.join(" "), label.width, size),
+    x: right,
+    y: middle + (index - 0.5) * pitch + size * 0.35,
+    size,
+  }));
+}
+
 /** What an element not connected to a grid connection is called in the list of them. */
 export function unconnectedText(site: SiteDetail, ref: DiagramRef): string {
   if (ref.type === "device") {
@@ -196,7 +219,8 @@ export function unconnectedText(site: SiteDetail, ref: DiagramRef): string {
     if (!device) return "";
     const panel = site.panels.find((each) => each.rows.some((row) => row.id === device.row_id));
     const text = deviceText(device, "");
-    return [text.title, text.name, DEVICE_KINDS[device.kind], panel?.name].filter(Boolean).join(" · ");
+    const parts = [text.title, text.name, DEVICE_KINDS[device.kind], panel?.name];
+    return parts.filter((part, index) => part && parts.indexOf(part) === index).join(" · ");
   }
   const node = site.nodes.find((each) => each.id === ref.id);
   return node ? [node.name, NODE_KINDS[node.kind]].filter(Boolean).join(" · ") : "";
@@ -266,7 +290,8 @@ export function cuts(spans: [number, number][], length: number, most: number): n
 }
 
 /** How `diagram` prints on `paper`: one page at a readable scale when it fits, else as few pages
- * as the two orientations allow, cut between boxes, leaving out pages with nothing on them. */
+ * as the two orientations allow, cut between boxes, leaving out pages with no box or label on
+ * them. */
 export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
   const [long, short] = PAPER[paper];
   const plans = (["landscape", "portrait"] as const).map((orientation): PrintPlan => {
@@ -278,9 +303,11 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
     if (whole >= MIN_SCALE) {
       return { size, scale: Math.min(whole, MAX_SCALE), width, height, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
     }
-    const rects = diagram.boxes.map((box) => box.rect);
+    // Boxes and phase labels are never cut where a cut between them will do: the layout puts
+    // every box's top on one grid, which leaves room to cut across between any two rows of it.
+    const rects = [...diagram.boxes.map((box) => box.rect), ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))];
     const xs = cuts(
-      [...rects, ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))].map((r) => [r.x, r.x + r.width]),
+      rects.map((r) => [r.x, r.x + r.width]),
       diagram.width,
       width / MIN_SCALE,
     );

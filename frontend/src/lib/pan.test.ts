@@ -1,36 +1,69 @@
 import { fireEvent } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { pannable } from "./pan";
 
-describe("pannable", () => {
-  it("scrolls the content along with a drag, and stops when the button is let go", async () => {
-    const view = document.createElement("div");
-    document.body.append(view);
-    const action = pannable(view)!;
-    view.scrollLeft = 100;
-    view.scrollTop = 50;
+/** A scrolled view 300 × 200 pixels inside its scroll bars, at the page's top-left corner. */
+let view: HTMLDivElement;
+let action: { destroy?: () => void };
 
-    await fireEvent.pointerDown(view, { button: 0, clientX: 200, clientY: 200 });
+beforeEach(() => {
+  view = document.createElement("div");
+  Object.defineProperties(view, { clientWidth: { value: 300 }, clientHeight: { value: 200 } });
+  document.body.append(view);
+  action = pannable(view) ?? {};
+  view.scrollLeft = 100;
+  view.scrollTop = 50;
+});
+
+afterEach(() => {
+  action.destroy?.();
+  view.remove();
+});
+
+const mouse = { pointerType: "mouse", button: 0, buttons: 1 };
+const scrolled = () => [view.scrollLeft, view.scrollTop];
+
+describe("pannable", () => {
+  it("scrolls the content along with a mouse drag, and stops when the button is let go", async () => {
+    await fireEvent.pointerDown(view, { ...mouse, clientX: 200, clientY: 150 });
     expect(view.classList.contains("panning")).toBe(true);
-    await fireEvent.pointerMove(window, { clientX: 170, clientY: 180 });
-    expect([view.scrollLeft, view.scrollTop]).toEqual([130, 70]);
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 170, clientY: 130 });
+    expect(scrolled()).toEqual([130, 70]);
     await fireEvent.pointerUp(window);
     expect(view.classList.contains("panning")).toBe(false);
-    await fireEvent.pointerMove(window, { clientX: 0, clientY: 0 });
-    expect([view.scrollLeft, view.scrollTop]).toEqual([130, 70]);
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 0, clientY: 0 });
+    expect(scrolled()).toEqual([130, 70]);
+  });
 
-    await fireEvent.pointerDown(view, { button: 2, clientX: 200, clientY: 200 });
-    await fireEvent.pointerMove(window, { clientX: 100, clientY: 100 });
-    expect([view.scrollLeft, view.scrollTop]).toEqual([130, 70]);
-
-    await fireEvent.pointerDown(view, { button: 0, clientX: 200, clientY: 200 });
-    await fireEvent.pointerCancel(window);
-    await fireEvent.pointerMove(window, { clientX: 100, clientY: 100 });
-    expect([view.scrollLeft, view.scrollTop]).toEqual([130, 70]);
-
-    action.destroy!();
-    await fireEvent.pointerDown(view, { button: 0, clientX: 200, clientY: 200 });
+  it("stops when the button turns out to be up, as after a release outside the window", async () => {
+    await fireEvent.pointerDown(view, { ...mouse, clientX: 200, clientY: 150 });
+    await fireEvent.pointerMove(window, { ...mouse, buttons: 0, clientX: 100, clientY: 100 });
+    expect(scrolled()).toEqual([100, 50]);
     expect(view.classList.contains("panning")).toBe(false);
-    view.remove();
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 50, clientY: 50 });
+    expect(scrolled()).toEqual([100, 50]);
+  });
+
+  it("leaves other buttons, touch, the scroll bars and a cancelled drag alone", async () => {
+    for (const press of [
+      { ...mouse, button: 2, clientX: 200, clientY: 150 },
+      { ...mouse, pointerType: "touch", clientX: 200, clientY: 150 },
+      { ...mouse, clientX: 305, clientY: 150 },
+      { ...mouse, clientX: 200, clientY: 205 },
+    ]) {
+      await fireEvent.pointerDown(view, press);
+      await fireEvent.pointerMove(window, { ...mouse, clientX: 0, clientY: 0 });
+      expect(scrolled()).toEqual([100, 50]);
+    }
+    await fireEvent.pointerDown(view, { ...mouse, clientX: 200, clientY: 150 });
+    await fireEvent.pointerCancel(window);
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 0, clientY: 0 });
+    expect(scrolled()).toEqual([100, 50]);
+  });
+
+  it("stops listening when the element goes", async () => {
+    action.destroy?.();
+    await fireEvent.pointerDown(view, { ...mouse, clientX: 200, clientY: 150 });
+    expect(view.classList.contains("panning")).toBe(false);
   });
 });

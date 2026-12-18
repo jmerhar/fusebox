@@ -7,17 +7,18 @@
   mark. `view` shows part of the drawing (a printed page), the whole by default.
 -->
 <script lang="ts">
-  import type { Diagram, DiagramRect, SiteDetail } from "./api";
-  import { FONT, INSIDE, LIVE_MARK, SYMBOLS, crossedText, describe, fit, refKey } from "./diagram";
+  import type { Diagram, DiagramEdge, DiagramRect, SiteDetail } from "./api";
+  import { INSIDE, LIVE_MARK, SYMBOLS, crossedLines, crossedText, describe, refKey } from "./diagram";
 
-  let {
-    diagram,
-    site,
-    view = { x: 0, y: 0, width: diagram.width, height: diagram.height },
-    width,
-    height,
-  }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string } = $props();
+  let { diagram, site, view, width, height }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string } =
+    $props();
 
+  /** The order the kinds of line are drawn in: where lines share a run, a cable is drawn over
+   * wiring and a source's connection over both. */
+  const LAYER: Record<DiagramEdge["kind"], number> = { wire: 0, cable: 1, source: 2 };
+
+  const shown = $derived(view ?? { x: 0, y: 0, width: diagram.width, height: diagram.height });
+  const edges = $derived([...diagram.edges].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]));
   const drawn = $derived(describe(site, diagram));
   /** A polyline's points as SVG writes them. */
   const points = (list: { x: number; y: number }[]) => list.map((point) => `${point.x},${point.y}`).join(" ");
@@ -25,7 +26,7 @@
 
 <svg
   class="wiring"
-  viewBox="{view.x} {view.y} {view.width} {view.height}"
+  viewBox="{shown.x} {shown.y} {shown.width} {shown.height}"
   {width}
   {height}
   role="img"
@@ -37,18 +38,17 @@
     {/each}
   </g>
   <g class="edges">
-    {#each diagram.edges as edge (refKey(edge.child))}
+    {#each edges as edge (refKey(edge.child))}
       <g class="edge {edge.kind}" data-child={refKey(edge.child)} data-parent={refKey(edge.parent)}>
         {#if edge.kind === "cable"}<polyline class="sheath" points={points(edge.points)} />{/if}
         <polyline class="core" points={points(edge.points)} />
         {#if edge.label}
-          <text
-            class="crossed"
-            x={edge.label.x + edge.label.width}
-            y={edge.label.y + edge.label.height / 2 + FONT.label * 0.35}
-            font-size={FONT.label}
-            text-anchor="end"
-          >{fit(crossedText(edge), edge.label.width, FONT.label)}<title>Phases crossed: {crossedText(edge)} (the supply's phase, then the phase it arrives on)</title></text>
+          <g class="crossed">
+            <title>Phases crossed: {crossedText(edge)} (the supply's phase, then the phase it arrives on)</title>
+            {#each crossedLines(edge, edge.label) as line, index (index)}
+              <text x={line.x} y={line.y} font-size={line.size} text-anchor="end">{line.text}</text>
+            {/each}
+          </g>
         {/if}
       </g>
     {/each}
@@ -142,8 +142,7 @@
     stroke-dasharray: 6 4;
   }
 
-  .crossed {
-    fill: var(--wd-ink);
+  .crossed text {
     font-weight: 700;
   }
 
@@ -183,8 +182,6 @@
 
   .heading {
     fill: var(--wd-muted);
-    text-transform: uppercase;
-    letter-spacing: 0;
   }
 
   .title {

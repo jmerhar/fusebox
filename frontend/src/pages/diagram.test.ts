@@ -22,12 +22,12 @@ describe("Diagram", () => {
     expect(calls.map((call) => call.path).sort()).toEqual(["/sites/3", "/sites/3/diagram"]);
     expect(screen.getAllByRole("link", { name: "Farmhouse" })[0]).toHaveAttribute("href", "#/sites/3");
     const drawing = screen.getAllByRole("img", { name: "Wiring diagram of Farmhouse" })[0]!;
-    expect(drawing).toHaveAttribute("viewBox", "0 0 700 600");
+    expect(drawing).toHaveAttribute("viewBox", "0 0 502 696");
 
     const boxes = [...drawing.querySelectorAll(".box")];
     expect(boxes.map((box) => box.getAttribute("data-key"))).toEqual(["device:20", "device:21", "device:22", "node:30", "node:31", "node:32"]);
     const rcd = boxes[0]!;
-    expect(rcd.getAttribute("transform")).toBe("translate(46 304)");
+    expect(rcd.getAttribute("transform")).toBe("translate(46 352)");
     expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
     expect(rcd.querySelector(".band")).toHaveAttribute("fill", "#e8a33d");
     expect(rcd.querySelector(".live-mark")).not.toBeNull();
@@ -37,19 +37,21 @@ describe("Diagram", () => {
     expect(boxes[3]!.querySelector(".band")).toBeNull();
 
     const edges = [...drawing.querySelectorAll(".edge")];
+    // Wiring is drawn first, then cables, then sources' connections, over any run they share.
     expect(edges.map((edge) => [edge.getAttribute("data-parent"), edge.getAttribute("data-child"), edge.classList[1]])).toEqual([
-      ["node:31", "device:20", "cable"],
       ["device:20", "device:21", "wire"],
       ["device:20", "device:22", "wire"],
+      ["node:31", "device:20", "cable"],
       ["node:30", "node:31", "cable"],
       ["node:31", "node:32", "source"],
     ]);
-    expect(edges[0]!.querySelector(".sheath")).toHaveAttribute("points", "138,240 138,304");
-    expect(edges[1]!.querySelector(".sheath")).toBeNull();
-    const crossed = edges[0]!.querySelector("text.crossed")!;
-    expect(crossed.firstChild!.textContent).toBe("L3→L1 L1→L3");
+    expect(edges[2]!.querySelector(".sheath")).toHaveAttribute("points", "138,264 138,352");
+    expect(edges[0]!.querySelector(".sheath")).toBeNull();
+    const crossed = edges[2]!.querySelector(".crossed text")!;
+    expect(crossed.textContent).toBe("L3→L1 L1→L3");
     expect(crossed).toHaveAttribute("x", "132");
     expect(crossed).toHaveAttribute("text-anchor", "end");
+    expect(edges[2]!.querySelector(".crossed title")!.textContent).toContain("L3→L1 L1→L3");
     expect(drawing.querySelectorAll(".backed-up")).toHaveLength(2);
   });
 
@@ -69,18 +71,18 @@ describe("Diagram", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(zoom).toHaveTextContent("125%");
-    expect(drawing()).toHaveAttribute("width", "875");
+    expect(drawing()).toHaveAttribute("width", String(502 * 1.25));
     for (let i = 0; i < 5; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(zoom).toHaveTextContent("200%");
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
     for (let i = 0; i < 10; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(zoom).toHaveTextContent("25%");
     expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
-    expect(drawing()).toHaveAttribute("height", "150");
+    expect(drawing()).toHaveAttribute("height", String(696 * 0.25));
   });
 
   it("fits the width of the view, never past full size", async () => {
-    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(350);
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(251);
     try {
       open();
       await screen.findByRole("heading", { name: "Wiring diagram" });
@@ -105,12 +107,12 @@ describe("Diagram", () => {
     expect(screen.getByText(/Prints on one page, A3 landscape/)).toBeInTheDocument();
     const sheets = () => [...document.querySelectorAll(".print-only .sheet > svg")];
     expect(sheets()).toHaveLength(1);
-    expect(sheets()[0]).toHaveAttribute("viewBox", "0 0 700 600");
-    expect(sheets()[0]).toHaveAttribute("width", "210mm");
+    expect(sheets()[0]).toHaveAttribute("viewBox", "0 0 502 696");
+    expect(sheets()[0]).toHaveAttribute("width", `${502 * 0.3}mm`);
 
     await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
-    expect(pageRules()).toEqual(["@page { size: A4 landscape; margin: 10mm; }"]);
-    expect(document.querySelector(".print-only .sheet")!.getAttribute("style")).toContain("width: 277mm");
+    expect(pageRules()).toEqual(["@page { size: A4 portrait; margin: 10mm; }"]);
+    expect(document.querySelector(".print-only .sheet")!.getAttribute("style")).toContain("width: 190mm");
     expect(document.querySelector(".print-only .list-sheet")).toHaveTextContent("Generator");
 
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
@@ -136,7 +138,7 @@ describe("Diagram", () => {
 
     expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Not connected" })).not.toBeInTheDocument();
-    expect(document.querySelector(".print-only .list-sheet")).toBeNull();
+    expect(document.querySelector(".print-only .sheet")).toBeNull();
   });
 
   it("says when the site is not there", async () => {

@@ -11,6 +11,7 @@ import {
   PRINT_FOOTER,
   PRINT_MARGIN,
   boxLines,
+  crossedLines,
   crossedText,
   cuts,
   describe,
@@ -60,8 +61,8 @@ group("what a box says", () => {
   });
 
   it("calls a node by its name and kind, and marks a source", () => {
-    expect(nodeText(DIAGRAM_SITE.nodes[1]!)).toEqual({ heading: "", title: "Backup box", phase: "", name: "Backup unit", detail: "" });
-    expect(nodeText(DIAGRAM_SITE.nodes[2]!)).toEqual({ heading: "", title: "Battery", phase: "", name: "", detail: "Power source" });
+    expect(nodeText(DIAGRAM_SITE.nodes[1]!, false)).toEqual({ heading: "", title: "Backup box", phase: "", name: "Backup unit", detail: "" });
+    expect(nodeText(DIAGRAM_SITE.nodes[2]!, true)).toEqual({ heading: "", title: "Battery", phase: "", name: "", detail: "Power source" });
   });
 
   it("places the lines right of the symbol, lower under a heading, with the phase at the right", () => {
@@ -113,8 +114,26 @@ group("describing the drawn elements", () => {
     expect(refKey({ type: "node", id: 4 })).toBe("node:4");
   });
 
+  it("puts a crossed feed's label on one line when it fits, else on two, right-aligned in its room", () => {
+    const label = DIAGRAM.edges[0]!.label!;
+    const swap = crossedLines(DIAGRAM.edges[0]!, label);
+    expect(swap).toEqual([{ text: "L3→L1 L1→L3", x: label.x + label.width, y: label.y + label.height / 2 + FONT.label * 0.35, size: FONT.label }]);
+    const rotation = { ...DIAGRAM.edges[0]!, crossed: [{ own: "L1", supply: "L2" }, { own: "L2", supply: "L3" }, { own: "L3", supply: "L1" }] };
+    const lines = crossedLines(rotation, label);
+    expect(lines.map((line) => line.text)).toEqual(["L2→L1 L3→L2", "L1→L3"]);
+    for (const line of lines) {
+      expect(textWidth(line.text, line.size)).toBeLessThanOrEqual(label.width);
+      expect(line.y - line.size).toBeGreaterThanOrEqual(label.y);
+      expect(line.y + line.size * 0.3).toBeLessThanOrEqual(label.y + label.height);
+    }
+    expect(lines[1]!.y - lines[0]!.y).toBe(lines[0]!.size * 1.5);
+  });
+
   it("names what is not connected, with its kind and panel", () => {
     expect(unconnectedText(DIAGRAM_SITE, { type: "device", id: 23 })).toBe("3 · Spare · Breaker · Hall");
+    // A kind already named is not named twice.
+    const rcbo = device({ id: 24, row_id: 11, position: 1, kind: "rcbo", display_label: "8" });
+    expect(unconnectedText({ ...DIAGRAM_SITE, devices: [rcbo] }, { type: "device", id: 24 })).toBe("8 · RCBO · Hall");
     expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 33 })).toBe("Generator");
     expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 31 })).toBe("Backup box · Backup unit");
     expect(unconnectedText(DIAGRAM_SITE, { type: "device", id: 99 })).toBe("");
@@ -136,7 +155,7 @@ group("printing", () => {
   });
 
   it("prints a diagram that fits on one page, no larger than the largest scale", () => {
-    const plan = printPlan(DIAGRAM, "A4");
+    const plan = printPlan({ ...DIAGRAM, width: 700, height: 600 }, "A4");
     expect(plan.size).toBe("A4 landscape");
     expect(plan.pages).toEqual([{ x: 0, y: 0, width: 700, height: 600 }]);
     expect(plan.scale).toBeCloseTo((210 - 2 * PRINT_MARGIN - PRINT_FOOTER) / 600);
@@ -151,7 +170,12 @@ group("printing", () => {
     expect(tall.size).toBe("A3 portrait");
     // On landscape it needs two pages: boxes at the top and at the bottom.
     expect(tall.pages).toHaveLength(1);
-    // Both orientations fit this on one page; portrait prints it larger.
+    // A wide one goes on fewer pages on landscape: two against portrait's three.
+    const at = (x: number) => ({ ref: { type: "node" as const, id: x }, rect: { x, y: 32, width: 184, height: 72 }, placement: "tree" as const });
+    const wide = printPlan({ ...DIAGRAM, width: 3000, height: 600, boxes: [at(46), at(1500), at(2800)] }, "A3");
+    expect(wide.size).toBe("A3 landscape");
+    expect(wide.pages).toHaveLength(2);
+    // Portrait splits nothing either and prints this one larger.
     expect(printPlan({ ...DIAGRAM, width: 600, height: 1500 }, "A3")).toMatchObject({ size: "A3 portrait", pages: [{ height: 1500 }] });
   });
 

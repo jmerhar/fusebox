@@ -118,7 +118,7 @@
       {/if}
     </div>
     <div class="print-only">
-      {#each plan.pages as page, index (index)}
+      {#each diagram.boxes.length > 0 ? plan.pages : [] as page, index (index)}
         <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + PRINT_FOOTER - 1}mm">
           <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
           <footer>
@@ -168,7 +168,6 @@
     border-radius: var(--radius);
     background: var(--surface);
     cursor: grab;
-    touch-action: pan-x pan-y;
   }
 
   .view:global(.panning) {
@@ -320,6 +319,18 @@
 
     .legend .core {
       stroke: #ffffff;
+    }
+
+    .legend .source {
+      stroke: #b06f00;
+    }
+
+    .legend .live {
+      fill: #c98a00;
+    }
+
+    .legend .crossed {
+      color: #1d2321;
     }
 
     .swatch.shade {
