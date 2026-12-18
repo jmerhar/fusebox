@@ -450,12 +450,16 @@ class TestTheCrossedPhasesLabel:
         )
         assert problems(t, diagram) == []
 
-    def test_wide_characters_take_two_cells_and_marks_none(self) -> None:
+    def test_wide_characters_take_two_cells_emoji_more_and_marks_none(self) -> None:
         assert cells("L1→L2") == 5
         assert cells("ブラウン") == 8
         assert cells("Ŝ") == 1
         assert cells("S\u0302") == 1
-        assert cells("\u2600\ufe0f") == 2
+        assert cells("\u2600") == 1
+        # An emoji is drawn a little wider than two cells, from a colour font.
+        assert cells("😀") == 2.5
+        assert cells("\u2600\ufe0f") == 2.5
+        assert cells("🇸🇮") == 2.5
 
     def test_a_rotation_takes_three_lines_without_moving_the_rows_apart(self) -> None:
         s = Installation()

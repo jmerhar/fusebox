@@ -81,17 +81,26 @@ NODE_ORDER = (
 )
 
 
-def cells(text: str) -> int:
-    """How many character cells ``text`` takes in a monospaced face: two for a wide character
-    (East Asian wide or full-width, or one made an emoji by a variation selector), none for a
-    combining mark or a format character, one for anything else."""
-    count = 0
+def cells(text: str) -> float:
+    """How many character cells ``text`` takes in a monospaced face, as the interface counts
+    them: two and a half for an emoji, which a colour font draws a little wider than two cells
+    (a wide symbol, a character made an emoji by a variation selector, or half a flag); two for
+    any other East Asian wide or full-width character; none for a combining mark or a format
+    character; one for anything else. A sequence joined into one emoji counts each part, which
+    errs wide."""
+    count = 0.0
     for index, char in enumerate(text):
         if unicodedata.combining(char) or unicodedata.category(char) in {"Mn", "Me", "Cf"}:
             continue
         wide = unicodedata.east_asian_width(char) in {"W", "F"}
-        emoji = text[index + 1 : index + 2] == "\ufe0f"
-        count += 2 if wide or emoji else 1
+        if "\U0001f1e6" <= char <= "\U0001f1ff":
+            count += 1.25
+        elif text[index + 1 : index + 2] == "\ufe0f" or (
+            wide and unicodedata.category(char) == "So"
+        ):
+            count += 2.5
+        else:
+            count += 2 if wide else 1
     return count
 
 

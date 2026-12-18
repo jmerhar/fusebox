@@ -8,7 +8,9 @@
 import type { Device, Diagram, DiagramBox, DiagramEdge, DiagramRect, DiagramRef, SiteDetail, SupplyNode } from "./api";
 import { DEVICE_KINDS, NODE_KINDS } from "./words";
 
-/** The width of a character of the diagram's monospaced face, as a share of its size. */
+/** The width of a character of the diagram's monospaced face, as a share of its size (common
+ * monospaced faces are within half a percent of it, which the space kept on a box's right
+ * takes up). */
 export const CHAR_WIDTH = 0.6;
 
 /** The sizes of the diagram's text, in CSS pixels. */
@@ -42,21 +44,38 @@ export const SOURCES_NOTE =
 /** A key naming an element across the API's lists: "device:12" or "node:3". */
 export const refKey = (ref: DiagramRef): string => `${ref.type}:${ref.id}`;
 
-/** How many character widths `char` takes: two for the wide scripts and emoji, else one. */
-const columns = (char: string): number => (char.codePointAt(0)! >= 0x2e80 ? 2 : 1);
+/** The characters a reader sees (graphemes), near enough for fitting: a flag's two letters; or
+ * a character with its combining marks, skin tone and tags, and whatever is joined to it. Not
+ * Intl.Segmenter, which Firefox lacks before 125. */
+const GRAPHEME = /\p{Regional_Indicator}{2}|[^\p{M}\u200d](?:[\p{M}\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]|\u200d[^\p{M}\u200d])*|[\s\S]/gu;
+
+/** Characters drawn as emoji, from a colour font a little wider than two cells of the face. */
+const EMOJI = /\p{Emoji_Presentation}|\ufe0f|\p{Regional_Indicator}/u;
+/** Characters of the wide East Asian scripts, two cells of the face. */
+const WIDE = /^(?:[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|[\u{20000}-\u{3fffd}])/u;
+
+/** How many cells of the monospaced face `grapheme` takes: two and a half for an emoji, two for
+ * a wide character, else one. */
+const cells = (grapheme: string): number => (EMOJI.test(grapheme) ? 2.5 : WIDE.test(grapheme) ? 2 : 1);
+
+/** The graphemes of `text`. */
+const graphemes = (text: string): string[] => text.match(GRAPHEME) ?? [];
 
 /** How wide `text` is at `size` in the monospaced face. */
 export const textWidth = (text: string, size: number): number =>
-  Array.from(text).reduce((sum, char) => sum + columns(char), 0) * size * CHAR_WIDTH;
+  graphemes(text).reduce((sum, grapheme) => sum + cells(grapheme), 0) * size * CHAR_WIDTH;
 
-/** `text` cut to fit `width` at `size` in the monospaced face, ending in "…" when cut. */
+/** `text` cut between graphemes to fit `width` at `size` in the monospaced face, ending in "…"
+ * when cut. */
 export function fit(text: string, width: number, size: number): string {
   if (textWidth(text, size) <= width) return text;
   const room = width - textWidth("…", size);
   let kept = "";
-  for (const char of Array.from(text)) {
-    if (textWidth(kept + char, size) > room) break;
-    kept += char;
+  let used = 0;
+  for (const grapheme of graphemes(text)) {
+    used += cells(grapheme) * size * CHAR_WIDTH;
+    if (used > room) break;
+    kept += grapheme;
   }
   return room < 0 ? "" : `${kept.trimEnd()}…`;
 }

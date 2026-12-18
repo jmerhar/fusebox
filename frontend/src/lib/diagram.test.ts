@@ -27,9 +27,34 @@ import {
 } from "./diagram";
 
 group("fitting text", () => {
-  it("measures the monospaced face, counting wide characters twice", () => {
-    expect(textWidth("Oven", 10)).toBe(4 * 10 * CHAR_WIDTH);
-    expect(textWidth("炉", 10)).toBe(2 * 10 * CHAR_WIDTH);
+  it("measures the monospaced face by what is drawn: wide characters two cells, emoji two and a half", () => {
+    const cell = 10 * CHAR_WIDTH;
+    expect(textWidth("Oven", 10)).toBe(4 * cell);
+    expect(textWidth("炉", 10)).toBe(2 * cell);
+    expect(textWidth("ｷ", 10)).toBe(cell);
+    // A letter with a combining accent is one character drawn, however it is encoded.
+    expect(textWidth("e\u0301", 10)).toBe(cell);
+    expect(textWidth("é", 10)).toBe(cell);
+    // An emoji is wider than two cells of the face; a sequence joined into one is one emoji.
+    expect(textWidth("😀", 10)).toBe(2.5 * cell);
+    expect(textWidth("👨\u200d👩\u200d👧", 10)).toBe(2.5 * cell);
+    expect(textWidth("☀\ufe0f", 10)).toBe(2.5 * cell);
+    expect(textWidth("☀", 10)).toBe(cell);
+    expect(textWidth("🇸🇮", 10)).toBe(2.5 * cell);
+    expect(textWidth("🇸🇮🇸", 10)).toBe(5 * cell);
+    expect(textWidth("👍🏽", 10)).toBe(2.5 * cell);
+    // A mark with nothing before it is still a character.
+    expect(textWidth("\u0301a", 10)).toBe(2 * cell);
+    expect(textWidth("", 10)).toBe(0);
+  });
+
+  it("cuts between the characters drawn, never inside one", () => {
+    const emoji = "😀".repeat(14);
+    const fitted = fit(emoji, 140, 11);
+    expect(fitted).toBe(`${"😀".repeat(8)}…`);
+    expect(textWidth(fitted, 11)).toBeLessThanOrEqual(140);
+    expect(fit("e\u0301".repeat(30), 60, 10)).toBe(`${"e\u0301".repeat(9)}…`);
+    expect(fit("👨\u200d👩\u200d👧".repeat(3), 40, 10)).toBe(`${"👨\u200d👩\u200d👧".repeat(2)}…`);
   });
 
   it("keeps text that fits and cuts what does not, ending in an ellipsis", () => {
