@@ -356,6 +356,22 @@ class TestTurns:
         )
         assert [response.status_code for response in responses] == [201, 201]
 
+    async def test_an_import_bringing_a_new_template_waits_its_turn(
+        self, client, user, hold
+    ) -> None:
+        site = await Builder.new(client)
+        read = await site.at()
+        sizes = {"page_width_mm": 148, "page_height_mm": 105, "columns": 1, "rows": 1}
+        template = {"name": "Postcard", "label_width_mm": 148, "label_height_mm": 105, **sizes}
+        site_settings = {"name": "Copy", "default_template": template}
+        document = {"format": "fusebox-site", "version": 1, "site": site_settings}
+        hold(editing, "load_site", 2)
+        responses = await asyncio.gather(
+            client.post(f"/api/sites/{site.site_id}/panels", json={"name": "P"}, params=read),
+            client.post("/api/sites/import", json=document),
+        )
+        assert [response.status_code for response in responses] == [201, 201]
+
     async def test_a_write_that_waits_too_long_is_refused_with_a_code(
         self, client, user, hold
     ) -> None:

@@ -27,6 +27,7 @@ from ..validation import (
     check_supply_phase,
     check_template,
 )
+from .deps import take_turn
 from .document import (
     FORMAT,
     VERSION,
@@ -178,6 +179,7 @@ async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> S
         raise Invalid("too_many_nodes", at=("nodes",))
     check_keys(document)
     at(("site", "phase_names"), check_phase_names, document.site.phase_names)
+    await take_turn(db)
     site = Site(
         **document.site.model_dump(exclude={"default_template"}),
         default_template_id=await find_template(db, document.site.default_template),
