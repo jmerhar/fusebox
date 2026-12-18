@@ -63,7 +63,7 @@ async def rich(client, user) -> Builder:
         span=4,
         poles=4,
         rating="63 A",
-        name="Main switch",
+        name="Incomer",
         supply_node_id=backup["id"],
     )
     await site.node("inverter", name="Roof inverter", supply_device_id=main["id"])
@@ -83,7 +83,7 @@ async def rich(client, user) -> Builder:
     await site.device(
         top["id"],
         2,
-        name="Kitchen",
+        name="Scullery",
         details="Worktop",
         rating="B16",
         make_model="Maker B1",
@@ -98,7 +98,7 @@ async def rich(client, user) -> Builder:
         sensitivity_ma=30,
         rcd_type="F",
         colour="#123abc",
-        name="Bathroom",
+        name="Washroom",
         phase="T",
         supply_device_id=main["id"],
     )
@@ -114,21 +114,21 @@ async def rich(client, user) -> Builder:
         supply_device_id=main["id"],
     )
     await site.device(bottom["id"], 2, "meter", name="Sub-meter", supply_device_id=main["id"])
-    shed = await site.panel("Shed", numbering="module")
-    shed_row = await site.row(shed["id"], 6)
+    boathouse = await site.panel("Boathouse", numbering="module")
+    boathouse_row = await site.row(boathouse["id"], 6)
     feed = await site.device(
-        shed_row["id"],
+        boathouse_row["id"],
         0,
         "rcd",
         span=4,
         poles=4,
         colour="#ff8800",
-        name="Shed RCD",
+        name="Boathouse RCD",
         supply_device_id=main["id"],
         supply_phase_map=ROTATION,
     )
-    await site.device(shed_row["id"], 4, name="Lamp", phase="R", supply_device_id=feed["id"])
-    await site.device(shed_row["id"], 5, "terminal", name="Terminals")
+    await site.device(boathouse_row["id"], 4, name="Lamp", phase="R", supply_device_id=feed["id"])
+    await site.device(boathouse_row["id"], 5, "terminal", name="Terminals")
     await site.node("other", name="Unconnected thing")
     return site
 
@@ -206,8 +206,8 @@ class TestExport:
         assert (document["format"], document["version"]) == ("fusebox-site", 1)
         assert document["site"]["phase_names"] == ["R", "S", "T"]
         assert document["site"]["default_template"]["name"] == "Avery L7168"
-        hallway, shed = document["panels"]
-        assert (hallway["name"], hallway["module_width_mm"], shed["numbering"]) == (
+        hallway, boathouse = document["panels"]
+        assert (hallway["name"], hallway["module_width_mm"], boathouse["numbering"]) == (
             "Hallway",
             18.0,
             "module",
@@ -216,11 +216,11 @@ class TestExport:
         assert [device["key"] for device in top["devices"]] == ["d1", "d2", "d3", "d4"]
         assert [device["key"] for device in bottom["devices"]] == ["d5", "d6", "d7"]
         main = bottom["devices"][2]
-        assert (main["name"], main["supply"]) == ("Main switch", "n3")
+        assert (main["name"], main["supply"]) == ("Incomer", "n3")
         assert [node["key"] for node in document["nodes"]] == [f"n{i}" for i in range(1, 7)]
         inverter = document["nodes"][3]
         assert (inverter["name"], inverter["supply"]) == ("Roof inverter", "d7")
-        feed = shed["rows"][0]["devices"][0]
+        feed = boathouse["rows"][0]["devices"][0]
         assert (feed["supply"], feed["supply_phase_map"]) == ("d7", ROTATION)
         assert top["devices"][2]["label"] == "HOB"
         assert not any(name == "id" or name.endswith("_id") for name in names(document))
@@ -408,7 +408,7 @@ class TestRefusals:
             assert [error["loc"] for error in response.json()["detail"]] == [["body", field]]
 
     async def test_a_field_the_format_does_not_have(self, client, document) -> None:
-        device_named(document, "Kitchen")["colour_name"] = "red"
+        device_named(document, "Scullery")["colour_name"] = "red"
         response = await client.post("/api/sites/import", json=document)
         assert response.status_code == 422
         [error] = response.json()["detail"]
@@ -462,7 +462,7 @@ class TestRefusals:
         )
 
     async def test_a_field_for_another_kind(self, client, document) -> None:
-        device_named(document, "Kitchen")["sensitivity_ma"] = 30
+        device_named(document, "Scullery")["sensitivity_ma"] = 30
         await refused_at(
             client, document, "field_not_for_kind", ["panels", 0, "rows", 0, "devices", 1]
         )
@@ -470,16 +470,16 @@ class TestRefusals:
     async def test_a_phase_map_that_is_not_a_permutation_or_has_no_supply(
         self, client, document
     ) -> None:
-        feed = device_named(document, "Shed RCD")
+        feed = device_named(document, "Boathouse RCD")
         feed["supply_phase_map"] = {"R": "S", "S": "S", "T": "R"}
         await refused_at(client, document, "bad_phase_map", ["panels", 1, "rows", 0, "devices", 0])
         feed["supply_phase_map"], feed["supply"] = ROTATION, None
         await refused_at(client, document, "bad_phase_map", ["panels", 1, "rows", 0, "devices", 0])
 
     async def test_a_supply_cycle(self, client, document) -> None:
-        device_named(document, "Main switch")["supply"] = device_named(document, "Kitchen")["key"]
+        device_named(document, "Incomer")["supply"] = device_named(document, "Scullery")["key"]
         await refused_at(client, document, "supply_cycle", ["panels", 0, "rows", 0, "devices", 0])
-        device_named(document, "Main switch")["supply"] = "n3"
+        device_named(document, "Incomer")["supply"] = "n3"
         document["nodes"][0]["supply"] = "n3"
         await refused_at(client, document, "supply_cycle", ["nodes", 0])
 

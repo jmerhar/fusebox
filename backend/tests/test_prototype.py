@@ -68,8 +68,8 @@ class TestCottage:
         site, _ = cottage
         assert site["name"] == "Example Cottage"
         assert site["show_details"] is False
-        kitchen, shed = site["panels"]
-        assert (kitchen["name"], shed["name"]) == ("Kitchen", "Shed")
+        scullery, boathouse = site["panels"]
+        assert (scullery["name"], boathouse["name"]) == ("Scullery", "Boathouse")
         assert {panel["module_width_mm"] for panel in site["panels"]} == {18.0}
         assert [
             (row["modules"], row["label_height_mm"], row["print"])
@@ -81,23 +81,23 @@ class TestCottage:
         site, _ = cottage
         devices = by_name(site)
         assert {label: device["where"] for label, device in devices.items()} == {
-            "K1": ("Kitchen", 0, 0, 1),
-            "K2": ("Kitchen", 0, 1, 1),
-            "K3": ("Kitchen", 0, 2, 1),
-            "K4": ("Kitchen", 0, 3, 3),
-            "K5": ("Kitchen", 0, 7, 2),
-            "K6": ("Kitchen", 0, 9, 2),
-            "RCD 1": ("Kitchen", 1, 0, 2),
-            "RCD 2": ("Kitchen", 1, 2, 4),
-            "SW": ("Kitchen", 1, 7, 4),
-            "EM": ("Kitchen", 1, 11, 1),
-            "RCD 3": ("Shed", 0, 0, 4),
-            "1": ("Shed", 0, 4, 1),
-            "S1": ("Shed", 0, 5, 1),
-            "S2": ("Shed", 0, 6, 1),
-            "S3": ("Shed", 0, 7, 1),
-            "SPD": ("Shed", 0, 8, 2),
-            "PATH-LIGHTS-NORTH-SI": ("Shed", 0, 10, 1),
+            "K1": ("Scullery", 0, 0, 1),
+            "K2": ("Scullery", 0, 1, 1),
+            "K3": ("Scullery", 0, 2, 1),
+            "K4": ("Scullery", 0, 3, 3),
+            "K5": ("Scullery", 0, 7, 2),
+            "K6": ("Scullery", 0, 9, 2),
+            "RCD 1": ("Scullery", 1, 0, 2),
+            "RCD 2": ("Scullery", 1, 2, 4),
+            "SW": ("Scullery", 1, 7, 4),
+            "EM": ("Scullery", 1, 11, 1),
+            "RCD 3": ("Boathouse", 0, 0, 4),
+            "1": ("Boathouse", 0, 4, 1),
+            "S1": ("Boathouse", 0, 5, 1),
+            "S2": ("Boathouse", 0, 6, 1),
+            "S3": ("Boathouse", 0, 7, 1),
+            "SPD": ("Boathouse", 0, 8, 2),
+            "PATH-LAMPS-NORTH-SID": ("Boathouse", 0, 10, 1),
         }
 
     async def test_kinds_ratings_poles_and_sensitivities_are_guessed(self, cottage) -> None:
@@ -123,7 +123,7 @@ class TestCottage:
             "S2": ("breaker", "B6", 1, None),
             "S3": ("breaker", "B10", 1, None),
             "SPD": ("spd", "", 1, None),
-            "PATH-LIGHTS-NORTH-SI": ("breaker", "B6", 1, None),
+            "PATH-LAMPS-NORTH-SID": ("breaker", "B6", 1, None),
         }
         assert devices["K4"]["make_model"] == "Brightline MB-3 C20 3-pole"
         assert len(devices["S3"]["make_model"]) == 100
@@ -133,9 +133,9 @@ class TestCottage:
         assert (devices["K1"]["name"], devices["K1"]["details"]) == ("Cooker", "")
         assert (devices["K2"]["name"], devices["K2"]["details"]) == (
             "Worktop sockets",
-            "Kettle and toaster",
+            "Bread maker and blender",
         )
-        assert devices["RCD 3"]["details"] == "Shed"
+        assert devices["RCD 3"]["details"] == "Boathouse"
         phases = {label: device["phase"] for label, device in devices.items()}
         assert phases["K2"] == "L1"
         assert phases["K4"] == "3-phase"
@@ -162,7 +162,7 @@ class TestCottage:
             "S2": None,
             "S3": None,
             "SPD": None,
-            "PATH-LIGHTS-NORTH-SI": "RCD 3",
+            "PATH-LAMPS-NORTH-SID": "RCD 3",
         }
         # So the topology protects what the prototype's colour bands said.
         assert devices["S1"]["protecting_device_id"] == devices["RCD 3"]["id"]
@@ -171,10 +171,10 @@ class TestCottage:
     async def test_labels_the_numbering_gives_anyway_are_dropped(self, cottage) -> None:
         devices = by_name(cottage[0])
         labels = {label: device["label"] for label, device in devices.items()}
-        # The kitchen's RCDs are its RCD 1 and 2, and the shed's doorbell its first circuit.
+        # The scullery's RCDs are its RCD 1 and 2, and the boathouse's doorbell its first circuit.
         assert labels["RCD 1"] is labels["RCD 2"] is labels["1"] is None
         assert (devices["RCD 1"]["number"], devices["1"]["number"]) == ("RCD 1", "1")
-        # The shed's only RCD is its RCD 1 by the numbering, so its own label stays.
+        # The boathouse's only RCD is its RCD 1 by the numbering, so its own label stays.
         assert (labels["RCD 3"], devices["RCD 3"]["number"]) == ("RCD 3", "RCD 1")
         assert (labels["K1"], labels["SW"], labels["S1"]) == ("K1", "SW", "S1")
 
@@ -193,12 +193,12 @@ class TestCottage:
     async def test_the_report_names_everything_left_behind(self, cottage) -> None:
         assert cottage[1] == [
             "Circuit k1 appears twice; the second was not imported.",
-            "K3: its old label text, “hall lights”, was not kept.",
+            "K3: its old label text, “landing lamps”, was not kept.",
             "K6: its phase “?” is not one of L1, L2, L3 or 3-phase; it was left unset.",
             "Row 2: Q7 is not one of the file's circuits; its place was left empty.",
             "Row 2: K1 is placed twice; the second place was left empty.",
             "S3: its device text was cut to 100 characters.",
-            "PATH-LIGHTS-NORTH-SIDE: its label was cut to 20 characters.",
+            "PATH-LAMPS-NORTH-SIDE: its label was cut to 20 characters.",
             "Rows have no names here; the names of the file's rows were not kept.",
             "X9 is on no row, so it was not imported.",
             "S2: protected by “Main fuse”, which is not another of the file's RCDs; set what it "
