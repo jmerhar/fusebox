@@ -598,7 +598,9 @@ async def test_numbers_past_the_databases_range_are_refused(client, site) -> Non
     huge = 10**30
     panel = await site.panel()
     row = await site.row(panel["id"])
+    device = await site.device(row["id"], 0)
     template = {"name": "S", "default_template_id": huge}
+    placed = {"row_id": row["id"], "kind": "breaker", "position": huge}
     for method, path, body, field in (
         ("POST", f"/api/sites/{site.site_id}/panels", {"name": "P", "position": huge}, "position"),
         ("PUT", f"/api/panels/{panel['id']}", {"name": "P", "position": 2**63}, "position"),
@@ -606,6 +608,8 @@ async def test_numbers_past_the_databases_range_are_refused(client, site) -> Non
         ("PUT", f"/api/rows/{row['id']}", {"modules": 12, "position": huge}, "position"),
         ("POST", "/api/sites", template, "default_template_id"),
         ("PUT", f"/api/sites/{site.site_id}", template | {"revision": 1}, "default_template_id"),
+        ("POST", f"/api/sites/{site.site_id}/devices", placed, "position"),
+        ("PUT", f"/api/devices/{device['id']}", placed | {"position": 2**31}, "position"),
     ):  # fmt: skip
         response = await client.request(method, path, json=body, params=await site.at())
         assert response.status_code == 422, (method, path)

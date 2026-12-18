@@ -237,6 +237,28 @@ describe("Sites", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
 
+    it("clears the form after an import, and the last import's answer when the next fails", async () => {
+      const reset = vi.spyOn(HTMLFormElement.prototype, "reset");
+      let refusing = false;
+      const { api } = fakeApi({
+        "GET /sites": [SITE],
+        "POST /sites/import": () => (refusing ? refuse(422, "unknown_key") : IMPORTED),
+      });
+      render(Sites, { api });
+      await choose(JSON.stringify(DOCUMENT));
+      expect(await screen.findByRole("status")).toHaveTextContent(/^Imported Barn\.$/);
+      expect(reset).toHaveBeenCalledTimes(1);
+
+      refusing = true;
+      await choose(JSON.stringify(DOCUMENT));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The file was not imported: Something in the file is fed from a key that nothing in the file has.",
+      );
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(reset).toHaveBeenCalledTimes(1);
+      reset.mockRestore();
+    });
+
     it("imports nothing until a file is chosen", async () => {
       const { api, calls } = fakeApi({ "GET /sites": [SITE] });
       render(Sites, { api });

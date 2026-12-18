@@ -371,7 +371,8 @@ class Mapper:
         details = circuit.details.strip()
         if details.casefold() == name.casefold():
             details = ""
-        found = MILLIAMPS.search(text) if kind in PROTECTIVE_KINDS else None
+        # Text with a sensitivity is always guessed to be an RCD or an RCBO.
+        found = MILLIAMPS.search(text)
         sensitivity = int(found.group(1)) if found else None
         if sensitivity is not None and not usable(DeviceFields, "sensitivity_ma", sensitivity):
             self.report.append(f"{ident}: its sensitivity of {sensitivity} mA was not kept.")
