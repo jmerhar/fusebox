@@ -49,7 +49,7 @@
   aria-label={label}
   {title}
   style:border-left="6px solid {record.group_colour ?? "var(--line)"}"
-  onchange={(event) => commit(event.currentTarget, () => save(supply(event.currentTarget.value)), value)}
+  onchange={(event) => commit(event.currentTarget, () => save(supply(event.currentTarget.value)), () => value)}
 >
   <option value="">Nothing</option>
   {#each site.panels as panel (panel.id)}

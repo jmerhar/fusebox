@@ -523,6 +523,28 @@ describe("Changes in quick succession", () => {
     expect(screen.getByLabelText("Rating of 1 Cooker")).toHaveValue("B20");
   });
 
+  it("puts a refused field back to what the change before it saved", async () => {
+    const { state } = await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        if ((body as Device).name === "X") return refuse(422, "invalid");
+        state.site = changed(state.site, 21, body as Partial<Device>);
+        return state.site.devices[1];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    const name = field("Name");
+    // The second value is typed before the first has been answered, and is refused.
+    void fireEvent.input(name, { target: { value: "Cooker" } });
+    void fireEvent.change(name);
+    void fireEvent.input(name, { target: { value: "X" } });
+    void fireEvent.change(name);
+    await settle();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Some of that is not valid."));
+    expect(state.site.devices[1]!.name).toBe("Cooker");
+    await waitFor(() => expect(field("Name").value).toBe("Cooker"));
+  });
+
   it("moves panels and rows from the order as the change before left it", async () => {
     const { writes, fetches } = await open((state) => ({
       "PUT /sites/3/panels/order": (body: unknown) => {

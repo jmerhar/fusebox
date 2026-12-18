@@ -27,7 +27,7 @@
     {#each names as own (own)}
       <label
         >{own} from
-        <select value={supplied(map, own)} {disabled} onchange={(event) => commit(event.currentTarget, () => save(assign(map, names, own, event.currentTarget.value)), supplied(map, own))}>
+        <select value={supplied(map, own)} {disabled} onchange={(event) => commit(event.currentTarget, () => save(assign(map, names, own, event.currentTarget.value)), () => supplied(map, own))}>
           {#each names as theirs (theirs)}<option value={theirs}>{theirs}</option>{/each}
         </select>
       </label>

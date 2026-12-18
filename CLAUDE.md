@@ -174,7 +174,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **An edit is saved the moment its control changes**, as the record's whole body with the
   change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
   a change can move derived values anywhere in it. A refused change shows the code's sentence
-  and puts the control back (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
+  and puts the control back to what the site holds once its turn and the fetch after it are
+  done (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
   site first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
   from the site as the change before left it, so two fields changed in quick succession both
   stick.

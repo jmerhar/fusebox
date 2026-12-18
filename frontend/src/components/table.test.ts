@@ -87,6 +87,18 @@ describe("Circuit table", () => {
     await waitFor(() => expect(rating).toHaveValue("B16"));
   });
 
+  it("puts a refused cell back to what the change before it saved", async () => {
+    await open();
+    const rating = screen.getByLabelText("Rating of 1 Kitchen");
+    void fireEvent.input(rating, { target: { value: "B20" } });
+    void fireEvent.change(rating);
+    void fireEvent.input(rating, { target: { value: "X" } });
+    void fireEvent.change(rating);
+    await settle();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Some of that is not valid."));
+    await waitFor(() => expect(rating).toHaveValue("B20"));
+  });
+
   it("selects a device from its number, in step with the drawing and the inspector", async () => {
     await open();
     const select = screen.getByRole("button", { name: "Select 1 Kitchen" });
