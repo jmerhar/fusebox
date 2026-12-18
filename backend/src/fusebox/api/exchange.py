@@ -37,7 +37,7 @@ from .document import (
     SiteSettingsDocument,
     TemplateDocument,
 )
-from .editing import lock_template
+from .editing import first_template, lock_template
 from .schemas import DeviceFields, NodeFields, PanelFields, RowFields, SiteFields
 
 #: Where something is in a document, as FastAPI gives a field's location.
@@ -146,13 +146,13 @@ async def _matching(db: AsyncSession, template: TemplateDocument) -> int | None:
 
 async def find_template(db: AsyncSession, template: TemplateDocument | None) -> int | None:
     """The id of a sticker template with exactly ``template``'s name and dimensions, added when
-    there is none; None for no template.
+    there is none; for no template, the one a new site takes (``first_template``).
 
     A template found is taken under the write lock (``lock_template``), so it cannot be deleted
     before the site that names it is written; one deleted since it was found is added again.
     """
     if template is None:
-        return None
+        return await first_template(db)
     at(("site", "default_template"), check_template, template)
     found = await _matching(db, template)
     if found is not None and await lock_template(db, found) is not None:

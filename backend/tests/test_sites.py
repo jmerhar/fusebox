@@ -17,7 +17,8 @@ class TestSites:
         assert made["name"] == "Farm"
         assert made["phase_names"] == ["L1", "L2", "L3"]
         assert (made["show_details"], made["show_phase"], made["show_rating"]) == (True,) * 3
-        assert made["default_template_id"] is None
+        # The seeded Avery L7168, the template with the lowest id.
+        assert made["default_template_id"] == 1
         await ok(client.post("/api/sites", json={"name": "Barn"}), 201)
 
         assert [s["name"] for s in await ok(client.get("/api/sites"))] == ["Barn", "Farm"]

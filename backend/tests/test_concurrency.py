@@ -293,3 +293,31 @@ async def test_a_template_deleted_while_an_import_reuses_it(client, user, hold) 
     else:
         # Deleted after the import found it and before the import took it: added again.
         assert deleted.status_code == 204
+
+
+async def test_the_first_template_deleted_while_a_new_site_takes_it(client, user, hold) -> None:
+    hold(sites, "first_template", 2)
+    hold(templates, "_in_use", 2)
+    taken, deleted = await asyncio.gather(
+        client.post("/api/sites", json={"name": "Barn"}), client.delete("/api/templates/1")
+    )
+    outcome = (taken.status_code, taken.json()["default_template_id"], deleted.status_code)
+    assert outcome in ((201, 1, 409), (201, None, 204)), outcome
+    left = {t["id"] for t in await ok(client.get("/api/templates"))}
+    defaults = {s["default_template_id"] for s in await ok(client.get("/api/sites"))}
+    assert defaults - {None} <= left
+
+
+async def test_the_first_template_deleted_while_an_import_takes_it(client, user, hold) -> None:
+    document = {"format": "fusebox-site", "version": 1, "site": {"name": "Copy"}}
+    hold(exchange, "first_template", 2)
+    hold(templates, "_in_use", 2)
+    imported, deleted = await asyncio.gather(
+        client.post("/api/sites/import", json=document), client.delete("/api/templates/1")
+    )
+    site = imported.json()["site"]
+    outcome = (imported.status_code, site["default_template_id"], deleted.status_code)
+    assert outcome in ((201, 1, 409), (201, None, 204)), outcome
+    left = {t["id"] for t in await ok(client.get("/api/templates"))}
+    defaults = {s["default_template_id"] for s in await ok(client.get("/api/sites"))}
+    assert defaults - {None} <= left

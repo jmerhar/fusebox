@@ -8,7 +8,7 @@ from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
 from ..deps import DbDep, PathId, UserDep, get_or_404
-from ..editing import apply, load, lock, lock_template
+from ..editing import apply, first_template, load, lock, lock_template
 from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
@@ -37,8 +37,11 @@ async def list_sites(db: DbDep) -> list[SiteOut]:
 
 @router.post("/sites", status_code=status.HTTP_201_CREATED)
 async def create_site(body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
-    """Add a site, with nothing in it yet."""
+    """Add a site, with nothing in it yet, and the first template as its default when it names
+    none."""
     await _check(db, body)
+    if body.default_template_id is None:
+        body = body.model_copy(update={"default_template_id": await first_template(db)})
     site = Site(**body.model_dump())
     db.add(site)
     await db.flush()

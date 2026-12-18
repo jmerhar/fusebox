@@ -76,8 +76,9 @@ describe("Print stickers", () => {
     expect(screen.getByText(/sheets? of Letter 3 × 4\.$/)).toBeInTheDocument();
   });
 
-  it("takes the first template when the site has none", async () => {
-    await open({}, { ...WITH_SOURCES, default_template_id: null });
+  it("takes the template a new site would when the site has none, not the first by name", async () => {
+    const first = { ...LETTER, id: 5, name: "A sheet" };
+    await open({ "GET /templates": [first, L7168, LETTER] }, { ...WITH_SOURCES, default_template_id: null });
     expect(screen.getByLabelText<HTMLSelectElement>("Sticker template").value).toBe("1");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(sheets()).toHaveLength(1);
@@ -143,10 +144,60 @@ describe("Print stickers", () => {
     expect(document.head.querySelector("style[data-print]")).toBeNull();
   });
 
-  it("says when there is no template to print on", async () => {
-    await open({ "GET /templates": [] });
-    expect(screen.getByRole("alert")).toHaveTextContent("There is no sticker template; add one first.");
+  it("says when there is no template to print on, and adds one as the site's own", async () => {
+    const made = { ...LETTER, id: 9, name: "Shelf labels" };
+    const { calls } = await open({
+      "GET /templates": [],
+      "POST /templates": made,
+      "PUT /sites/3": { ...WITH_SOURCES, default_template_id: 9, revision: 5 },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("There is no sticker template yet: add one above.");
     expect(sheets()).toHaveLength(0);
+    const form = screen.getByRole("form", { name: "New sticker template" });
+    expect(form.closest("details")).toHaveAttribute("open");
+    await fireEvent.input(within(form).getByLabelText("Name"), { target: { value: "Shelf labels" } });
+    for (const [label, value] of [
+      ["Page width (mm)", "215.9"],
+      ["Page height (mm)", "279.4"],
+      ["Label width (mm)", "66"],
+      ["Label height (mm)", "66"],
+      ["Columns", "3"],
+      ["Rows", "4"],
+      ["Left margin (mm)", "5"],
+      ["Top margin (mm)", "4"],
+      ["Gap across (mm)", "3"],
+      ["Gap down (mm)", "2.5"],
+    ]) {
+      await fireEvent.input(within(form).getByLabelText(label!), { target: { value: value } });
+    }
+    await fireEvent.submit(form);
+    await waitFor(() => expect(sheets()).toHaveLength(1));
+    expect(calls.find((call) => call.method === "POST")!.body).toEqual({ ...made, id: undefined });
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ default_template_id: 9 });
+    expect(screen.getByLabelText<HTMLSelectElement>("Sticker template").value).toBe("9");
+    expect(within(form).getByLabelText<HTMLInputElement>("Name").value).toBe("");
+  });
+
+  it("says why a new template is refused, and lists one made by name", async () => {
+    let refused = false;
+    await open({
+      "POST /templates": () => {
+        if (refused) return { ...LETTER, id: 9, name: "Bin labels" };
+        refused = true;
+        return refuse(422, "template_does_not_fit");
+      },
+      "PUT /sites/3": { ...WITH_SOURCES, default_template_id: 9, revision: 5 },
+    });
+    const form = screen.getByRole("form", { name: "New sticker template" });
+    expect(form.closest("details")).not.toHaveAttribute("open");
+    await fireEvent.input(within(form).getByLabelText("Name"), { target: { value: "Bin labels" } });
+    await fireEvent.submit(form);
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Those labels, with their margins and gaps, do not fit on the page.");
+    await fireEvent.submit(form);
+    await waitFor(() => expect(within(form).queryByRole("alert")).toBeNull());
+    const select = screen.getByLabelText<HTMLSelectElement>("Sticker template");
+    await waitFor(() => expect(select.value).toBe("9"));
+    expect([...select.options].map((option) => option.text)).toEqual(["Avery L7168", "Bin labels", "Letter 3 × 4"]);
   });
 
   it("fits every label's text to its label once drawn", async () => {

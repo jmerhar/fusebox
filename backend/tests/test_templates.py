@@ -36,6 +36,25 @@ async def test_a_template_is_made_changed_and_deleted(client, user) -> None:
     await refused(client.delete(f"/api/templates/{made['id']}"), 404, "not_found")
 
 
+async def test_a_new_site_takes_the_first_template_unless_it_names_one(client, user) -> None:
+    async def made(**fields) -> dict:
+        """A new site, deleted again so it holds no template."""
+        site = await ok(client.post("/api/sites", json={"name": "Barn", **fields}), 201)
+        await ok(client.delete(f"/api/sites/{site['id']}"), 204)
+        return site
+
+    four_up = await ok(client.post("/api/templates", json=FOUR_UP | {"name": "A four up"}), 201)
+    # The lowest id, not the first by name.
+    assert (await made())["default_template_id"] == 1
+    assert (await made(default_template_id=None))["default_template_id"] == 1
+    assert (await made(default_template_id=four_up["id"]))["default_template_id"] == four_up["id"]
+
+    await ok(client.delete("/api/templates/1"), 204)
+    assert (await made())["default_template_id"] == four_up["id"]
+    await ok(client.delete(f"/api/templates/{four_up['id']}"), 204)
+    assert (await made())["default_template_id"] is None
+
+
 async def test_the_labels_must_fit_on_the_page(client, user) -> None:
     for overflow in (
         {"margin_left_mm": 4.1},

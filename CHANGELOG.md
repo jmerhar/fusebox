@@ -10,12 +10,13 @@
   equipment, each device's place on its rail kept apart from what it is fed from; the values
   derived from that supply graph (the protecting RCD and label colour, the phase in the site's
   terms through crossed feeds, backup and second-source flags, numbering); sticker templates,
-  starting with Avery L7168, of which one a site uses cannot be deleted, even while the site is
-  being given it; and every change recorded, with undo. A power source marks both
-  what it feeds and its path back to the grid as having a second power source behind it.
-  Changes to one site apply one at a time, each checked against what the last one left, and a
-  change made from an outdated copy of the site is refused, so two browsers cannot overwrite
-  each other's changes. A site holds at most 2000 devices and 200 pieces of supply equipment.
+  starting with Avery L7168, which a site made or imported without one takes as its default, and
+  of which one a site uses cannot be deleted, even while the site is being given it; and every
+  change recorded, with undo. A power source marks both what it feeds and its path back to the
+  grid as having a second power source behind it. Changes to one site apply one at a time, each
+  checked against what the last one left, and a change made from an outdated copy of the site is
+  refused, so two browsers cannot overwrite each other's changes. A site holds at most 2000
+  devices and 200 pieces of supply equipment.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
   reverts.
 - A Sites page: the list of sites, adding, renaming, deleting, exporting and importing one.
@@ -49,14 +50,14 @@
 - Import of the single-page prototype's `data.js`: panels and rails from its layout, each
   circuit where its cells put it, kinds, ratings and poles guessed from the device text, supply
   links from the RCDs named, and a list of what could not be carried over to set in the editor.
-- Printing, from a site's print view at 100%: the label strips of the rows chosen, cut at device
-  boundaries into as few pieces as fit the chosen template's labels, as even as the devices
-  allow, packed onto its sheets and each captioned with where it goes; a plain-paper test print
-  with the labels' outlines and a 100 mm bar kept 10 mm inside the paper's edge, clear of the
-  labels where the sheet leaves room and of everything printed, and a printer nudge kept per
-  site; a warning sticker, at least 60 × 25 mm, for each panel with a second power source behind
-  it, naming the sources, saying so when a backup unit with a source keeps the panel live with
-  the grid supply off, and printing the isolation instructions the owner writes; and a door map
-  with every panel drawn small, the RCD groups, the table of every device (one line each) and
-  tips, which keeps a margin on every page it runs onto and names the panel with a label
-  wherever more than one panel has devices.
+- Printing, from a site's print view at 100%, where a sticker template can also be added: the
+  label strips of the rows chosen, cut at device boundaries into as few pieces as fit the chosen
+  template's labels, as even as the devices allow, packed onto its sheets and each captioned
+  with where it goes; a plain-paper test print with the labels' outlines and a 100 mm bar kept
+  10 mm inside the paper's edge, clear of the labels where the sheet leaves room and of
+  everything printed, and a printer nudge kept per site; a warning sticker, at least 60 × 25 mm,
+  for each panel with a second power source behind it, naming the sources, saying so when a
+  backup unit with a source keeps the panel live with the grid supply off, and printing the
+  isolation instructions the owner writes; and a door map with every panel drawn small, the RCD
+  groups, the table of every device (one line each) and tips, which keeps a margin on every page
+  it runs onto and names the panel with a label wherever more than one panel has devices.

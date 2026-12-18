@@ -12,7 +12,7 @@ from collections.abc import Iterable
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..history import Recorder, snapshot
@@ -51,6 +51,17 @@ async def lock_template(db: AsyncSession, template_id: int) -> StickerTemplate |
     if taken.rowcount == 0:  # type: ignore[attr-defined]
         return None
     return await db.get_one(StickerTemplate, template_id)
+
+
+async def first_template(db: AsyncSession) -> int | None:
+    """The template a new site takes when it names none, made or imported: the one with the
+    lowest id, the seeded Avery L7168 while it exists. It is read under the write lock
+    (``lock_template``), so it cannot be deleted before the site is written; None when there is
+    no template, or the first was deleted since it was read."""
+    first = await db.scalar(select(func.min(StickerTemplate.id)))
+    if first is None or await lock_template(db, first) is None:
+        return None
+    return first
 
 
 def check_revision(site: Site, revision: int) -> None:

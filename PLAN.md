@@ -56,7 +56,8 @@ by" as free text, and data kept in a file and the browser's storage.
   protectors are named rather than numbered. A device's label can always be typed by hand, and
   the door map names the panel with the number ("Studio · 12").
 - **Sticker template:** a sheet size and its grid of labels. Avery L7168 (A4, two labels of
-  199.6 × 143.5 mm) to start, and any other sheet entered by its dimensions.
+  199.6 × 143.5 mm) to start, and any other sheet entered by its dimensions. A site made or
+  imported without one takes the first template (the lowest id, Avery L7168 while it exists).
 
 Every change is recorded, so an edit can be undone and the history of a board is kept.
 

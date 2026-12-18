@@ -3683,7 +3683,7 @@
         ]
       },
       "post": {
-        "description": "Add a site, with nothing in it yet.",
+        "description": "Add a site, with nothing in it yet, and the first template as its default when it names\nnone.",
         "operationId": "create_site_api_sites_post",
         "requestBody": {
           "content": {

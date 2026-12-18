@@ -35,8 +35,8 @@ backend/src/fusebox/
     exchange.py    a site exported as a document, and a document imported as a new site
     prototype.py   the single-page prototype's data.js read into a SiteDocument, with a report
     views.py       a site's records as responses, with their derived values
-    editing.py     what the writing routers share: lock, lock_template, load, load_holding,
-                   apply a body, reorder, after_last, remove()
+    editing.py     what the writing routers share: lock, lock_template, first_template, load,
+                   load_holding, apply a body, reorder, after_last, remove()
     cookies.py     issuing and clearing the session cookie
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
@@ -64,7 +64,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    permutation by lib/phases.ts),
                    SiteSettings.svelte and History.svelte (lib/changes.ts words each change);
                    print/ the print view's: StickerSheet, StickerLabel, WarningSticker,
-                   DoorMap
+                   DoorMap, TemplateForm (a new sticker template)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
@@ -91,10 +91,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 ## The model
 
 - **A site** is one installation, shared by everyone who can log in (no owners, no roles). It
-  names its three phases (L1–L3 by default; distinct in any case) and holds panels, supply
-  nodes and its history. It also keeps the printer nudge and the isolation instructions its
-  owner writes, which the warning stickers and the door map print as written; the app never
-  makes up a safety procedure.
+  names its three phases (L1–L3 by default; distinct in any case) and holds panels, supply nodes
+  and its history. It also keeps the printer nudge and the isolation instructions its owner
+  writes, which the warning stickers and the door map print as written; the app never makes up a
+  safety procedure. A site made or imported without a default sticker template takes the one
+  with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists), and the
+  print view falls back to the same for a site that has none.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a
@@ -137,11 +139,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   valid alone cannot together leave a cycle or an overlap, and concurrent undos revert one
   batch each. A new write to a site loads through these, never through `get_or_404` and a load
   of its own, and they compare the revision it carries under the lock (below); creating a site
-  needs no lock, and reads take none. A write that relies on a
-  sticker template existing (a site naming it as its default, an imported one included) or on
-  no site using it (deleting it) reads it through `editing.lock_template`, which takes the same
-  lock, so the template cannot be deleted in between. `test_concurrency.py` holds writes after their reads to prove
-  it.
+  takes no site's lock (only a template's, below), and reads take none. A write that relies on a
+  sticker template existing (a site naming it as its default, an imported one included, or a new
+  or imported site taking the first) or on no site using it (deleting it) reads it through
+  `editing.lock_template`, which takes the same lock, so the template cannot be deleted in
+  between. `test_concurrency.py` holds writes after their reads to prove it.
 - **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
   are stable: `supply_both`,
   `supply_other_site` (any device or node not of this site, missing ones included),
@@ -181,9 +183,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `{"format": "fusebox-site", "version": 1, ...}`, without ids, panels holding their rows and
   rows their devices in order, supply links naming a device or node by its `key`, the default
   template by its name and dimensions (an import reuses a template with both the same, and
-  adds one otherwise, so the same dimensions under another name are another template). Its records take their fields from the `*Fields` models, so a
-  column added to a table goes into the `*Fields` model to travel; `test_exchange.py` fails on a
-  stored column the document does not carry. Export, import and export give the same document.
+  adds one otherwise, so the same dimensions under another name are another template; a document
+  without one takes the first, as a new site does). Its records take their fields from the
+  `*Fields` models, so a column added to a table goes into the `*Fields` model to travel;
+  `test_exchange.py` fails on a stored column the document does not carry. Export, import and
+  export give the same document, for a site with a template.
 - **An import makes a new site in one batch** (its creation, so undo has nothing to take apart),
   every record made before any is checked, then each checked with `validation.py` as the other
   writes are and refused with `at`; the transaction rolls back, leaving nothing. The prototype's

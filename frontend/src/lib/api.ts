@@ -28,6 +28,7 @@ export type Change = Schemas["ChangeOut"];
 export type Template = Schemas["TemplateOut"];
 export type SiteDocument = Schemas["SiteDocument"];
 export type ImportResult = Schemas["ImportResult"];
+export type TemplateIn = Schemas["TemplateIn"];
 
 /** How many changes a page of a site's history holds. */
 export const CHANGES_PAGE = 50;
@@ -82,6 +83,8 @@ export class Api extends ApiClient {
   /** Revert the site's newest batch of changes not yet undone; answers its changes, marked undone. */
   undo = (siteId: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo`);
   templates = () => this.request<Template[]>("GET", "/templates");
+  /** A new sticker template; refused with `template_does_not_fit` when its labels overflow the page. */
+  createTemplate = (body: TemplateIn) => this.request<Template>("POST", "/templates", body);
 
   // Every write to a site's panels, rows, devices and nodes carries the site's revision as read,
   // and is refused with `site_changed` if the site has changed since.

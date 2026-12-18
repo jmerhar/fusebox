@@ -458,7 +458,8 @@ export interface paths {
         put?: never;
         /**
          * Create Site
-         * @description Add a site, with nothing in it yet.
+         * @description Add a site, with nothing in it yet, and the first template as its default when it names
+         *     none.
          */
         post: operations["create_site_api_sites_post"];
         delete?: never;

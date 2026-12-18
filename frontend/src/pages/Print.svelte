@@ -9,6 +9,7 @@
   import { onMount, tick } from "svelte";
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
+  import TemplateForm from "../components/print/TemplateForm.svelte";
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { fit } from "../lib/fit";
@@ -52,8 +53,14 @@
   let waiting = $state(false);
   let pages = $state<HTMLElement>();
 
-  /** The site's template, or the first there is when it has none or it is gone. */
-  const template = $derived(templates.find((each) => each.id === site?.default_template_id) ?? templates[0] ?? null);
+  /**
+   * The site's template; when it has none, the one a new site takes (the lowest id, the seeded
+   * Avery L7168 while it exists).
+   */
+  const template = $derived(
+    templates.find((each) => each.id === site?.default_template_id) ??
+      templates.reduce<Template | null>((first, each) => (first && first.id < each.id ? first : each), null),
+  );
   const sheets = $derived(site && template ? layout(site, template) : null);
   /** Where the test print's calibration bar goes on each sheet, or on an extra sheet of its own. */
   const bar = $derived(
@@ -147,6 +154,12 @@
     if (!saved) box.checked = printed(row.id) ?? row.print;
   }
 
+  /** List a template just made, by name as the API lists them, and take it as the site's own. */
+  async function added(made: Template): Promise<void> {
+    templates = [...templates, made].sort((a, b) => a.name.localeCompare(b.name));
+    await save({ default_template_id: made.id });
+  }
+
   /** A number typed into a nudge field, or 0 when it is blank. */
   const nudge = (input: HTMLInputElement) => (input.value === "" ? 0 : input.valueAsNumber);
 
@@ -234,6 +247,10 @@
             />
           </label>
         </div>
+        <details class="add-template" open={!template}>
+          <summary>Add a sticker template</summary>
+          <TemplateForm {api} onmade={added} />
+        </details>
         <fieldset>
           <legend>Rows to print</legend>
           {#each site.panels as panel (panel.id)}
@@ -263,9 +280,9 @@
             )}
         ></textarea>
       </label>
-      {#if !template}
-        <p role="alert">There is no sticker template; add one first.</p>
-      {:else if view !== "map" && sheets}
+      {#if !template && view !== "map"}
+        <p role="alert">There is no sticker template yet: add one above.</p>
+      {:else if template && view !== "map" && sheets}
         {#if sheets.tooLarge.length > 0}
           <div role="alert">
             Too large for a label of {template.name}, so left out:
@@ -322,6 +339,10 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     gap: 0.75rem;
+  }
+
+  .add-template {
+    margin-top: 1rem;
   }
 
   fieldset {

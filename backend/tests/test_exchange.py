@@ -241,6 +241,7 @@ class TestExport:
 
     async def test_an_empty_site_and_one_without_a_template(self, client, user) -> None:
         site = await Builder.new(client, "Empty")
+        await ok(site.put(name="Empty", default_template_id=None))
         assert await export(client, site.site_id) == {
             "format": "fusebox-site",
             "version": 1,
@@ -312,12 +313,23 @@ class TestRoundTrip:
         assert lamp["number"] == "5"
         assert any(device["second_source"] for device in copy_["devices"])
 
-    async def test_an_empty_site_without_a_template(self, client, user) -> None:
+    async def test_a_site_without_a_template_takes_the_first_as_a_new_site_does(
+        self, client, user
+    ) -> None:
         site = await Builder.new(client, "Empty")
+        await ok(site.put(name="Empty", default_template_id=None))
         document = await export(client, site.site_id)
         imported = await import_document(client, document)
-        assert imported["site"]["default_template_id"] is None
-        assert await export(client, imported["site"]["id"]) == document
+        assert imported["site"]["default_template_id"] == 1
+        again = await export(client, imported["site"]["id"])
+        assert again["site"]["default_template"]["name"] == "Avery L7168"
+        assert again["site"] | {"default_template": None} == document["site"]
+        assert again | {"site": None} == document | {"site": None}
+
+        await ok(client.delete(f"/api/sites/{site.site_id}"), 204)
+        await ok(client.delete(f"/api/sites/{imported['site']['id']}"), 204)
+        await ok(client.delete("/api/templates/1"), 204)
+        assert (await import_document(client, document))["site"]["default_template_id"] is None
 
     async def test_keys_need_not_be_the_exported_ones(self, client, rich) -> None:
         document = await export(client, rich.site_id)
