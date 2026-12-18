@@ -1,0 +1,256 @@
+/**
+ * Sticker sheets for any template, in millimetres: the label strips of the rows chosen for
+ * printing cut into pieces that fit a label, split only where one device ends and the next
+ * begins, packed onto the template's labels in shelves, and the labels laid out page by page.
+ *
+ * Every piece is captioned with where it goes, and the caption is printed above it on the same
+ * label. A piece too large for the template's labels even on its own (a row's labels taller than
+ * a label, or a device wider than one) is left out and listed apart, so the page can say so.
+ */
+
+import type { Device, Panel, Row, SiteDetail, Template } from "../api";
+
+/** The margin kept clear inside each label's edge, which a sticker sheet's die-cut can miss. */
+export const INSET_MM = 2;
+/** The space between two pieces side by side, for the scissors. */
+export const GAP_MM = 3;
+/** The space between two shelves of pieces. */
+export const SHELF_GAP_MM = 1.5;
+/** The height of the caption above every piece. */
+export const CAPTION_MM = 3.4;
+/** The size of a warning sticker on a label large enough for it; smaller labels get less. */
+export const WARNING_MM = { width: 110, height: 40 };
+/** Slack for sizes that add up to a label's edge, against floating-point rounding. */
+const SLACK_MM = 0.01;
+
+/** A row's label strip, or part of it: devices next to each other, as they sit on the rail. */
+export interface StripPiece {
+  kind: "strip";
+  panel: Panel;
+  row: Row;
+  devices: Device[];
+  /** Where it goes, as "Hall · Row 2 · modules 1–6". */
+  caption: string;
+  width: number;
+  height: number;
+}
+
+/** The second-power-source warning sticker of a panel that needs one. */
+export interface WarningPiece {
+  kind: "warning";
+  panel: Panel;
+  caption: string;
+  width: number;
+  height: number;
+}
+
+export type Piece = StripPiece | WarningPiece;
+
+/** A piece where it is packed: its top-left corner inside a label's inset, caption included. */
+export interface Placed {
+  piece: Piece;
+  x: number;
+  y: number;
+}
+
+/** One label of a sheet, numbered from 1 across every page, at its place on the page. */
+export interface Sticker {
+  number: number;
+  x: number;
+  y: number;
+  items: Placed[];
+}
+
+/** One sheet of the template, with the labels used on it. */
+export interface Page {
+  stickers: Sticker[];
+}
+
+/** The whole print: its pages, and the pieces too large for the template's labels. */
+export interface Layout {
+  pages: Page[];
+  tooLarge: Piece[];
+}
+
+/** The room on one of a template's labels for pieces and their captions. */
+export function room(template: Template): { width: number; height: number } {
+  return { width: template.label_width_mm - 2 * INSET_MM, height: template.label_height_mm - 2 * INSET_MM };
+}
+
+/** Where each label of a template sits on its page, row by row and left to right. */
+export function slots(template: Template): { x: number; y: number }[] {
+  const result: { x: number; y: number }[] = [];
+  for (let row = 0; row < template.rows; row++) {
+    for (let column = 0; column < template.columns; column++) {
+      result.push({
+        x: template.margin_left_mm + column * (template.label_width_mm + template.gap_x_mm),
+        y: template.margin_top_mm + row * (template.label_height_mm + template.gap_y_mm),
+      });
+    }
+  }
+  return result;
+}
+
+/** Modules a to b, 1-based, as a caption says it. */
+const modules = (first: number, last: number) => (first === last ? `module ${first}` : `modules ${first}–${last}`);
+
+/**
+ * The runs of a row's devices that touch: a free module between two devices ends one run and
+ * starts the next, since the two pieces are stuck on apart.
+ */
+function runs(devices: Device[]): Device[][] {
+  const result: Device[][] = [];
+  let previous: Device | undefined;
+  for (const device of devices) {
+    if (previous && device.position === previous.position + previous.span) result.at(-1)!.push(device);
+    else result.push([device]);
+    previous = device;
+  }
+  return result;
+}
+
+/**
+ * A run of devices split into parts of at most `most` modules, at device boundaries only, as
+ * evenly as the devices allow: the run's modules are shared out between as few parts as can
+ * hold them, and a part ends where taking the next device would carry it past its share. A
+ * device wider than `most` ends up alone in a part of its own.
+ */
+export function split(run: Device[], most: number): Device[][] {
+  const total = run.reduce((sum, device) => sum + device.span, 0);
+  const count = Math.ceil(total / most);
+  const share = total / count;
+  const parts: Device[][] = [];
+  let current: Device[] = [];
+  let width = 0;
+  for (const device of run) {
+    const full = width + device.span > most;
+    const pastShare = count > 1 && width + device.span / 2 > share && parts.length < count - 1;
+    if (current.length > 0 && (full || pastShare)) {
+      parts.push(current);
+      current = [];
+      width = 0;
+    }
+    current.push(device);
+    width += device.span;
+  }
+  parts.push(current);
+  return parts;
+}
+
+/**
+ * Every piece to print for `site` on `template`: the strips of each row chosen for printing, in
+ * panel and rail order, then a warning sticker for each panel that needs one.
+ */
+export function pieces(site: SiteDetail, template: Template): Piece[] {
+  const space = room(template);
+  const result: Piece[] = [];
+  for (const panel of site.panels) {
+    const most = Math.max(1, Math.floor((space.width + SLACK_MM) / panel.module_width_mm));
+    panel.rows.forEach((row, index) => {
+      if (!row.print) return;
+      const onRow = site.devices.filter((device) => device.row_id === row.id);
+      for (const run of runs(onRow)) {
+        for (const part of split(run, most)) {
+          const first = part[0]!.position + 1;
+          const last = part.at(-1)!.position + part.at(-1)!.span;
+          result.push({
+            kind: "strip",
+            panel,
+            row,
+            devices: part,
+            caption: `${panel.name} · Row ${index + 1} · ${modules(first, last)}`,
+            width: (last - first + 1) * panel.module_width_mm,
+            height: row.label_height_mm,
+          });
+        }
+      }
+    });
+  }
+  for (const panel of site.panels.filter((each) => each.needs_warning)) {
+    result.push({
+      kind: "warning",
+      panel,
+      caption: `Warning sticker · ${panel.name}, beside its main switch or on its door`,
+      width: Math.min(WARNING_MM.width, space.width),
+      height: Math.min(WARNING_MM.height, space.height - CAPTION_MM),
+    });
+  }
+  return result;
+}
+
+/** Whether a piece, caption included, fits on one of the template's labels at all. */
+export function fits(piece: Piece, template: Template): boolean {
+  const space = room(template);
+  return (
+    piece.height > 0 &&
+    piece.width <= space.width + SLACK_MM &&
+    piece.height + CAPTION_MM <= space.height + SLACK_MM
+  );
+}
+
+/** A label being filled: its shelves, each with its top, height and how far it is filled. */
+interface Bin {
+  shelves: { y: number; height: number; x: number }[];
+  /** The top of the next shelf. */
+  y: number;
+  items: Placed[];
+}
+
+/**
+ * Pack pieces onto labels in shelves, tallest first (and widest first among equals): each piece
+ * goes on the first shelf of the first label with room beside what is there, else on a new
+ * shelf of the first label with room below, else on a new label. Every piece must fit a label
+ * (`fits`).
+ */
+export function pack(list: Piece[], template: Template): Placed[][] {
+  const space = room(template);
+  const sorted = [...list].sort((a, b) => b.height - a.height || b.width - a.width);
+  const bins: Bin[] = [];
+  for (const piece of sorted) {
+    const height = piece.height + CAPTION_MM;
+    if (!placeOnShelf(bins, piece, height, space.width) && !placeOnNewShelf(bins, piece, height, space.height)) {
+      bins.push({ shelves: [{ y: 0, height, x: piece.width + GAP_MM }], y: height + SHELF_GAP_MM, items: [{ piece, x: 0, y: 0 }] });
+    }
+  }
+  return bins.map((bin) => bin.items);
+}
+
+/** Put a piece beside the others on the first shelf, of any label, tall and wide enough for it. */
+function placeOnShelf(bins: Bin[], piece: Piece, height: number, width: number): boolean {
+  for (const bin of bins) {
+    for (const shelf of bin.shelves) {
+      if (height <= shelf.height + SLACK_MM && shelf.x + piece.width <= width + SLACK_MM) {
+        bin.items.push({ piece, x: shelf.x, y: shelf.y });
+        shelf.x += piece.width + GAP_MM;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Start a new shelf for a piece on the first label with room for it below its shelves. */
+function placeOnNewShelf(bins: Bin[], piece: Piece, height: number, roomHeight: number): boolean {
+  const bin = bins.find((each) => each.y + height <= roomHeight + SLACK_MM);
+  if (!bin) return false;
+  bin.shelves.push({ y: bin.y, height, x: piece.width + GAP_MM });
+  bin.items.push({ piece, x: 0, y: bin.y });
+  bin.y += height + SHELF_GAP_MM;
+  return true;
+}
+
+/** The print of `site` on `template`: its pieces packed onto labels, page by page. */
+export function layout(site: SiteDetail, template: Template): Layout {
+  const all = pieces(site, template);
+  const packed = pack(
+    all.filter((piece) => fits(piece, template)),
+    template,
+  );
+  const places = slots(template);
+  const pages: Page[] = [];
+  packed.forEach((items, index) => {
+    if (index % places.length === 0) pages.push({ stickers: [] });
+    pages.at(-1)!.stickers.push({ number: index + 1, ...places[index % places.length]!, items });
+  });
+  return { pages, tooLarge: all.filter((piece) => !fits(piece, template)) };
+}

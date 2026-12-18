@@ -67,6 +67,9 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    control's value, then shows it as stored, or as it was when refused
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
+  src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, shelf
+                   packing); testing.ts holds made-up templates and a site with sources for
+                   their tests
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
