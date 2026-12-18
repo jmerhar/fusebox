@@ -1,8 +1,9 @@
 <!--
   One sheet of a sticker template, at its true size: each label used on it with its pieces, every
-  piece captioned with where it goes and outlined where to cut. The whole sheet is shifted by the
-  site's printer nudge. As the plain-paper test print, it also outlines each label's edge, numbers
-  the labels and shows a bar that must measure 100 mm.
+  piece captioned with where it goes (in smaller type where the piece is too narrow for it) and
+  outlined where to cut. The whole sheet is shifted by the site's printer nudge. As the
+  plain-paper test print, it also outlines each label's edge, numbers the labels and shows a bar
+  that must measure 100 mm.
 -->
 <script lang="ts">
   import type { SiteDetail, Template } from "../../lib/api";
@@ -11,6 +12,9 @@
   import { warningFor } from "../../lib/print/warning";
   import StickerLabel from "./StickerLabel.svelte";
   import WarningSticker from "./WarningSticker.svelte";
+
+  /** The caption's starting font size, shrunk to fit a narrow piece's width. */
+  const CAPTION_FONT_MM = 2.3;
 
   let { site, template, page, test = false }: { site: SiteDetail; template: Template; page: Page; test?: boolean } =
     $props();
@@ -40,7 +44,15 @@
             style:width="{piece.width}mm"
             style:height="{piece.height + CAPTION_MM}mm"
           >
-            <div class="cap" style:height="{CAPTION_MM}mm" style:line-height="{CAPTION_MM}mm">{piece.caption}</div>
+            <div
+              class="cap fit"
+              data-base={CAPTION_FONT_MM}
+              style:width="{piece.width}mm"
+              style:height="{CAPTION_MM}mm"
+              style:line-height="{CAPTION_MM}mm"
+            >
+              <span class="nm">{piece.caption}</span>
+            </div>
             <div class="pc" style:top="{CAPTION_MM}mm" style:width="{piece.width}mm" style:height="{piece.height}mm">
               {#if piece.kind === "warning"}
                 <WarningSticker warning={warningFor(site, piece.panel)} />

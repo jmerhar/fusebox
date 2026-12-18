@@ -158,7 +158,8 @@ describe("Print stickers", () => {
     try {
       await open();
       const boxes = [...document.querySelectorAll<HTMLElement>(".pages .fit")];
-      expect(boxes).toHaveLength(5);
+      // Three labels, two warning stickers and the three pieces' captions.
+      expect(boxes).toHaveLength(8);
       await waitFor(() => {
         for (const each of boxes) expect(each.scrollHeight).toBeLessThanOrEqual(each.clientHeight + 1);
       });
