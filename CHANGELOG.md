@@ -16,3 +16,8 @@
   change to a site's settings made from an outdated copy of them is refused.
 - A Sites page: the list of sites, adding, renaming and deleting one, and a read-only outline of
   a site's panels, rows and devices with each device's label, colour group and site phase.
+
+### Fixed
+
+- Deleting a sticker template while a site was being given it as its default could fail with a
+  server error; one of the two is refused instead.

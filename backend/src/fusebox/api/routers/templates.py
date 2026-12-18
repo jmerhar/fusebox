@@ -6,7 +6,7 @@ from sqlalchemy import exists, select
 from ...models import Site, StickerTemplate
 from ...validation import Invalid
 from ..deps import DbDep, PathId, get_or_404
-from ..editing import apply
+from ..editing import apply, lock_template, not_found
 from ..schemas import TemplateIn, TemplateOut
 
 router = APIRouter(prefix="/templates", tags=["templates"])
@@ -52,10 +52,21 @@ async def update_template(template_id: PathId, body: TemplateIn, db: DbDep) -> T
     return TemplateOut.model_validate(template)
 
 
+async def _in_use(db: DbDep, template_id: int) -> bool:
+    """Whether a site has the template as its default."""
+    return bool(await db.scalar(select(exists().where(Site.default_template_id == template_id))))
+
+
 @router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_template(template_id: PathId, db: DbDep) -> None:
-    """Delete a template; 409 ``template_in_use`` while a site has it as its default."""
-    template = await get_or_404(db, StickerTemplate, template_id)
-    if await db.scalar(select(exists().where(Site.default_template_id == template_id))):
+    """Delete a template; 409 ``template_in_use`` while a site has it as its default.
+
+    The check and the deletion run under the write lock that site writes take, so a site
+    cannot take the template as its default in between.
+    """
+    template = await lock_template(db, template_id)
+    if template is None:
+        raise not_found()
+    if await _in_use(db, template_id):
         raise HTTPException(status.HTTP_409_CONFLICT, "template_in_use")
     await db.delete(template)

@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..history import Recorder, snapshot
-from ..models import Base, Device, Node, Panel, Row, Site
+from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate
 from ..state import SiteState, load_site
 
 
@@ -33,6 +33,21 @@ async def lock(db: AsyncSession, site_id: int) -> Site:
     if taken.rowcount == 0:  # type: ignore[attr-defined]
         raise not_found()
     return await db.get_one(Site, site_id)
+
+
+async def lock_template(db: AsyncSession, template_id: int) -> StickerTemplate | None:
+    """Take the database's write lock, as ``lock`` does, through a sticker template, and return
+    the template, or None when it is not there.
+
+    A template is shared by every site, so a write that checks one (a site taking it as its
+    default, or the template's deletion checking no site has it) reads it under the lock: the
+    template cannot be deleted between the check and the write that relies on it.
+    """
+    statement = text("UPDATE sticker_template SET id = id WHERE id = :id")
+    taken = await db.execute(statement, {"id": template_id})
+    if taken.rowcount == 0:  # type: ignore[attr-defined]
+        return None
+    return await db.get_one(StickerTemplate, template_id)
 
 
 async def load(db: AsyncSession, site_id: int) -> SiteState:

@@ -622,6 +622,9 @@ export interface paths {
         /**
          * Delete Template
          * @description Delete a template; 409 ``template_in_use`` while a site has it as its default.
+         *
+         *     The check and the deletion run under the write lock that site writes take, so a site
+         *     cannot take the template as its default in between.
          */
         delete: operations["delete_template_api_templates__template_id__delete"];
         options?: never;

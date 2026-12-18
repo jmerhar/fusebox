@@ -18,6 +18,7 @@ from test_layout import put_device
 
 from fusebox import history
 from fusebox.api import editing
+from fusebox.api.routers import sites, templates
 
 #: How long a held write waits for the others to catch up, in seconds.
 HOLD = 0.3
@@ -171,3 +172,38 @@ async def test_undos_together_revert_one_batch_each(client, site, row, hold) -> 
     changes = await site.changes()
     assert [c["undone"] for c in changes[:4]] == [True, True, True, False]
     assert [c["action"] for c in changes[:4]] == ["update", "update", "update", "create"]
+
+
+#: A sheet a site can take as its default while the test deletes it.
+SHEET = {
+    "name": "Four up",
+    "page_width_mm": 100,
+    "page_height_mm": 100,
+    "label_width_mm": 50,
+    "label_height_mm": 50,
+    "columns": 2,
+    "rows": 2,
+}
+
+
+@pytest.mark.parametrize("write", ["create", "update"])
+async def test_a_template_deleted_while_a_site_takes_it(client, site, hold, write) -> None:
+    template = await ok(client.post("/api/templates", json=SHEET), 201)
+    hold(sites, "_check", 2)
+    hold(templates, "_in_use", 2)
+    taking = (
+        client.post("/api/sites", json={"name": "Other", "default_template_id": template["id"]})
+        if write == "create"
+        else site.put(name="Test house", default_template_id=template["id"])
+    )
+    taken, deleted = await asyncio.gather(taking, client.delete(f"/api/templates/{template['id']}"))
+    statuses = (taken.status_code, deleted.status_code)
+    assert statuses in ((200 if write == "update" else 201, 409), (422, 204)), statuses
+    if deleted.status_code == 409:
+        assert deleted.json()["detail"] == "template_in_use"
+        assert taken.json()["default_template_id"] == template["id"]
+    else:
+        assert taken.json()["detail"] == "template_not_found"
+    left = {t["id"] for t in await ok(client.get("/api/templates"))}
+    defaults = {s["default_template_id"] for s in await ok(client.get("/api/sites"))}
+    assert defaults - {None} <= left

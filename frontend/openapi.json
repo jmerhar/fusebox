@@ -3277,7 +3277,7 @@
     },
     "/api/templates/{template_id}": {
       "delete": {
-        "description": "Delete a template; 409 ``template_in_use`` while a site has it as its default.",
+        "description": "Delete a template; 409 ``template_in_use`` while a site has it as its default.\n\nThe check and the deletion run under the write lock that site writes take, so a site\ncannot take the template as its default in between.",
         "operationId": "delete_template_api_templates__template_id__delete",
         "parameters": [
           {

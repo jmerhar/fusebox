@@ -4,11 +4,11 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
 from ...history import NothingToUndo, Recorder, snapshot, undo
-from ...models import Change, Site, StickerTemplate, User
+from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
 from ..deps import DbDep, PathId, UserDep, get_or_404
-from ..editing import apply, load, lock
+from ..editing import apply, load, lock, lock_template
 from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
@@ -16,10 +16,14 @@ router = APIRouter(tags=["sites"])
 
 
 async def _check(db: DbDep, body: SiteIn) -> None:
-    """The site's phase names are usable and its template exists."""
+    """The site's phase names are usable and its template exists.
+
+    The template is read under the write lock (``lock_template``), so it cannot be deleted
+    before the site that names it is written.
+    """
     check_phase_names(body.phase_names)
     if body.default_template_id is not None and (
-        await db.get(StickerTemplate, body.default_template_id) is None
+        await lock_template(db, body.default_template_id) is None
     ):
         raise Invalid("template_not_found")
 
@@ -57,8 +61,8 @@ async def update_site(site_id: PathId, body: SiteUpdate, user: UserDep, db: DbDe
     Renaming a phase renames it, by its place among the three, on every device and in every
     phase map, recorded with the site's change.
     """
-    await _check(db, body)
     state = await load(db, site_id)
+    await _check(db, body)
     site = state.site
     if body.revision != site.revision:
         raise HTTPException(status.HTTP_409_CONFLICT, "site_changed")

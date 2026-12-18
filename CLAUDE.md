@@ -96,8 +96,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   for the first to commit and validates against what it left, so two writes that are each
   valid alone cannot together leave a cycle or an overlap, and concurrent undos revert one
   batch each. A new write to a site loads through these, never through `get_or_404` and a load
-  of its own; creating a site needs no lock, and reads take none. `test_concurrency.py` holds
-  writes after their reads to prove it.
+  of its own; creating a site needs no lock, and reads take none. A write that relies on a
+  sticker template existing (a site naming it as its default) or on no site using it (deleting
+  it) reads it through `editing.lock_template`, which takes the same lock, so the template
+  cannot be deleted in between. `test_concurrency.py` holds writes after their reads to prove
+  it.
 - **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
   are stable: `supply_both`,
   `supply_other_site` (any device or node not of this site, missing ones included),
