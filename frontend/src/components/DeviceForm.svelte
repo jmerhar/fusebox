@@ -35,8 +35,8 @@
   /** A number field's value, or null when it is blank. */
   const numberOrNull = (event: Change) => (event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
 
-  /** Move or resize the device by its stored place. */
-  const reposition = (changes: Partial<DeviceIn>) => editor.saveDevice(device, changes);
+  /** Move or resize the device from where it is when the change's turn comes. */
+  const reposition = (change: (current: Device) => Partial<DeviceIn>) => editor.saveDevice(device, change);
 
   const residual = $derived(RESIDUAL_KINDS.includes(device.kind));
 </script>
@@ -44,12 +44,12 @@
 <fieldset class="placement">
   <legend>Place</legend>
   <div class="actions">
-    <button type="button" class="secondary small" disabled={editor.busy || device.position === 0} onclick={() => reposition({ position: device.position - 1 })}
+    <button type="button" class="secondary small" disabled={editor.busy || device.position === 0} onclick={() => reposition((now) => ({ position: now.position - 1 }))}
       >Move left</button
     >
-    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition({ position: device.position + 1 })}>Move right</button>
-    <button type="button" class="secondary small" disabled={editor.busy || device.span === 1} onclick={() => reposition({ span: device.span - 1 })}>Narrower</button>
-    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition({ span: device.span + 1 })}>Wider</button>
+    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition((now) => ({ position: now.position + 1 }))}>Move right</button>
+    <button type="button" class="secondary small" disabled={editor.busy || device.span === 1} onclick={() => reposition((now) => ({ span: now.span - 1 }))}>Narrower</button>
+    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition((now) => ({ span: now.span + 1 }))}>Wider</button>
   </div>
   <div class="field-row">
     <label class="grow"
@@ -90,15 +90,14 @@
       record={device}
       self={{ kind: "device", id: device.id }}
       label="Fed from"
-      save={(supply) => editor.saveDevice(device, supply)}
+      save={(change) => editor.saveDevice(device, change)}
     />
   </label>
   {#if device.supply_device_id !== null || device.supply_node_id !== null}
     <PhaseMap
       names={site.phase_names}
       map={device.supply_phase_map}
-      disabled={editor.busy}
-      save={(map) => editor.saveDevice(device, { supply_phase_map: map })}
+      save={(change) => editor.saveDevice(device, (now) => ({ supply_phase_map: change(now.supply_phase_map) }))}
     />
   {/if}
 </fieldset>
@@ -182,7 +181,10 @@
         onchange={(event) =>
           commitChecked(
             event.currentTarget,
-            () => editor.saveDevice(device, { colour: event.currentTarget.checked ? null : (device.group_colour ?? "#888888") }),
+            () => {
+              const palette = event.currentTarget.checked;
+              return editor.saveDevice(device, (now) => ({ colour: palette ? null : (now.group_colour ?? "#888888") }));
+            },
             () => device.colour === null,
           )}
       /> The palette's colour</label

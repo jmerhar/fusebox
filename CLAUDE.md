@@ -178,7 +178,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   done (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
   site first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
   from the site as the change before left it, so two fields changed in quick succession both
-  stick.
+  stick. A change relative to where a record stands (a move, a new supply keeping the phase
+  map, a swap of phases) is a function of the record when its turn comes (`Change`), never of
+  the record as it was when the control changed.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead).

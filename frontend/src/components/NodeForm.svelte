@@ -46,14 +46,13 @@
   <legend>Supply</legend>
   <label
     >{link}
-    <SupplySelect {editor} record={node} self={{ kind: "node", id: node.id }} label={link} save={(supply) => editor.saveNode(node, supply)} />
+    <SupplySelect {editor} record={node} self={{ kind: "node", id: node.id }} label={link} save={(change) => editor.saveNode(node, change)} />
   </label>
   {#if node.supply_device_id !== null || node.supply_node_id !== null}
     <PhaseMap
       names={editor.site!.phase_names}
       map={node.supply_phase_map}
-      disabled={editor.busy}
-      save={(map) => editor.saveNode(node, { supply_phase_map: map })}
+      save={(change) => editor.saveNode(node, (now) => ({ supply_phase_map: change(now.supply_phase_map) }))}
     />
   {/if}
 </fieldset>

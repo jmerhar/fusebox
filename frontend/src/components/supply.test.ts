@@ -146,6 +146,25 @@ describe("Phase map", () => {
     await waitFor(() => expect(within(inspector()).getByRole("group", { name: "Phases from the supply" })).toBeInTheDocument());
   });
 
+  it("builds each change from the map and supply as the change before left them", async () => {
+    const { state, writes } = await open((state) => ({ "PUT /devices/21": storeDevice(state, 21) }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
+    // A swap, then a supply chosen and a second swap, before the first has been answered.
+    void fireEvent.change(within(map).getByLabelText("L1 from"), { target: { value: "L2" } });
+    void fireEvent.change(within(inspector()).getByLabelText("Fed from"), { target: { value: "n:31" } });
+    void fireEvent.change(within(map).getByLabelText("L2 from"), { target: { value: "L3" } });
+    await waitFor(() => expect(writes()).toHaveLength(3));
+    await settle();
+    expect(writes().map((write) => (write.body as Device).supply_phase_map)).toEqual([
+      { L1: "L2", L2: "L1", L3: "L3" },
+      { L1: "L2", L2: "L1", L3: "L3" },
+      { L1: "L2", L2: "L3", L3: "L1" },
+    ]);
+    expect(state.site.devices[1]).toMatchObject({ supply_node_id: 31, supply_phase_map: { L1: "L2", L2: "L3", L3: "L1" } });
+  });
+
   it("names the site's own phases", async () => {
     const site = { ...SITE_DETAIL, phase_names: ["R", "S", "T"] };
     await open(() => ({}), site);
@@ -210,6 +229,25 @@ describe("Supply equipment", () => {
     ]);
     expect(await within(inspector()).findByLabelText("Connected into")).toBeInTheDocument();
     expect(within(list).getByText("Inverter, connected into Main switch")).toBeInTheDocument();
+  });
+
+  it("builds each change to equipment from it as the change before left it", async () => {
+    const { writes } = await open((state) => ({ "PUT /nodes/31": storeNode(state, 31) }));
+    await fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    await settle();
+    const name = within(inspector()).getByLabelText("Name") as HTMLInputElement;
+    const details = within(inspector()).getByLabelText("Details") as HTMLTextAreaElement;
+    void fireEvent.input(name, { target: { value: "Backup box" } });
+    void fireEvent.change(name);
+    void fireEvent.input(details, { target: { value: "In the garage" } });
+    void fireEvent.change(details);
+    const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
+    void fireEvent.change(within(map).getByLabelText("L1 from"), { target: { value: "L2" } });
+    void fireEvent.change(within(map).getByLabelText("L2 from"), { target: { value: "L3" } });
+    await waitFor(() => expect(writes()).toHaveLength(4));
+    await settle();
+    expect(writes()[1]!.body).toMatchObject({ name: "Backup box", details: "In the garage" });
+    expect(writes()[3]!.body).toMatchObject({ name: "Backup box", details: "In the garage", supply_phase_map: { L1: "L2", L2: "L3", L3: "L1" } });
   });
 
   it("adds equipment, selects it, and removes it", async () => {

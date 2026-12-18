@@ -29,6 +29,12 @@ export type Selection =
   | { kind: "slot"; rowId: number; position: number }
   | null;
 
+/**
+ * A change to a record: fields to put on top of it, or a function of the record as it is when
+ * the change's turn comes, for a change relative to where it stands (a move, a swap of phases).
+ */
+export type Change<R, B> = Partial<B> | ((current: R) => Partial<B>);
+
 /** Where a row is: its panel and its place among the panel's rows, from 0. */
 export interface RowPlace {
   row: Row;
@@ -144,9 +150,12 @@ export class SiteEditor {
     return panel !== undefined;
   }
 
-  /** Change a panel's settings: its fields as stored when the change's turn comes, `changes` on top. */
-  savePanel(panel: Panel, changes: Partial<PanelIn>): Promise<unknown> {
-    return this.run(() => this.api.updatePanel(panel.id, { ...panelBody(this.panel(panel.id) ?? panel), ...changes }));
+  /** Change a panel's settings: its fields as stored when the change's turn comes, `change` on top. */
+  savePanel(panel: Panel, change: Change<Panel, PanelIn>): Promise<unknown> {
+    return this.run(() => {
+      const current = this.panel(panel.id) ?? panel;
+      return this.api.updatePanel(panel.id, { ...panelBody(current), ...apply(change, current) });
+    });
   }
 
   /** Move a panel one place earlier (-1) or later (1) among the site's panels. */
@@ -171,9 +180,12 @@ export class SiteEditor {
     if (row) this.selectNew({ kind: "row", id: row.id });
   }
 
-  /** Change a row's settings: its fields as stored when the change's turn comes, `changes` on top. */
-  saveRow(row: Row, changes: Partial<RowIn>): Promise<unknown> {
-    return this.run(() => this.api.updateRow(row.id, { ...rowBody(this.row(row.id)?.row ?? row), ...changes }));
+  /** Change a row's settings: its fields as stored when the change's turn comes, `change` on top. */
+  saveRow(row: Row, change: Change<Row, RowIn>): Promise<unknown> {
+    return this.run(() => {
+      const current = this.row(row.id)?.row ?? row;
+      return this.api.updateRow(row.id, { ...rowBody(current), ...apply(change, current) });
+    });
   }
 
   /** Move a row one place up (-1) or down (1) in its panel. */
@@ -199,11 +211,14 @@ export class SiteEditor {
   }
 
   /**
-   * Change a device: its fields as stored when the change's turn comes, `changes` on top,
+   * Change a device: its fields as stored when the change's turn comes, `change` on top,
    * without what its kind does not take.
    */
-  saveDevice(device: Device, changes: Partial<DeviceIn>): Promise<unknown> {
-    return this.run(() => this.api.updateDevice(device.id, forKind({ ...deviceBody(this.device(device.id) ?? device), ...changes })));
+  saveDevice(device: Device, change: Change<Device, DeviceIn>): Promise<unknown> {
+    return this.run(() => {
+      const current = this.device(device.id) ?? device;
+      return this.api.updateDevice(device.id, forKind({ ...deviceBody(current), ...apply(change, current) }));
+    });
   }
 
   /** Delete a device; what it fed loses its supply. */
@@ -218,9 +233,12 @@ export class SiteEditor {
     return node !== undefined;
   }
 
-  /** Change supply equipment: its fields as stored when the change's turn comes, `changes` on top. */
-  saveNode(node: SupplyNode, changes: Partial<NodeIn>): Promise<unknown> {
-    return this.run(() => this.api.updateNode(node.id, { ...nodeBody(this.node(node.id) ?? node), ...changes }));
+  /** Change supply equipment: its fields as stored when the change's turn comes, `change` on top. */
+  saveNode(node: SupplyNode, change: Change<SupplyNode, NodeIn>): Promise<unknown> {
+    return this.run(() => {
+      const current = this.node(node.id) ?? node;
+      return this.api.updateNode(node.id, { ...nodeBody(current), ...apply(change, current) });
+    });
   }
 
   /** Delete supply equipment; what it fed, or what was connected into it, loses its supply. */
@@ -279,6 +297,11 @@ export class SiteEditor {
 
 /** The refusals that mean the editor's copy of the site is out of date. */
 const STALE = ["site_changed", "bad_order"];
+
+/** The fields `change` sets on `current`. */
+function apply<R, B>(change: Change<R, B>, current: R): Partial<B> {
+  return typeof change === "function" ? change(current) : change;
+}
 
 /** `ids` with the one at `index` swapped with its neighbour `by` places along. */
 function swap(ids: number[], index: number, by: -1 | 1): number[] {

@@ -545,6 +545,41 @@ describe("Changes in quick succession", () => {
     await waitFor(() => expect(field("Name").value).toBe("Cooker"));
   });
 
+  it("builds each change to a panel or a row from it as the change before left it", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /panels/1": (body: unknown) => {
+        const hall = { ...state.site.panels[0]!, ...(body as object), position: 0 };
+        state.site = { ...state.site, panels: [hall, state.site.panels[1]!] };
+        return hall;
+      },
+      "PUT /rows/10": (body: unknown) => {
+        const hall = state.site.panels[0]!;
+        const row = { ...hall.rows[0]!, ...(body as object), position: 0 };
+        state.site = { ...state.site, panels: [{ ...hall, rows: [row, hall.rows[1]!] }, state.site.panels[1]!] };
+        return row;
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    await settle();
+    void fireEvent.input(field("Name"), { target: { value: "Hallway" } });
+    void fireEvent.change(field("Name"));
+    void fireEvent.input(field("Module width (mm)"), { target: { value: "18" } });
+    void fireEvent.change(field("Module width (mm)"));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    await settle();
+    expect(writes()[1]!.body).toEqual({ name: "Hallway", position: null, module_width_mm: 18, numbering: "sequential" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hallway" }));
+    await settle();
+    void fireEvent.input(field("Modules"), { target: { value: "14" } });
+    void fireEvent.change(field("Modules"));
+    void fireEvent.input(field("Label height (mm)"), { target: { value: "40" } });
+    void fireEvent.change(field("Label height (mm)"));
+    await waitFor(() => expect(writes()).toHaveLength(4));
+    await settle();
+    expect(writes()[3]!.body).toEqual({ position: null, modules: 14, label_height_mm: 40, print: true });
+  });
+
   it("moves panels and rows from the order as the change before left it", async () => {
     const { writes, fetches } = await open((state) => ({
       "PUT /sites/3/panels/order": (body: unknown) => {

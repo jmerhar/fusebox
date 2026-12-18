@@ -113,7 +113,7 @@
                   record={device}
                   self={{ kind: "device", id: device.id }}
                   label="Supply of {title}"
-                  save={(supply) => editor.saveDevice(device, supply)}
+                  save={(change) => editor.saveDevice(device, change)}
                 />
               </td>
               <td data-label="Protected by">

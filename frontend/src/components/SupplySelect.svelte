@@ -23,8 +23,11 @@
     /** The fed record itself, which cannot be its own supply. */
     self: { kind: "device" | "node"; id: number };
     label: string;
-    /** Save the new supply; answers undefined when it was refused, which puts the select back. */
-    save: (supply: SupplyIn) => Promise<unknown>;
+    /**
+     * Save the new supply, as a function of the record when the change's turn comes; answers
+     * undefined when it was refused, which puts the select back.
+     */
+    save: (change: (current: SupplyIn) => SupplyIn) => Promise<unknown>;
   } = $props();
 
   const site = $derived(editor.site!);
@@ -34,12 +37,21 @@
   const protector = $derived(record.protecting_device_id === null ? null : editor.device(record.protecting_device_id));
   const title = $derived(protector ? `Protected by ${deviceTitle(protector)}` : "Protected by no RCD");
 
-  /** The supply a choice names; choosing nothing takes the phase map away with it. */
-  function supply(choice: string): SupplyIn {
+  /**
+   * The supply a choice names, keeping the phase map `current` has when the change's turn comes;
+   * choosing nothing takes the map away with it.
+   */
+  function supply(choice: string, current: SupplyIn): SupplyIn {
     const id = Number(choice.slice(2));
-    if (choice.startsWith("d:")) return { supply_device_id: id, supply_node_id: null, supply_phase_map: record.supply_phase_map };
-    if (choice.startsWith("n:")) return { supply_device_id: null, supply_node_id: id, supply_phase_map: record.supply_phase_map };
+    if (choice.startsWith("d:")) return { supply_device_id: id, supply_node_id: null, supply_phase_map: current.supply_phase_map };
+    if (choice.startsWith("n:")) return { supply_device_id: null, supply_node_id: id, supply_phase_map: current.supply_phase_map };
     return { supply_device_id: null, supply_node_id: null, supply_phase_map: null };
+  }
+
+  /** Save the choice the select now holds. */
+  function choose(event: Event & { currentTarget: HTMLSelectElement }): Promise<void> {
+    const choice = event.currentTarget.value;
+    return commit(event.currentTarget, () => save((current) => supply(choice, current)), () => value);
   }
 </script>
 
@@ -49,7 +61,7 @@
   aria-label={label}
   {title}
   style:border-left="6px solid {record.group_colour ?? "var(--line)"}"
-  onchange={(event) => commit(event.currentTarget, () => save(supply(event.currentTarget.value)), () => value)}
+  onchange={choose}
 >
   <option value="">Nothing</option>
   {#each site.panels as panel (panel.id)}
