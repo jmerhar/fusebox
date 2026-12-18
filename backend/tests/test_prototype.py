@@ -114,7 +114,8 @@ class TestCottage:
             "K4": ("breaker", "C20", 3, None),
             "K5": ("rcbo", "B16", 1, 30),
             "K6": ("rcbo", "C16", 1, 30),
-            "RCD 1": ("rcd", "40 A", 1, 30),
+            # An RCD whose text gives no poles has two, as most single-phase RCDs do.
+            "RCD 1": ("rcd", "40 A", 2, 30),
             "RCD 2": ("rcd", "63 A", 4, 30),
             "SW": ("isolator", "63 A", 4, None),
             "EM": ("meter", "", 1, None),
@@ -348,6 +349,15 @@ class TestSmallFiles:
             "from in the editor."
         ]
 
+    async def test_a_span_without_an_id_leaves_its_modules_empty(self, client, user) -> None:
+        text = data_file([circuit("A1"), circuit("*3")], [{"cells": "*3, A1"}])
+        site, report = await imported_site(client, text)
+        assert [(device["label"], device["position"]) for device in site["devices"]] == [("A1", 3)]
+        assert report == [
+            "Row 1: a cell spanning 3 modules has no circuit's id; its place was left empty.",
+            "*3 is on no row, so it was not imported.",
+        ]
+
     async def test_a_label_that_would_be_its_number_under_the_rules_is_dropped(
         self, client, user
     ) -> None:
@@ -493,6 +503,7 @@ def test_ratings_are_read_as_the_prototype_reads_them(device: str, expected: str
 )
 def test_poles_are_read_from_the_text(device: str, expected: int) -> None:
     assert poles(device) == expected
+    assert poles(device, 2) == (2 if expected == 1 else expected)
 
 
 def test_places_in_the_document_are_told_as_places_in_the_file() -> None:

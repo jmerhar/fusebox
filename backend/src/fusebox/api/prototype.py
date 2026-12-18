@@ -9,9 +9,10 @@ ids left to right, ``*n`` for a span of n modules and ``_`` or ``-`` for an empt
 
 Panels come from the rows' distinct ``panel`` values, in order; a row's modules are the sum of
 its cells' spans. A device's kind, rating, poles and sensitivity are guessed from its device
-text, its phase taken from ``phase``, and its supply from ``prot`` when that names one of the
-file's RCDs ("RCD 2"). Its label is the circuit's id unless the panel's numbering gives it the
-same. Anything else is left for the owner to set in the editor, and said in the report.
+text (an RCD has two poles when it gives none, as a single-phase one does), its phase taken
+from ``phase``, and its supply from ``prot`` when that names one of the file's RCDs ("RCD 2").
+Its label is the circuit's id unless the panel's numbering gives it the same. Anything else is
+left for the owner to set in the editor, and said in the report.
 
 A file that cannot make a site is refused with where in the file, in its own terms: a line of
 its text, a path into its data, or ``["row", n]`` for its nth row, with ``"circuit", id`` after
@@ -185,10 +186,10 @@ def rating(device: str) -> str:
     return f"{amps.group(1)} A" if amps else ""
 
 
-def poles(device: str) -> int:
-    """The number of poles the device text gives, 1 when it gives none."""
+def poles(device: str, unless: int = 1) -> int:
+    """The number of poles the device text gives, ``unless`` when it gives none."""
     found = POLES.search(device)
-    return int(found.group(1) or found.group(2)) if found else 1
+    return int(found.group(1) or found.group(2)) if found else unless
 
 
 def usable(model: type[BaseModel], field: str, value: object) -> bool:
@@ -327,6 +328,11 @@ class Mapper:
             circuit = self.circuits.get(folded)
             if ident in GAPS:
                 pass
+            elif not ident:
+                self.report.append(
+                    f"Row {index}: a cell spanning {span} modules has no circuit's id; "
+                    "its place was left empty."
+                )
             elif circuit is None:
                 self.report.append(
                     f"Row {index}: {ident} is not one of the file's circuits; "
@@ -383,7 +389,7 @@ class Mapper:
             "position": position,
             "span": span,
             "kind": kind,
-            "poles": poles(text),
+            "poles": poles(text, 2 if kind == "rcd" else 1),
             "rating": rating(text),
             "sensitivity_ma": sensitivity,
             "make_model": self.cut(ident, "make_model", text),
