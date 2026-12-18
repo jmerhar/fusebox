@@ -93,6 +93,31 @@ describe("template geometry", () => {
   });
 });
 
+/**
+ * A split's parts and its largest part, or null when a part holds more than `most` modules and
+ * more than one device.
+ */
+function score(parts: number[][], most: number): [number, number] | null {
+  const widths = parts.map((part) => part.reduce((sum, span) => sum + span, 0));
+  if (parts.some((part, i) => part.length > 1 && widths[i]! > most)) return null;
+  return [parts.length, Math.max(...widths)];
+}
+
+/** The best score of any split of `list`, found by trying every set of cuts. */
+function bestScore(list: number[], most: number): [number, number] {
+  let best: [number, number] | null = null;
+  for (let cuts = 0; cuts < 2 ** (list.length - 1); cuts++) {
+    const parts: number[][] = [[list[0]!]];
+    for (let i = 1; i < list.length; i++) {
+      if (cuts & (1 << (i - 1))) parts.push([list[i]!]);
+      else parts.at(-1)!.push(list[i]!);
+    }
+    const each = score(parts, most);
+    if (each && (!best || each[0] < best[0] || (each[0] === best[0] && each[1] < best[1]))) best = each;
+  }
+  return best!;
+}
+
 describe("split", () => {
   const run = (...list: number[]) => list.map((span, i) => device({ id: i + 1, row_id: 1, position: 0, kind: "breaker", span }));
 
@@ -113,6 +138,24 @@ describe("split", () => {
 
   it("puts a device wider than a part alone", () => {
     expect(split(run(1, 12, 1), 10).map(spans)).toEqual([[1], [12], [1]]);
+  });
+
+  it("uses the fewest parts that hold the run", () => {
+    // 21 modules where 10 fit: three parts, the most even of which is 10, 10 and 1 or the like.
+    const parts = split(run(5, 5, 5, 5, 1), 10);
+    expect(parts).toHaveLength(3);
+    expect(Math.max(...parts.map((part) => part.reduce((sum, d) => sum + d.span, 0)))).toBe(10);
+  });
+
+  it("matches the best split found by trying every cut, on small runs", () => {
+    const next = random(7);
+    for (let trial = 0; trial < 400; trial++) {
+      const list = Array.from({ length: 1 + Math.floor(next() * 8) }, () => 1 + Math.floor(next() * 6));
+      const most = 1 + Math.floor(next() * 12);
+      const parts = split(run(...list), most);
+      expect(parts.flat().map((d) => d.span), `${list} at ${most}`).toEqual(list);
+      expect(score(parts.map(spans), most), `${list} at ${most}`).toEqual(bestScore(list, most));
+    }
   });
 
   it("makes no more parts than the run needs when an early cut leaves a part short", () => {

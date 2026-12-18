@@ -110,30 +110,30 @@ function runs(devices: Device[]): Device[][] {
 }
 
 /**
- * A run of devices split into parts of at most `most` modules, at device boundaries only, as
- * evenly as the devices allow: the run's modules are shared out between as few parts as can
- * hold them, and a part ends where taking the next device would carry it past its share. A
- * device wider than `most` ends up alone in a part of its own.
+ * A run of devices split into parts of at most `most` modules, at device boundaries only: the
+ * fewest parts that hold it, and among those the split whose largest part is smallest, so the
+ * parts come out as even as the devices allow. A device wider than `most` is a part of its own.
  */
 export function split(run: Device[], most: number): Device[][] {
-  const total = run.reduce((sum, device) => sum + device.span, 0);
-  const count = Math.ceil(total / most);
-  const share = total / count;
-  const parts: Device[][] = [];
-  let current: Device[] = [];
-  let width = 0;
-  for (const device of run) {
-    const full = width + device.span > most;
-    const pastShare = count > 1 && width + device.span / 2 > share && parts.length < count - 1;
-    if (current.length > 0 && (full || pastShare)) {
-      parts.push(current);
-      current = [];
-      width = 0;
+  // best[i]: the best split of the first i devices, as its parts, largest part and where its
+  // last part starts.
+  const best: { parts: number; largest: number; from: number }[] = [{ parts: 0, largest: 0, from: 0 }];
+  for (let end = 1; end <= run.length; end++) {
+    let width = 0;
+    let choice: { parts: number; largest: number; from: number } | undefined;
+    for (let from = end - 1; from >= 0; from--) {
+      width += run[from]!.span;
+      if (width > most && from < end - 1) break;
+      const parts = best[from]!.parts + 1;
+      const largest = Math.max(best[from]!.largest, width);
+      if (!choice || parts < choice.parts || (parts === choice.parts && largest < choice.largest)) {
+        choice = { parts, largest, from };
+      }
     }
-    current.push(device);
-    width += device.span;
+    best.push(choice!);
   }
-  parts.push(current);
+  const parts: Device[][] = [];
+  for (let end = run.length; end > 0; end = best[end]!.from) parts.unshift(run.slice(best[end]!.from, end));
   return parts;
 }
 
