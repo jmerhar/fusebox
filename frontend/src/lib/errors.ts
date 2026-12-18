@@ -58,6 +58,7 @@ const BY_CODE: Record<string, string> = {
   unreadable_body: "The app could not read what this page sent; reload the page and try again.",
   body_too_large: "That is too large for the app to take; a file to import has to be smaller.",
   database_busy: "The app was busy saving other changes; try again.",
+  unknown_host: "The app only answers at its own address; open it there.",
 };
 
 /**

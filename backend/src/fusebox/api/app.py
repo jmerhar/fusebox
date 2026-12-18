@@ -1,7 +1,9 @@
 """The application factory."""
 
+import ipaddress
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exception_handlers import http_exception_handler
@@ -9,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from jigkit.logging import configure_logging
 from jigkit.web import (
+    WRITES,
     health_router,
     install_security_headers,
     install_write_guard,
@@ -98,8 +101,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)
     app.add_exception_handler(StarletteHTTPException, refuse_unreadable)
     app.add_exception_handler(OperationalError, refuse_busy)
-    # Inside the headers' middleware, so its refusals carry them too.
+    # Inside the headers' middleware, so their refusals carry them too.
     app.add_middleware(BodyLimit, default=MAX_BODY_BYTES, limits=BODY_LIMITS)
+    if settings.public_url:
+        app.add_middleware(HostCheck, public_url=settings.public_url)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
     # SameSite=Lax session cookie this is the second of two locks against cross-site writes.
     install_write_guard(
@@ -206,3 +211,52 @@ class BodyLimit:
             return message
 
         await self.app(scope, receive_counted, send)
+
+
+class HostCheck:
+    """With a public URL set, refuse a request sent to any other host with 400
+    ``unknown_host``, and a write from any other origin with 403 ``foreign_origin``.
+
+    A page elsewhere whose name has been pointed at this server (DNS rebinding) reaches it
+    under its own name, so it is refused, setup included. A loopback host (``localhost``,
+    127.0.0.1, ::1) is let through on any port, with its own origin: the container's health
+    check, a reverse proxy that names the app by its address, and an SSH tunnel all send one,
+    and no page elsewhere can.
+    """
+
+    def __init__(self, app: ASGIApp, *, public_url: str) -> None:
+        self.app = app
+        parts = urlsplit(public_url)
+        self.host = parts.netloc.lower()
+        self.origin = f"{parts.scheme}://{self.host}"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass on a request to the public host or a loopback one, refusing the rest."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = Request(scope).headers
+        host = headers.get("host", "").lower()
+        if host == self.host:
+            origins = {self.origin}
+        elif is_loopback(host):
+            origins = {f"http://{host}", f"https://{host}"}
+        else:
+            refusal = HTTPException(status.HTTP_400_BAD_REQUEST, "unknown_host")
+            await (await http_exception_handler(Request(scope), refusal))(scope, receive, send)
+            return
+        origin = headers.get("origin")
+        if scope["method"] in WRITES and origin is not None and origin.lower() not in origins:
+            refusal = HTTPException(status.HTTP_403_FORBIDDEN, "foreign_origin")
+            await (await http_exception_handler(Request(scope), refusal))(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+def is_loopback(host: str) -> bool:
+    """Whether ``host``, a Host header's value with or without a port, names this machine."""
+    try:
+        name = urlsplit(f"//{host}").hostname or ""
+        return name == "localhost" or ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False

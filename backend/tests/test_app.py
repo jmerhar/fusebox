@@ -5,11 +5,13 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
-from conftest import L7168
+import pytest
+from conftest import L7168, PASSWORD
 from helpers import Builder
+from jigkit.web import WRITE_HEADER
 from pydantic import BaseModel
 
-from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, create_app
+from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, HostCheck, create_app
 from fusebox.api.document import FORMAT, MAX_IMPORT_BYTES, VERSION, PrototypeIn
 from fusebox.api.prototype import max_length
 from fusebox.api.schemas import (
@@ -20,12 +22,13 @@ from fusebox.api.schemas import (
     SiteFields,
     TemplateIn,
 )
-from fusebox.auth import SESSION_COOKIE
+from fusebox.auth import SESSION_COOKIE, WRITE_HEADER_VALUE
 from fusebox.config import Settings
 from fusebox.validation import MAX_DEVICES, MAX_NODES, MAX_PANELS
 
 BASE_URL = "http://fusebox.test"
 JSON = {"content-type": "application/json"}
+WRITES = {WRITE_HEADER: WRITE_HEADER_VALUE}
 
 
 async def test_the_health_check_queries_the_database(client: httpx.AsyncClient) -> None:
@@ -199,14 +202,15 @@ class TestBodyLimits:
         assert response.status_code == 422
 
 
-async def test_the_body_limit_passes_on_what_is_not_a_request() -> None:
+async def test_the_middleware_passes_on_what_is_not_a_request() -> None:
     seen = []
 
     async def app(scope, receive, send) -> None:
         seen.append(scope["type"])
 
     await BodyLimit(app, default=0, limits={})({"type": "lifespan"}, None, None)
-    assert seen == ["lifespan"]
+    await HostCheck(app, public_url="https://fusebox.test")({"type": "lifespan"}, None, None)
+    assert seen == ["lifespan", "lifespan"]
 
 
 async def test_a_body_announced_as_too_large_is_refused_unread() -> None:
@@ -283,3 +287,59 @@ def test_the_largest_import_fits_its_limit() -> None:
         assert len(body) < MAX_IMPORT_BYTES, (character, len(body))
     text = "😀" * max_length(PrototypeIn.model_fields["text"])
     assert len(json.dumps({"text": text}, ensure_ascii=False).encode()) < MAX_IMPORT_BYTES
+
+
+class TestThePublicHost:
+    """With a public URL set, the app answers only at its host, or a loopback one."""
+
+    PUBLIC = "https://fusebox.example.com"
+
+    @pytest.fixture
+    def settings(self, data_dir: Path) -> Settings:
+        return Settings(data_dir=data_dir, static_dir=None, public_url=self.PUBLIC)
+
+    def browser(self, app, base_url: str) -> httpx.AsyncClient:
+        """A browser opening the app at ``base_url``."""
+        transport = httpx.ASGITransport(app=app)
+        return httpx.AsyncClient(transport=transport, base_url=base_url, headers=WRITES)
+
+    async def test_another_host_is_refused(self, app) -> None:
+        async with self.browser(app, "http://rebound.example.net") as browser:
+            for method, path in (("GET", "/api/setup"), ("POST", "/api/setup")):
+                body = {"name": "Mallory", "login": "m", "password": PASSWORD}
+                response = await browser.request(method, path, json=body)
+                assert (response.status_code, response.json()) == (
+                    400,
+                    {"detail": "unknown_host"},
+                )
+        async with self.browser(app, self.PUBLIC) as browser:
+            assert (await browser.get("/api/setup")).json() == {"required": True}
+
+    async def test_a_loopback_host_is_let_through(self, app) -> None:
+        hosts = ("http://127.0.0.1:8000", "http://localhost:5173", "http://[::1]:8000")
+        for base_url in hosts:
+            async with self.browser(app, base_url) as browser:
+                assert (await browser.get("/api/health")).status_code == 200, base_url
+        for host in ("[::1", "127.0.0.1.example.net", "evil.localhost.example.net"):
+            async with self.browser(app, self.PUBLIC) as browser:
+                response = await browser.get("/api/health", headers={"host": host})
+                assert response.status_code == 400, host
+
+    async def test_a_write_takes_only_its_hosts_origin(self, app) -> None:
+        body = {"name": "Ana", "login": "ana", "password": PASSWORD}
+        async with self.browser(app, self.PUBLIC) as browser:
+            for origin in ("http://fusebox.example.com", "https://127.0.0.1:8000"):
+                response = await browser.post("/api/setup", json=body, headers={"origin": origin})
+                assert (response.status_code, response.json()) == (
+                    403,
+                    {"detail": "foreign_origin"},
+                ), origin
+            response = await browser.post("/api/setup", json=body, headers={"origin": self.PUBLIC})
+            assert response.status_code == 201
+        async with self.browser(app, "http://127.0.0.1:8000") as browser:
+            origin = {"origin": "http://127.0.0.1:8000"}
+            response = await browser.post("/api/auth/login", json=body, headers=origin)
+            assert response.status_code == 200
+            origin = {"origin": self.PUBLIC}
+            response = await browser.post("/api/auth/login", json=body, headers=origin)
+            assert response.status_code == 403

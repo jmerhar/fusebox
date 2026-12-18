@@ -26,8 +26,9 @@ services:
       TZ: ${TZ:-UTC}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # The address people open the app at behind your reverse proxy, such as
-      # https://fusebox.example.com. Writes from any other origin are refused, and passkeys
-      # belong to this address's host name.
+      # https://fusebox.example.com. Requests to any other host name but a loopback one, and
+      # writes from any other origin, are refused, and passkeys belong to this address's host
+      # name.
       PUBLIC_URL: ${PUBLIC_URL:-}
       # The proxies whose X-Forwarded-For and X-Forwarded-Proto are believed: loopback, and Docker's
       # bridge networks, which a proxy on this host reaches a published port through. The client
