@@ -18,7 +18,7 @@
   each other's changes.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
   reverts.
-- A Sites page: the list of sites, adding, renaming and deleting one.
+- A Sites page: the list of sites, adding, renaming, deleting, exporting and importing one.
 - A site's panels drawn to scale in millimetres, each row's devices on their rail and the label
   strip under it, every label colour-banded by its RCD's group with its number, name, details,
   rating and phase fitted to it; selecting a label, row, panel or free module shows it beside
@@ -43,3 +43,9 @@
   it and when, older batches a page at a time; and the site's settings (name, phase names, what
   labels show, default sticker template), which, when someone else changed the site meanwhile,
   fetch it again and say so instead of overwriting their change.
+- Export of a whole site as a JSON document, and import of one as a new site: everything in it,
+  supply links and crossed phase maps included, with its sticker template; a document breaking
+  any of the rules is refused, saying where, and nothing is made.
+- Import of the single-page prototype's `data.js`: panels and rails from its layout, each
+  circuit where its cells put it, kinds, ratings and poles guessed from the device text, supply
+  links from the RCDs named, and a list of what could not be carried over to set in the editor.

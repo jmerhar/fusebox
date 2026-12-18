@@ -27,7 +27,12 @@ backend/src/fusebox/
                    dependency, the Invalid handler, and jigkit's health route, write guard,
                    security headers and SPA serving
     deps.py        Services (built once per process), the request dependencies, get_or_404
-    schemas.py     every request and response model; the interface's types come from these
+    schemas.py     every request and response model; the interface's types come from these.
+                   SiteFields, PanelFields, RowFields, DeviceFields and NodeFields are a record's
+                   own fields, shared by its request model and its exported form
+    document.py    the export format (SiteDocument), the prototype upload and the import's answer
+    exchange.py    a site exported as a document, and a document imported as a new site
+    prototype.py   the single-page prototype's data.js read into a SiteDocument, with a report
     views.py       a site's records as responses, with their derived values
     editing.py     what the writing routers share: lock, lock_template, load, load_holding,
                    apply a body, reorder, after_last, remove()
@@ -35,17 +40,19 @@ backend/src/fusebox/
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
                    (panels and rows, and their order), devices.py (devices and nodes),
-                   templates.py
+                   templates.py, exchange.py (export, import, import of the prototype's file)
   __main__.py      `python -m fusebox [--reload]`, through jigkit's serve
 backend/alembic/   migrations, run by jigkit's environment; bin/entrypoint.sh runs them before
                    the app starts. 0001 seeds the Avery L7168 template
 backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a site through the
                    API); test_topology.py builds sites in memory, among them a farmhouse shaped
-                   like a real installation with made-up names; test_access.py sweeps the routes
+                   like a real installation with made-up names; test_access.py sweeps the routes;
+                   test_exchange.py and test_prototype.py import, the latter
+                   tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>, #/account
-  src/pages/       Sites.svelte (list, add, rename, delete), Site.svelte (the editor),
-                   Account.svelte
+  src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
+                   editor), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
@@ -63,6 +70,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
+  src/lib/download.ts  saving a file the interface made (an export) on the person's device
   src/testing.ts   a stand-in API answering by method and path, and a sample site
   openapi.json     the API's schema, committed so `make contract` can prove it current
 bin/               the scripts the Makefile and CI run that are fusebox's own
@@ -124,7 +132,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   supply), `bad_phase`, `bad_phase_names`, `device_overlap`, `device_outside_row`,
   `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
   only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`,
-  `bad_order` (a new order of panels or rows that does not name each of them once).
+  `bad_order` (a new order of panels or rows that does not name each of them once); and for an
+  import, `duplicate_key`, `unknown_key` and `prototype_unreadable`. An `Invalid` raised with
+  `at` answers it beside `detail`: where in the body the rule is broken, a path like FastAPI's
+  `loc` without its leading `"body"`.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
   `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails
@@ -146,6 +157,18 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   old id.
 - **Renaming a site's phases renames them by position** on every device and phase map, in the
   same batch as the site's change.
+- **A site travels as a `SiteDocument`** (`GET /sites/{id}/export`, `POST /sites/import`):
+  `{"format": "fusebox-site", "version": 1, ...}`, without ids, panels holding their rows and
+  rows their devices in order, supply links naming a device or node by its `key`, the default
+  template by its dimensions. Its records take their fields from the `*Fields` models, so a
+  column added to a table goes into the `*Fields` model to travel; `test_exchange.py` fails on a
+  stored column the document does not carry. Export, import and export give the same document.
+- **An import makes a new site in one batch** (its creation, so undo has nothing to take apart),
+  every record made before any is checked, then each checked with `validation.py` as the other
+  writes are and refused with `at`; the transaction rolls back, leaving nothing. The prototype's
+  `data.js` is read as JSON after `window.METERKAST_DATA =` (never run) and mapped to a
+  `SiteDocument` that imports the same way; what it cannot map goes in the answer's `report`.
+  A new format version means a new `Literal` and a reader for the old one.
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it
   is" on update.
