@@ -408,7 +408,15 @@ class TestRefusals:
         assert await counts(app) == before
 
     async def test_a_document_of_another_format_or_version(self, client, document) -> None:
-        for field, value in [("format", "something-else"), ("version", 2)]:
+        # Only the version as written: no value that merely converts to it.
+        for field, value in [
+            ("format", "something-else"),
+            ("format", ["fusebox-site"]),
+            ("version", 2),
+            ("version", True),
+            ("version", 1.0),
+            ("version", "1"),
+        ]:
             response = await client.post("/api/sites/import", json=document | {field: value})
             assert response.status_code == 422
             assert [error["loc"] for error in response.json()["detail"]] == [["body", field]]

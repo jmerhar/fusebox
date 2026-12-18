@@ -10,7 +10,15 @@ on each server, travels by its name and dimensions.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from .schemas import (
     DeviceFields,
@@ -91,6 +99,18 @@ class SiteDocument(Strict):
     panels: list[PanelDocument] = Field(default_factory=list, max_length=100)
     #: As many as a site holds (``validation.MAX_NODES``), which the import checks.
     nodes: list[NodeDocument] = Field(default_factory=list)
+
+    @field_validator("format", "version", mode="before")
+    @classmethod
+    def _as_written(cls, value: object, info: ValidationInfo) -> object:
+        """The format and version only as written, not a value that converts to them, such as
+        ``true`` or ``1.0`` for the version."""
+        expected: object = FORMAT if info.field_name == "format" else VERSION
+        if type(value) is not type(expected):
+            raise PydanticCustomError(
+                "literal_error", "Input should be {expected}", {"expected": repr(expected)}
+            )
+        return value
 
 
 class PrototypeIn(BaseModel):
