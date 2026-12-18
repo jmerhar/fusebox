@@ -16,6 +16,7 @@ import pytest
 from test_topology import D, Installation, N, P, R
 
 from fusebox.api.routers.diagram import diagram_out
+from fusebox.api.views import derived, panel_derived
 from fusebox.diagram import layout
 from fusebox.topology import Ref
 
@@ -70,27 +71,18 @@ def diagram_of(site: Callable[[], Installation]) -> Callable[[], dict[str, Any]]
 
 
 def sample_answer() -> dict[str, Any]:
-    """The sample site's diagram, and the derived values its devices and nodes carry in the
-    site's answer that the diagram's interface reads."""
+    """The sample site's diagram, and the values the site's answer derives for its devices,
+    nodes and panels, as the API names them."""
     t = sample_site().topology()
-    derived: dict[str, dict[str, Any]] = {}
-    for ref in [
+    refs: list[Ref] = [
         *(("device", ident) for ident in t.devices),
         *(("node", ident) for ident in t.nodes),
-    ]:
-        values = {
-            "group_colour": t.colour(ref),
-            "backed_up": t.backed_up(ref),
-            "second_source": t.second_source(ref),
-        }
-        if ref[0] == "device":
-            values |= {
-                "display_label": t.label(ref[1]),
-                "printed_phase": t.printed_phase(ref[1]),
-                "site_phase": t.site_phase(ref[1]),
-            }
-        derived[key(ref)] = values
-    return {"diagram": diagram_of(sample_site)(), "derived": derived}
+    ]
+    return {
+        "diagram": diagram_of(sample_site)(),
+        "derived": {key(ref): derived(t, ref) for ref in refs},
+        "panels": {str(ident): panel_derived(t, ident) for ident in t.panels},
+    }
 
 
 def key(ref: Ref) -> str:

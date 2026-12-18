@@ -36,7 +36,8 @@ backend/src/fusebox/
     document.py    the export format (SiteDocument), the prototype upload and the import's answer
     exchange.py    a site exported as a document, and a document imported as a new site
     prototype.py   the single-page prototype's data.js read into a SiteDocument, with a report
-    views.py       a site's records as responses, with their derived values
+    views.py       a site's records as responses, with their derived values (derived and
+                   panel_derived name them as the responses do)
     editing.py     what the writing routers share: lock, lock_template, first_template, load,
                    load_holding, apply a body, reorder, after_last, remove()
     cookies.py     issuing and clearing the session cookie
@@ -339,7 +340,7 @@ make test           # both suites; ARGS=... passes through to pytest or vitest
 make coverage       # both suites with coverage and the combined summary
 make lint           # shellcheck, ruff, lockfile, versions, compose files, ESLint
 make openapi        # after changing the API: the schema and the interface's types
-make fixtures       # after changing the layout: the interface's fixtures of the API's answers
+make fixtures       # after changing the layout or a derived value: the interface's fixtures
 make contract       # the committed schema and generated types are current
 make check          # all of the above: gate a commit on this
 make revision M="what changed"   # generate a migration from the models

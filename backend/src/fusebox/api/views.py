@@ -1,8 +1,10 @@
 """A site's records as the API answers them, with the values ``topology`` derives."""
 
+from typing import Any
+
 from ..models import Device, Node, Panel
 from ..state import SiteState
-from ..topology import Topology
+from ..topology import Ref, Topology
 from .schemas import (
     DeviceDetail,
     DeviceOut,
@@ -16,45 +18,55 @@ from .schemas import (
 )
 
 
+def derived(topology: Topology, ref: Ref) -> dict[str, Any]:
+    """The values derived for a device or node, named as DeviceDetail and NodeDetail name them."""
+    values: dict[str, Any] = {
+        "protecting_device_id": topology.protecting_device(ref),
+        "group": topology.group(ref),
+        "group_colour": topology.colour(ref),
+        "backed_up": topology.backed_up(ref),
+        "second_source": topology.second_source(ref),
+    }
+    if ref[0] == "device":
+        values |= {
+            "number": topology.number(ref[1]),
+            "display_label": topology.label(ref[1]),
+            "printed_phase": topology.printed_phase(ref[1]),
+            "site_phase": topology.site_phase(ref[1]),
+            "protects": topology.protects(ref[1]),
+        }
+    return values
+
+
+def panel_derived(topology: Topology, panel_id: int) -> dict[str, Any]:
+    """The values derived for a panel, named as PanelDetail names them."""
+    return {
+        "needs_warning": topology.needs_warning(panel_id),
+        "warning_sources": topology.warning_sources(panel_id),
+        "backed_up": topology.panel_backed_up(panel_id),
+        "backup_sourced": topology.panel_backup_sourced(panel_id),
+    }
+
+
 def device_detail(topology: Topology, device: Device) -> DeviceDetail:
     """A device with its derived values."""
-    ref = ("device", device.id)
     return DeviceDetail(
-        **DeviceOut.model_validate(device).model_dump(),
-        protecting_device_id=topology.protecting_device(ref),
-        group=topology.group(ref),
-        group_colour=topology.colour(ref),
-        backed_up=topology.backed_up(ref),
-        second_source=topology.second_source(ref),
-        number=topology.number(device.id),
-        display_label=topology.label(device.id),
-        printed_phase=topology.printed_phase(device.id),
-        site_phase=topology.site_phase(device.id),
-        protects=topology.protects(device.id),
+        **DeviceOut.model_validate(device).model_dump(), **derived(topology, ("device", device.id))
     )
 
 
 def node_detail(topology: Topology, node: Node) -> NodeDetail:
     """A node with its derived values."""
-    ref = ("node", node.id)
     return NodeDetail(
-        **NodeOut.model_validate(node).model_dump(),
-        protecting_device_id=topology.protecting_device(ref),
-        group=topology.group(ref),
-        group_colour=topology.colour(ref),
-        backed_up=topology.backed_up(ref),
-        second_source=topology.second_source(ref),
+        **NodeOut.model_validate(node).model_dump(), **derived(topology, ("node", node.id))
     )
 
 
 def panel_detail(state: SiteState, topology: Topology, panel: Panel) -> PanelDetail:
-    """A panel with its rows in order and whether it needs the warning."""
+    """A panel with its rows in order and its derived values."""
     return PanelDetail(
         **PanelOut.model_validate(panel).model_dump(),
-        needs_warning=topology.needs_warning(panel.id),
-        warning_sources=topology.warning_sources(panel.id),
-        backed_up=topology.panel_backed_up(panel.id),
-        backup_sourced=topology.panel_backup_sourced(panel.id),
+        **panel_derived(topology, panel.id),
         rows=[RowOut.model_validate(row) for row in state.panel_rows(panel.id)],
     )
 

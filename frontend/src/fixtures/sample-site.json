@@ -271,56 +271,99 @@
  },
  "derived": {
   "device:20": {
+   "protecting_device_id": null,
+   "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
    "second_source": true,
+   "number": "RCD 1",
    "display_label": "RCD 1",
    "printed_phase": "3-phase",
-   "site_phase": "3-phase"
+   "site_phase": "3-phase",
+   "protects": [
+    21,
+    22
+   ]
   },
   "device:21": {
+   "protecting_device_id": 20,
+   "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
    "second_source": true,
+   "number": "1",
    "display_label": "1",
    "printed_phase": "L1",
-   "site_phase": "L3"
+   "site_phase": "L3",
+   "protects": []
   },
   "device:22": {
+   "protecting_device_id": 20,
+   "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
    "second_source": true,
+   "number": "2",
    "display_label": "Hob",
    "printed_phase": null,
-   "site_phase": null
+   "site_phase": null,
+   "protects": []
   },
   "device:23": {
+   "protecting_device_id": null,
+   "group": null,
    "group_colour": null,
    "backed_up": false,
    "second_source": false,
+   "number": "3",
    "display_label": "3",
    "printed_phase": null,
-   "site_phase": null
+   "site_phase": null,
+   "protects": []
   },
   "node:30": {
+   "protecting_device_id": null,
+   "group": null,
    "group_colour": null,
    "backed_up": false,
    "second_source": true
   },
   "node:31": {
+   "protecting_device_id": null,
+   "group": null,
    "group_colour": null,
    "backed_up": false,
    "second_source": true
   },
   "node:32": {
+   "protecting_device_id": null,
+   "group": null,
    "group_colour": null,
    "backed_up": true,
    "second_source": true
   },
   "node:33": {
+   "protecting_device_id": null,
+   "group": null,
    "group_colour": null,
    "backed_up": false,
    "second_source": false
+  }
+ },
+ "panels": {
+  "1": {
+   "needs_warning": true,
+   "warning_sources": [
+    32
+   ],
+   "backed_up": true,
+   "backup_sourced": true
+  },
+  "2": {
+   "needs_warning": false,
+   "warning_sources": [],
+   "backed_up": false,
+   "backup_sourced": false
   }
  }
 }
