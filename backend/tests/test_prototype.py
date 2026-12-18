@@ -9,7 +9,9 @@ import pytest
 from helpers import ok
 from test_exchange import counts
 
+from fusebox.api import prototype
 from fusebox.api.prototype import cells, guess_kind, poles, rating
+from fusebox.validation import Invalid
 
 #: The made-up cottage, in the shape of the prototype's data.js.
 COTTAGE = (Path(__file__).parent / "fixtures" / "example-cottage.js").read_text()
@@ -243,6 +245,25 @@ class TestSmallFiles:
             "Row 2: the label height 301.0 mm is not usable; it has 57.0 mm.",
             "The module width 0.0 mm is not usable; panels have 17.5 mm.",
         ]
+        site, report = await imported_site(client, data_file([], [{}], mw=101))
+        assert site["panels"][0]["module_width_mm"] == 17.5
+        assert report == ["The module width 101.0 mm is not usable; panels have 17.5 mm."]
+
+    async def test_a_sensitivity_past_the_limit_is_left_out(self, client, user) -> None:
+        text = data_file([circuit("RCD 1", "Brightline RC-2 40 A 20000 mA")], [{"cells": "RCD 1"}])
+        site, report = await imported_site(client, text)
+        assert (site["devices"][0]["kind"], site["devices"][0]["sensitivity_ma"]) == ("rcd", None)
+        assert report == ["RCD 1: its sensitivity of 20000 mA was not kept."]
+
+    async def test_an_rcd_described_as_an_rcbo_keeps_its_colour(self, client, user) -> None:
+        text = data_file(
+            [circuit("RCD 1", "Brightline B16 30 mA (RCBO)")],
+            [{"cells": "RCD 1"}],
+            colors={"RCD 1": "#aabbcc"},
+        )
+        site, report = await imported_site(client, text)
+        assert (site["devices"][0]["kind"], site["devices"][0]["colour"]) == ("rcbo", "#aabbcc")
+        assert report == []
 
     async def test_a_panel_name_too_long_is_cut(self, client, user) -> None:
         long = "Workshop " * 15
@@ -257,13 +278,17 @@ class TestSmallFiles:
                 circuit("RCD 2", "Brightline RC-2 40 A 30 mA", prot="rcd1"),
                 circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 3"),
                 circuit("A1", prot="Own"),
+                # The prototype reads protection with anything in brackets taken out.
+                circuit("A2", prot="(moved) RCD 2"),
+                circuit("A3", prot=" (spare) "),
             ],
-            [{"cells": "RCD 1*4, RCD 2*2, RCD 3*2, A1"}],
+            [{"cells": "RCD 1*4, RCD 2*2, RCD 3*2, A1, A2, A3"}],
         )
         site, report = await imported_site(client, text)
-        rcd1, rcd2, rcd3, a1 = site["devices"]
+        rcd1, rcd2, rcd3, a1, a2, a3 = site["devices"]
         assert rcd2["supply_device_id"] == rcd1["id"]
-        assert rcd3["supply_device_id"] is a1["supply_device_id"] is None
+        assert a2["supply_device_id"] == rcd2["id"]
+        assert rcd3["supply_device_id"] is a1["supply_device_id"] is a3["supply_device_id"] is None
         assert report == [
             "RCD 3: protected by “RCD 3”, which is not another of the file's RCDs; set what it "
             "is fed from in the editor.",
@@ -315,6 +340,23 @@ class TestRefusals:
     async def test_a_row_too_long_for_a_rail(self, client) -> None:
         text = data_file([circuit("A1")], [{"cells": "A1*201"}])
         await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+
+    async def test_data_nested_too_deep_to_read(self, client, monkeypatch) -> None:
+        # How deep the parser gets before giving up depends on the stack it runs on, so the
+        # file is refused either where it ends or as too deep, never with an error.
+        text = "window.METERKAST_DATA = " + "[" * 1_000_000
+        response = await client.post("/api/sites/import/prototype", json={"text": text})
+        assert response.status_code == 422
+        assert response.json()["detail"] == "prototype_unreadable"
+
+        def too_deep(_text: str) -> object:
+            """What the parser raises past the stack's depth."""
+            raise RecursionError
+
+        monkeypatch.setattr(prototype.json, "loads", too_deep)
+        with pytest.raises(Invalid) as refusal:
+            prototype.parse("window.METERKAST_DATA = [[[]]];")
+        assert (refusal.value.code, refusal.value.at) == ("prototype_unreadable", None)
 
     async def test_the_javascript_is_never_run(self, client) -> None:
         text = "window.METERKAST_DATA = (function () { return {circuits: []}; })();"

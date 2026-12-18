@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic.fields import FieldInfo
 
 from ..models import DEFAULT_PHASE_NAMES
-from ..topology import THREE_PHASE, Topology
+from ..topology import PROTECTIVE_KINDS, THREE_PHASE, Topology
 from ..validation import Invalid
 from .document import FORMAT, VERSION, SiteDocument
 from .schemas import DeviceFields, PanelFields, RowFields
@@ -111,6 +111,8 @@ def parse(text: str) -> Prototype:
     except json.JSONDecodeError as failure:
         line = text[: assignment.end()].count("\n") + failure.lineno
         raise Invalid("prototype_unreadable", at=("line", line)) from None
+    except RecursionError:
+        raise Invalid("prototype_unreadable") from None
     try:
         return Prototype.model_validate(data)
     except ValidationError as failure:
@@ -318,7 +320,11 @@ class Mapper:
         details = circuit.details.strip()
         if details.casefold() == name.casefold():
             details = ""
-        sensitivity = MILLIAMPS.search(text) if kind in {"rcd", "rcbo"} else None
+        found = MILLIAMPS.search(text) if kind in PROTECTIVE_KINDS else None
+        sensitivity = int(found.group(1)) if found else None
+        if sensitivity is not None and not usable(DeviceFields, "sensitivity_ma", sensitivity):
+            self.report.append(f"{ident}: its sensitivity of {sensitivity} mA was not kept.")
+            sensitivity = None
         self.devices += 1
         return {
             "key": f"d{self.devices}",
@@ -327,7 +333,7 @@ class Mapper:
             "kind": kind,
             "poles": poles(text),
             "rating": rating(text),
-            "sensitivity_ma": int(sensitivity.group(1)) if sensitivity else None,
+            "sensitivity_ma": sensitivity,
             "make_model": self.cut(ident, "make_model", text),
             "label": self.cut(ident, "label", ident),
             "name": self.cut(ident, "name", name),
@@ -379,7 +385,7 @@ class Mapper:
         by_number = {}
         for device in placed.values():
             number = rcd_number(device["_circuit"].id, RCD_ID)
-            if number is not None and device["kind"] == "rcd":
+            if number is not None and device["kind"] in PROTECTIVE_KINDS:
                 by_number[number] = device
         for group, colour in self.data.cfg.colors.items():
             number = rcd_number(group, RCD_ID)
