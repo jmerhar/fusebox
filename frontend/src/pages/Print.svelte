@@ -1,0 +1,308 @@
+<!--
+  A site's print view: the sticker sheets on the template chosen, or the plain-paper test print,
+  at true size, for the browser to print at 100%. The controls (the template, the
+  rows to print, the printer nudge and the isolation instructions) save to the site; they and
+  the rest of the app are hidden in print, and @page takes the size of what is shown, without
+  margins. Every label's text is shrunk to fit once the page is drawn and its fonts are loaded.
+-->
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import StickerSheet from "../components/print/StickerSheet.svelte";
+  import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
+  import { errorMessage } from "../lib/errors";
+  import { fit } from "../lib/fit";
+  import { layout } from "../lib/print/sheets";
+  import { settings } from "../lib/settings";
+
+  let { api, id, printPage = () => print() }: { api: Api; id: number; printPage?: () => void } = $props();
+
+  /** What the page shows and prints. */
+  type View = "stickers" | "test";
+  const VIEWS: { value: View; label: string }[] = [
+    { value: "stickers", label: "Stickers" },
+    { value: "test", label: "Test print" },
+  ];
+  /** How to print each view, said above it and hidden in print. */
+  const HOW: Record<View, string> = {
+    stickers: "Print on the sticker sheets at 100% (actual size), margins none, background graphics on. Cut along the dashed lines.",
+    test: "Print on plain paper at 100% (actual size), margins none, background graphics on. The pink bar must measure 100 mm and the pink outlines are the labels' edges: hold the page against a sticker sheet and the panel, and set the printer nudge if it is off.",
+  };
+  /** The page while there is no template to take the size of. */
+  const A4 = "210mm 297mm";
+
+  let site = $state<SiteDetail | null>(null);
+  let templates = $state<Template[]>([]);
+  let error = $state("");
+  let view = $state<View>("stickers");
+  let busy = $state(false);
+  let pages = $state<HTMLElement>();
+
+  /** The site's template, or the first there is when it has none or it is gone. */
+  const template = $derived(templates.find((each) => each.id === site?.default_template_id) ?? templates[0] ?? null);
+  const sheets = $derived(site && template ? layout(site, template) : null);
+  const size = $derived(template ? `${template.page_width_mm}mm ${template.page_height_mm}mm` : A4);
+
+  async function load(): Promise<void> {
+    try {
+      [site, templates] = await Promise.all([api.site(id), api.templates()]);
+      error = "";
+    } catch (failure) {
+      error = errorMessage(failure);
+    }
+  }
+
+  /**
+   * Run a change to the site, then say why it failed if it did; the site is reloaded when someone
+   * else changed it meanwhile, or the record changed is gone.
+   */
+  async function change(run: () => Promise<void>): Promise<void> {
+    busy = true;
+    try {
+      await run();
+      error = "";
+    } catch (failure) {
+      error = errorMessage(failure);
+      if (failure instanceof ApiError && (failure.message === "site_changed" || failure.status === 404)) {
+        site = await api.site(id).catch(() => site);
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Save some of the site's settings, keeping the rest. */
+  const save = (changes: Partial<SiteUpdate>) =>
+    change(async () => {
+      site = { ...site!, ...(await api.updateSite(id, settings(site!, changes))) };
+    });
+
+  /** Print a row's labels or leave them out, then reload the site, whose revision has moved on. */
+  const toggle = (row: Row) =>
+    change(async () => {
+      const { modules, label_height_mm } = row;
+      await api.updateRow(row.id, { position: null, modules, label_height_mm, print: !row.print }, site!.revision);
+      site = await api.site(id);
+    });
+
+  /** A number typed into a nudge field, or 0 when it is blank. */
+  const nudge = (input: HTMLInputElement) => (input.value === "" ? 0 : input.valueAsNumber);
+
+  /** Fit the text of every label, sticker and warning shown. */
+  function fitAll(): void {
+    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) fit(box);
+  }
+
+  // Refit whenever what is shown changes, once it is drawn.
+  $effect(() => {
+    void [sheets, view, site];
+    void tick().then(fitAll);
+  });
+
+  // The printed page takes the size of what is shown, without margins.
+  $effect(() => {
+    const style = document.createElement("style");
+    style.dataset.print = "";
+    style.textContent = `@page { size: ${size}; margin: 0; }`;
+    document.head.append(style);
+    return () => style.remove();
+  });
+
+  onMount(() => {
+    void load();
+    // Text measured before the fonts arrive is measured in a fallback font.
+    void document.fonts?.ready.then(fitAll);
+  });
+</script>
+
+<div class="print-view">
+  <div class="screen">
+    <p><a href="#/sites/{id}">Back to the site</a></p>
+    {#if error}<p role="alert">{error}</p>{/if}
+    {#if site}
+      <h1>Print {site.name}</h1>
+      <div class="tabs" role="radiogroup" aria-label="What to print">
+        {#each VIEWS as option (option.value)}
+          <label><input type="radio" name="view" value={option.value} bind:group={view} /> {option.label}</label>
+        {/each}
+      </div>
+      <p class="note">{HOW[view]}</p>
+      <div class="controls">
+        <label>
+          Sticker template
+          <select
+            value={template?.id}
+            disabled={busy}
+            onchange={(event) => void save({ default_template_id: Number(event.currentTarget.value) })}
+          >
+            {#each templates as each (each.id)}<option value={each.id}>{each.name}</option>{/each}
+          </select>
+        </label>
+        <label>
+          Printer nudge right (mm)
+          <input
+            type="number"
+            step="0.5"
+            min="-20"
+            max="20"
+            value={site.nudge_x_mm}
+            disabled={busy}
+            onchange={(event) => void save({ nudge_x_mm: nudge(event.currentTarget) })}
+          />
+        </label>
+        <label>
+          Printer nudge down (mm)
+          <input
+            type="number"
+            step="0.5"
+            min="-20"
+            max="20"
+            value={site.nudge_y_mm}
+            disabled={busy}
+            onchange={(event) => void save({ nudge_y_mm: nudge(event.currentTarget) })}
+          />
+        </label>
+      </div>
+      <fieldset>
+        <legend>Rows to print</legend>
+        {#each site.panels as panel (panel.id)}
+          {#each panel.rows as row, index (row.id)}
+            <label class="check">
+              <input type="checkbox" checked={row.print} disabled={busy} onchange={() => void toggle(row)} />
+              {panel.name} · Row {index + 1}
+            </label>
+          {/each}
+        {:else}
+          <p class="muted">No panels yet.</p>
+        {/each}
+      </fieldset>
+      <label class="instructions">
+        Isolation instructions, printed on the warning stickers
+        <textarea
+          rows="3"
+          value={site.isolation_instructions}
+          disabled={busy}
+          placeholder="How to make this installation safe to work on, in your own words"
+          onchange={(event) => void save({ isolation_instructions: event.currentTarget.value })}
+        ></textarea>
+      </label>
+      {#if !template}
+        <p role="alert">There is no sticker template; add one first.</p>
+      {:else if sheets}
+        {#if sheets.tooLarge.length > 0}
+          <div role="alert">
+            Too large for a label of {template.name}, so left out:
+            <ul>
+              {#each sheets.tooLarge as piece, index (index)}<li>{piece.caption}</li>{/each}
+            </ul>
+          </div>
+        {/if}
+        <p class="muted">
+          {sheets.pages.length === 1 ? "1 sheet" : `${sheets.pages.length} sheets`} of {template.name}.
+        </p>
+      {/if}
+      <p><button type="button" onclick={printPage}>Print</button></p>
+    {/if}
+  </div>
+  {#if site}
+    <div class="pages" bind:this={pages}>
+      {#if template && sheets}
+        {#each sheets.pages as page, index (index)}
+          <StickerSheet {site} {template} {page} test={view === "test"} />
+        {:else}
+          <p class="empty">Nothing to print: choose a row with devices on it.</p>
+        {/each}
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .note {
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    background: #ffe27a;
+    color: #222;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 1rem 0;
+  }
+
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .instructions {
+    display: block;
+    margin: 1rem 0;
+  }
+
+  .instructions textarea {
+    width: 100%;
+  }
+
+  .pages {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start;
+    overflow-x: auto;
+    padding: 0.5rem 0;
+  }
+
+  .pages :global(.page) {
+    flex: none;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
+    print-color-adjust: exact;
+  }
+
+  @media print {
+    :global(body:has(.print-view)) {
+      background: #fff;
+    }
+
+    :global(body:has(.print-view) .app-bar),
+    .screen {
+      display: none;
+    }
+
+    :global(main:has(.print-view)) {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .pages {
+      display: block;
+      overflow: visible;
+      padding: 0;
+    }
+
+    .pages :global(.page) {
+      box-shadow: none;
+      break-after: page;
+    }
+
+    .pages :global(.page:last-child) {
+      break-after: auto;
+    }
+  }
+</style>

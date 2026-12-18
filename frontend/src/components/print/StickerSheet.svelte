@@ -1,0 +1,127 @@
+<!--
+  One sheet of a sticker template, at its true size: each label used on it with its pieces, every
+  piece captioned with where it goes and outlined where to cut. The whole sheet is shifted by the
+  site's printer nudge. As the plain-paper test print, it also outlines each label's edge, numbers
+  the labels and shows a bar that must measure 100 mm.
+-->
+<script lang="ts">
+  import type { SiteDetail, Template } from "../../lib/api";
+  import { labelFace } from "../../lib/drawing";
+  import { CAPTION_MM, INSET_MM, type Page } from "../../lib/print/sheets";
+  import { warningFor } from "../../lib/print/warning";
+  import StickerLabel from "./StickerLabel.svelte";
+  import WarningSticker from "./WarningSticker.svelte";
+
+  let { site, template, page, test = false }: { site: SiteDetail; template: Template; page: Page; test?: boolean } =
+    $props();
+</script>
+
+<div
+  class="page sheet"
+  class:test
+  style:width="{template.page_width_mm}mm"
+  style:height="{template.page_height_mm}mm"
+>
+  <div class="off" style:transform="translate({site.nudge_x_mm}mm, {site.nudge_y_mm}mm)">
+    {#if test}<div class="cal"><i></i>should measure 100 mm</div>{/if}
+    {#each page.stickers as sticker (sticker.number)}
+      <div
+        class="stk"
+        style:left="{sticker.x}mm"
+        style:top="{sticker.y}mm"
+        style:width="{template.label_width_mm}mm"
+        style:height="{template.label_height_mm}mm"
+      >
+        {#each sticker.items as { piece, x, y }, index (index)}
+          <div
+            class="pw"
+            style:left="{INSET_MM + x}mm"
+            style:top="{INSET_MM + y}mm"
+            style:width="{piece.width}mm"
+            style:height="{piece.height + CAPTION_MM}mm"
+          >
+            <div class="cap" style:height="{CAPTION_MM}mm" style:line-height="{CAPTION_MM}mm">{piece.caption}</div>
+            <div class="pc" style:top="{CAPTION_MM}mm" style:width="{piece.width}mm" style:height="{piece.height}mm">
+              {#if piece.kind === "warning"}
+                <WarningSticker warning={warningFor(site, piece.panel)} />
+              {:else}
+                {#each piece.devices as device (device.id)}
+                  <StickerLabel
+                    face={labelFace(device, site, piece.panel, piece.row)}
+                    left={(device.position - piece.devices[0]!.position) * piece.panel.module_width_mm}
+                  />
+                {/each}
+              {/if}
+            </div>
+          </div>
+        {/each}
+        {#if test}<div class="sn">Sticker {sticker.number}</div>{/if}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .sheet {
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .off {
+    position: absolute;
+    inset: 0;
+  }
+
+  .stk,
+  .pw,
+  .pc {
+    position: absolute;
+  }
+
+  .test .stk {
+    outline: 0.25mm solid #ff3d9a;
+    outline-offset: -0.125mm;
+  }
+
+  .sn {
+    position: absolute;
+    right: 2mm;
+    bottom: 1.2mm;
+    color: #ff3d9a;
+    font: 2.4mm system-ui, sans-serif;
+  }
+
+  .cap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    color: #777;
+    font: 500 2.3mm system-ui, sans-serif;
+    white-space: nowrap;
+  }
+
+  .pc {
+    left: 0;
+    outline: 0.15mm dashed #777;
+  }
+
+  .cal {
+    position: absolute;
+    top: 1.2mm;
+    left: 5.2mm;
+    display: flex;
+    gap: 2mm;
+    align-items: center;
+    color: #ff3d9a;
+    font: 2.2mm system-ui, sans-serif;
+  }
+
+  .cal i {
+    display: block;
+    width: 100mm;
+    height: 0.6mm;
+    background: #ff3d9a;
+  }
+</style>

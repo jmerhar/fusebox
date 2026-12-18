@@ -50,9 +50,10 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    test_exchange.py and test_prototype.py import, the latter
                    tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
-  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>, #/account
+  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>,
+                   #/sites/<id>/print, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Account.svelte
+                   editor), Print.svelte (sticker sheets and the test print), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
@@ -60,7 +61,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    equipment), SupplySelect.svelte ("fed from", edged in the colour of the
                    device's own label band) and PhaseMap.svelte (three selects kept a
                    permutation by lib/phases.ts),
-                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change)
+                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change);
+                   print/ the print view's: StickerSheet, StickerLabel, WarningSticker
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
@@ -68,8 +70,10 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
   src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, shelf
-                   packing); testing.ts holds made-up templates and a site with sources for
-                   their tests
+                   packing), warning.ts (each panel's warning); testing.ts holds made-up
+                   templates and a site with sources for their tests
+  src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
+                   settings (a PUT body: those, the revision read and changes on top)
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
@@ -201,8 +205,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   outdated copy cannot overwrite what another browser changed. Undo, and creating or deleting a
   site, carry none. The Sites page reloads its list on that refusal; the editor sends the
   revision of the site as last fetched, fetches the site again on the refusal, and starts its
-  settings form over from it. The revision is not part of a snapshot (`history.MAINTAINED`), so
-  undo never winds it back.
+  settings form over from it; the print view sends the revision it last fetched or saved with
+  each of its changes, and fetches the site again on that refusal or a 404. The revision is not
+  part of a snapshot (`history.MAINTAINED`), so undo never winds it back.
 - **The supply foreign keys form a cycle** (device → node → device, and device → device).
   `SupplyMixin.supply_device_id`, which both devices and nodes take, is `use_alter`, which keeps
   SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
@@ -241,6 +246,18 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
   name and "No rows yet."; a longer name is cut short with an ellipsis.
+- **Printing stays in the browser.** The print view draws every sheet at true size in
+  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open, and hides the
+  app around the pages in print. Labels take `labelFace` (the drawing's) and `fit`, run once the
+  pages are drawn and again when the fonts have loaded, so the stickers say what the drawing
+  says. A piece too large for the template's labels is listed on the page, never printed
+  overflowing. The warning sticker's words come from the panel's `warning_sources` and
+  `backed_up`; the isolation instructions are the site's own text, and nothing writes a safety
+  procedure for the owner.
+- **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
+  `settingsIn()` for a form's starting point, both carrying every setting, so a page that
+  changes some keeps the others (the settings form keeps the print view's, and the reverse); a
+  new site setting goes there too.
 - **The interface's types come from the API's schema.** Changing a response model means running
   `make openapi` and committing `frontend/openapi.json` and `frontend/src/lib/api-types.ts`;
   `make contract` and CI fail otherwise. Fields with a default come out required in the

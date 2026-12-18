@@ -1,0 +1,265 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "../App.svelte";
+import type { SiteDetail } from "../lib/api";
+import { L7168, LETTER, WITH_SOURCES } from "../lib/print/testing";
+import { ME, fakeApi, fakeAuthenticator, refuse, type Answer } from "../testing";
+import Print from "./Print.svelte";
+
+/** The print view of the sample site with sources, over a fake API with `answers` on top. */
+async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES) {
+  const fake = fakeApi({ "GET /sites/3": site, "GET /templates": [L7168, LETTER], ...answers });
+  const printPage = vi.fn();
+  render(Print, { api: fake.api, id: 3, printPage });
+  await screen.findByRole("heading", { name: `Print ${site.name}` });
+  return { ...fake, printPage };
+}
+
+/** The size the printed page takes, from the @page rule the view adds. */
+const pageSize = () => document.head.querySelector<HTMLStyleElement>("style[data-print]")?.textContent;
+const sheets = () => document.querySelectorAll<HTMLElement>(".sheet");
+const captions = () => [...document.querySelectorAll(".cap")].map((caption) => caption.textContent);
+
+afterEach(() => {
+  location.hash = "";
+});
+
+describe("Print stickers", () => {
+  it("lays the printed rows and the warnings out on the site's template, at its page size", async () => {
+    await open();
+    expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 0; }");
+    expect(sheets()).toHaveLength(1);
+    expect([sheets()[0]!.style.width, sheets()[0]!.style.height]).toEqual(["210mm", "297mm"]);
+    // Row 2 of the Hall is not printed; the Hall and the Shed both need a warning.
+    expect(captions()).toEqual([
+      "Hall · Row 1 · modules 1–5",
+      "Warning sticker · Hall, beside its main switch or on its door",
+      "Warning sticker · Shed, beside its main switch or on its door",
+    ]);
+    const labels = [...document.querySelectorAll(".pc .lbl")].map((label) => label.textContent?.replace(/\s+/g, " ").trim());
+    expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "RCD 1 Hob Induction 3-phase"]);
+    const warning = screen.getByRole("note", { name: "Warning sticker for Hall" });
+    expect(warning).toHaveTextContent("Second power sources: Home battery and inverter");
+    expect(warning).toHaveTextContent("the main switch disconnects only the grid.");
+    expect(warning.querySelector(".how")).toHaveTextContent("Switch off the backup unit first.");
+    expect(screen.getByText("1 sheet of Avery L7168.")).toBeInTheDocument();
+    expect(document.querySelector(".cal")).toBeNull();
+  });
+
+  it("shifts the sheet by the printer nudge, and saves a new one with every other setting", async () => {
+    const { calls } = await open({ "PUT /sites/3": { ...WITH_SOURCES, nudge_x_mm: -2, revision: 5 } });
+    const off = () => document.querySelector<HTMLElement>(".off")!.style.transform;
+    expect(off()).toBe("translate(1.5mm, -0.5mm)");
+
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "-2" } });
+    await waitFor(() => expect(off()).toBe("translate(-2mm, -0.5mm)"));
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({
+      name: "Farmhouse",
+      nudge_x_mm: -2,
+      nudge_y_mm: -0.5,
+      isolation_instructions: "Switch off the backup unit first.",
+      revision: 4,
+    });
+    await fireEvent.change(screen.getByLabelText("Printer nudge down (mm)"), { target: { value: "" } });
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
+    expect(calls.at(-1)!.body).toMatchObject({ nudge_y_mm: 0, revision: 5 });
+  });
+
+  it("changes the site's template, and the page size with it", async () => {
+    const { calls } = await open({ "PUT /sites/3": { ...WITH_SOURCES, default_template_id: 2, revision: 5 } });
+    await fireEvent.change(screen.getByLabelText("Sticker template"), { target: { value: "2" } });
+    await waitFor(() => expect(pageSize()).toBe("@page { size: 215.9mm 279.4mm; margin: 0; }"));
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ default_template_id: 2 });
+    expect(screen.getByText(/sheets? of Letter 3 × 4\.$/)).toBeInTheDocument();
+  });
+
+  it("takes the first template when the site has none", async () => {
+    await open({}, { ...WITH_SOURCES, default_template_id: null });
+    expect(screen.getByLabelText<HTMLSelectElement>("Sticker template").value).toBe("1");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sheets()).toHaveLength(1);
+  });
+
+  it("prints a row or leaves it out, saving it on the row and reloading the site", async () => {
+    let reloaded = false;
+    const printed = {
+      ...WITH_SOURCES,
+      revision: 5,
+      panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, rows: panel.rows.map((row) => ({ ...row, print: true })) })),
+    };
+    const { calls, urls } = await open({
+      "GET /sites/3": () => (reloaded ? printed : WITH_SOURCES),
+      "PUT /rows/11": () => {
+        reloaded = true;
+        return { ...WITH_SOURCES.panels[0]!.rows[1]!, print: true };
+      },
+    });
+    const rows = screen.getByRole("group", { name: "Rows to print" });
+    expect(within(rows).getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked)).toEqual([true, false]);
+
+    await fireEvent.click(within(rows).getByLabelText("Hall · Row 2"));
+    await waitFor(() => expect(captions()).toContain("Hall · Row 2 · module 1"));
+    // Each label sits where its device is along its own piece.
+    const piece = [...document.querySelectorAll(".pw")].find((each) => each.textContent?.startsWith("Hall · Row 2 · modules 3–4"))!;
+    expect(piece.querySelector<HTMLElement>(".lbl")!.style.left).toBe("0mm");
+    expect(calls.find((call) => call.method === "PUT")).toEqual({
+      method: "PUT",
+      path: "/rows/11",
+      body: { position: null, modules: 8, label_height_mm: 40, print: true },
+    });
+    // From the revision the site was fetched at, as every write to a site's records is.
+    expect(urls.filter((url) => url.includes("/rows/"))).toEqual(["/api/rows/11?revision=4"]);
+  });
+
+  it("lists what is too large for the template's labels, and says when nothing is left to print", async () => {
+    const tall = {
+      ...WITH_SOURCES,
+      panels: WITH_SOURCES.panels.map((panel) => ({
+        ...panel,
+        needs_warning: false,
+        rows: panel.rows.map((row) => ({ ...row, label_height_mm: 150 })),
+      })),
+    };
+    await open({}, tall);
+    expect(screen.getByRole("alert")).toHaveTextContent("Too large for a label of Avery L7168, so left out: Hall · Row 1 · modules 1–5");
+    expect(screen.getByText("Nothing to print: choose a row with devices on it.")).toBeInTheDocument();
+    expect(screen.getByText("0 sheets of Avery L7168.")).toBeInTheDocument();
+  });
+
+  it("says when the site has no panels to print", async () => {
+    await open({}, { ...WITH_SOURCES, panels: [], devices: [] });
+    expect(within(screen.getByRole("group", { name: "Rows to print" })).getByText("No panels yet.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing to print: choose a row with devices on it.")).toBeInTheDocument();
+  });
+
+  it("sizes the printed page only while the view is open", async () => {
+    const { unmount } = render(Print, { api: fakeApi({ "GET /sites/3": WITH_SOURCES, "GET /templates": [L7168] }).api, id: 3 });
+    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    expect(document.head.querySelectorAll("style[data-print]")).toHaveLength(1);
+    unmount();
+    expect(document.head.querySelector("style[data-print]")).toBeNull();
+  });
+
+  it("says when there is no template to print on", async () => {
+    await open({ "GET /templates": [] });
+    expect(screen.getByRole("alert")).toHaveTextContent("There is no sticker template; add one first.");
+    expect(sheets()).toHaveLength(0);
+  });
+
+  it("fits every label's text to its label once drawn", async () => {
+    // jsdom lays nothing out: a box's content is as tall as ten times its name's size in mm.
+    const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(30);
+    const content = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      const name = this.querySelector<HTMLElement>(".nm");
+      return name ? parseFloat(name.style.fontSize || "100") * 10 : 0;
+    });
+    try {
+      await open();
+      const boxes = [...document.querySelectorAll<HTMLElement>(".pages .fit")];
+      expect(boxes).toHaveLength(5);
+      await waitFor(() => {
+        for (const each of boxes) expect(each.scrollHeight).toBeLessThanOrEqual(each.clientHeight + 1);
+      });
+    } finally {
+      box.mockRestore();
+      content.mockRestore();
+    }
+  });
+});
+
+describe("Print test page and instructions", () => {
+  it("adds the calibration bar, the labels' outlines and their numbers to the test print", async () => {
+    await open();
+    await fireEvent.click(screen.getByLabelText("Test print"));
+    expect(document.querySelector(".cal")).toHaveTextContent("should measure 100 mm");
+    expect(sheets()[0]).toHaveClass("test");
+    expect(document.querySelector(".sn")).toHaveTextContent("Sticker 1");
+    expect(screen.getByText(/The pink bar must measure 100 mm/)).toBeInTheDocument();
+  });
+
+  it("saves the isolation instructions, and prints from the browser", async () => {
+    const { calls, printPage } = await open({ "PUT /sites/3": { ...WITH_SOURCES, isolation_instructions: "Main switch off.", revision: 5 } });
+    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: "Main switch off." } });
+    await waitFor(() => expect(document.querySelector(".how")).toHaveTextContent("Main switch off."));
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ isolation_instructions: "Main switch off." });
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(printPage).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Print failures", () => {
+  it("says why the site could not be loaded", async () => {
+    render(Print, { api: fakeApi({ "GET /sites/3": refuse(404, "not_found"), "GET /templates": [] }).api, id: 3 });
+    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+  });
+
+  it("reloads a site someone else changed meanwhile, and says so", async () => {
+    let reloaded = false;
+    await open({
+      "GET /sites/3": () => (reloaded ? { ...WITH_SOURCES, revision: 9, nudge_x_mm: 4 } : WITH_SOURCES),
+      "PUT /sites/3": () => {
+        reloaded = true;
+        return refuse(409, "site_changed");
+      },
+    });
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "3" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(4mm, -0.5mm)"));
+  });
+
+  it("reloads the site when a row's change is refused as outdated or the row is gone", async () => {
+    const refusals = [
+      [refuse(409, "site_changed"), "Someone else changed this site meanwhile"],
+      [refuse(404, "not_found"), "That is no longer here."],
+    ] as const;
+    for (const [refusal, message] of refusals) {
+      let reloaded = false;
+      const moved = { ...WITH_SOURCES, revision: 9, panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, rows: panel.rows.slice(0, 1) })) };
+      const { calls } = await open({
+        "GET /sites/3": () => (reloaded ? moved : WITH_SOURCES),
+        "PUT /rows/11": () => {
+          reloaded = true;
+          return refusal;
+        },
+      });
+      const rows = screen.getByRole("group", { name: "Rows to print" });
+      await fireEvent.click(within(rows).getByLabelText("Hall · Row 2"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      await waitFor(() => expect(within(rows).queryByLabelText("Hall · Row 2")).toBeNull());
+      expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
+      cleanup();
+    }
+  });
+
+  it("keeps the site it has when the reload fails too, and clears the message on the next success", async () => {
+    let failing = false;
+    await open({
+      "GET /sites/3": () => (failing ? refuse(500, "boom") : WITH_SOURCES),
+      "PUT /sites/3": () => (failing ? refuse(409, "site_changed") : { ...WITH_SOURCES, nudge_x_mm: 2 }),
+    });
+    failing = true;
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "3" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(1.5mm, -0.5mm)");
+
+    failing = false;
+    await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "2" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.querySelector<HTMLElement>(".off")!.style.transform).toBe("translate(2mm, -0.5mm)");
+  });
+});
+
+describe("App", () => {
+  it("opens a site's print view from its address", async () => {
+    location.hash = "#/sites/3/print";
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": WITH_SOURCES,
+      "GET /templates": [L7168],
+    });
+    render(App, { api, authenticator: fakeAuthenticator() });
+    expect(await screen.findByRole("heading", { name: "Print Farmhouse" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+  });
+});

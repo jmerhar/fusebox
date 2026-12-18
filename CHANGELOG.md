@@ -49,3 +49,9 @@
 - Import of the single-page prototype's `data.js`: panels and rails from its layout, each
   circuit where its cells put it, kinds, ratings and poles guessed from the device text, supply
   links from the RCDs named, and a list of what could not be carried over to set in the editor.
+- Printing sticker sheets from a site's print view at 100%: the label strips of the rows chosen,
+  cut at device boundaries into pieces that fit the chosen template's labels, packed onto its
+  sheets and each captioned with where it goes; a plain-paper test print with the labels'
+  outlines and a 100 mm bar, and a printer nudge kept per site; and a warning sticker for each
+  panel with a second power source behind it, naming the sources, with the isolation
+  instructions the owner writes.
