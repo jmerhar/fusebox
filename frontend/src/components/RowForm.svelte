@@ -11,9 +11,10 @@
 
   const row = $derived(place.row);
   // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
-  // while its own change runs; a press while marked does nothing.
-  const first = $derived(editor.busy || place.index === 0);
-  const last = $derived(editor.busy || place.index === place.panel.rows.length - 1);
+  // while its own change runs; a press while marked does nothing. A move can be pressed again
+  // while one is on its way: each moves the row from where the one before left it.
+  const first = $derived(place.index === 0);
+  const last = $derived(place.index === place.panel.rows.length - 1);
   /** The row's first free module, where "Add a device" starts. */
   const free = $derived(cells(row, editor.devicesOn(row.id)).find((cell) => cell.device === null));
 </script>

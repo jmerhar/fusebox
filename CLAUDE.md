@@ -186,7 +186,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   from the site as the change before left it, so two fields changed in quick succession both
   stick. A change relative to where a record stands (a move, a new supply keeping the phase
   map, a swap of phases) is a function of the record when its turn comes (`Change`), never of
-  the record as it was when the control changed. A change whose fetch after it fails is still made, and
+  the record as it was when the control changed; moving a panel or row can be pressed again
+  while a move is on its way, and one that would go past an end by its turn is left out. A change whose fetch after it fails is still made, and
   answers as made; the page then says the site could not be fetched, and holds every change
   back without sending it (`SiteEditor.stale`) until "Fetch it again" succeeds.
 - **The editor never lets the keyboard's focus fall to the top of the page.** A button that

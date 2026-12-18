@@ -203,18 +203,23 @@ export class SiteEditor {
     });
   }
 
-  /** Move a panel one place earlier (-1) or later (1) among the site's panels. */
+  /**
+   * Move a panel one place earlier (-1) or later (1) among the site's panels, from where it is
+   * when the change's turn comes, so moves asked for in quick succession add up; one that would
+   * take it past either end then, or a panel gone by then, is left out.
+   */
   async movePanel(panel: Panel, by: -1 | 1): Promise<void> {
-    await this.run(() => {
+    await this.run(async () => {
       const ids = this.site!.panels.map((each) => each.id);
-      return this.api.orderPanels(this.id, swap(ids, ids.indexOf(panel.id), by), this.revision);
+      const order = swap(ids, ids.indexOf(panel.id), by);
+      if (order) await this.api.orderPanels(this.id, order, this.revision);
     });
   }
 
   /** Delete a panel with its rows and their devices, once confirmed. */
   async removePanel(panel: Panel): Promise<void> {
     if (!this.ask(`Delete the panel ${panel.name} with its rows and the devices on them?`)) return;
-    await this.removed(this.run(() => this.api.deletePanel(panel.id, this.revision)));
+    await this.removed(() => this.api.deletePanel(panel.id, this.revision));
   }
 
   /** Add a row under a panel's others, as wide and as tall as its last one, and select it. */
@@ -233,19 +238,22 @@ export class SiteEditor {
     });
   }
 
-  /** Move a row one place up (-1) or down (1) in its panel. */
+  /**
+   * Move a row one place up (-1) or down (1) in its panel, from where it is when the change's
+   * turn comes, as `movePanel` moves a panel.
+   */
   async moveRow(place: RowPlace, by: -1 | 1): Promise<void> {
-    await this.run(() => {
-      const now = this.row(place.row.id) ?? place;
-      const ids = now.panel.rows.map((row) => row.id);
-      return this.api.orderRows(now.panel.id, swap(ids, now.index, by), this.revision);
+    await this.run(async () => {
+      const now = this.row(place.row.id);
+      const order = now && swap(now.panel.rows.map((row) => row.id), now.index, by);
+      if (order) await this.api.orderRows(now.panel.id, order, this.revision);
     });
   }
 
   /** Delete a row with its devices, once confirmed. */
   async removeRow(place: RowPlace): Promise<void> {
     if (!this.ask(`Delete row ${place.index + 1} of ${place.panel.name} and the devices on it?`)) return;
-    await this.removed(this.run(() => this.api.deleteRow(place.row.id, this.revision)));
+    await this.removed(() => this.api.deleteRow(place.row.id, this.revision));
   }
 
   /** Add a device, and select it; answers whether it was added. */
@@ -268,7 +276,7 @@ export class SiteEditor {
 
   /** Delete a device; what it fed loses its supply. */
   async removeDevice(device: Device): Promise<void> {
-    await this.removed(this.run(() => this.api.deleteDevice(device.id, this.revision)));
+    await this.removed(() => this.api.deleteDevice(device.id, this.revision));
   }
 
   /** Add supply equipment, and select it; answers whether it was added. */
@@ -288,7 +296,7 @@ export class SiteEditor {
 
   /** Delete supply equipment; what it fed, or what was connected into it, loses its supply. */
   async removeNode(node: SupplyNode): Promise<void> {
-    await this.removed(this.run(() => this.api.deleteNode(node.id, this.revision)));
+    await this.removed(() => this.api.deleteNode(node.id, this.revision));
   }
 
   /** Select what was just added, which hands the inspector the focus. */
@@ -296,10 +304,16 @@ export class SiteEditor {
     this.select(selection);
   }
 
-  /** Hand the inspector the focus once a removal has gone through. */
-  private async removed(deletion: Promise<unknown>): Promise<void> {
-    await deletion;
-    if (this.error === "") this.handoff("heading");
+  /**
+   * Make a deletion, and hand the inspector the focus once it has gone through, the control
+   * that asked for it having gone with the record; a refused one leaves the focus where it is.
+   */
+  private async removed(deletion: () => Promise<void>): Promise<void> {
+    const done = await this.run(async () => {
+      await deletion();
+      return true;
+    });
+    if (done) this.handoff("heading");
   }
 
   /** Have the inspector take the focus, at its heading or its form's first field. */
@@ -357,9 +371,14 @@ function apply<R, B>(change: Change<R, B>, current: R): Partial<B> {
   return typeof change === "function" ? change(current) : change;
 }
 
-/** `ids` with the one at `index` swapped with its neighbour `by` places along. */
-function swap(ids: number[], index: number, by: -1 | 1): number[] {
+/**
+ * `ids` with the one at `index` swapped with its neighbour `by` places along, or null when
+ * either is not there.
+ */
+function swap(ids: number[], index: number, by: -1 | 1): number[] | null {
+  const other = index + by;
+  if (index < 0 || other < 0 || other >= ids.length) return null;
   const order = [...ids];
-  [order[index], order[index + by]] = [order[index + by]!, order[index]!];
+  [order[index], order[other]] = [order[other]!, order[index]!];
   return order;
 }

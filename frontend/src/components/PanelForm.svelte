@@ -11,9 +11,10 @@
 
   const index = $derived(editor.site!.panels.findIndex((each) => each.id === panel.id));
   // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
-  // while its own change runs; a press while marked does nothing.
-  const first = $derived(editor.busy || index === 0);
-  const last = $derived(editor.busy || index === editor.site!.panels.length - 1);
+  // while its own change runs; a press while marked does nothing. A move can be pressed again
+  // while one is on its way: each moves the panel from where the one before left it.
+  const first = $derived(index === 0);
+  const last = $derived(index === editor.site!.panels.length - 1);
 </script>
 
 <label

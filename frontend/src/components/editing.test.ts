@@ -263,6 +263,18 @@ describe("Editing a device", () => {
     ]);
   });
 
+  it("leaves the focus on the button of a removal that was refused", async () => {
+    await open(() => ({ "DELETE /devices/21": refuse(409, "site_changed") }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    const remove = within(inspector()).getByRole("button", { name: "Remove the device" });
+    remove.focus();
+    await fireEvent.click(remove);
+    await settle();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    expect(document.activeElement).toBe(remove);
+  });
+
   it("fetches the site again when what it changes is gone, or the site moved on", async () => {
     const { writes, fetches } = await open(() => ({ "PUT /devices/21": refuse(404, "not_found") }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
@@ -678,6 +690,42 @@ describe("Changes in quick succession", () => {
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("That would overlap another device on the rail.");
     expect(screen.getByLabelText("Rating of 1 Kitchen")).toHaveValue("B20");
+  });
+
+  it("adds up moves pressed in quick succession, and leaves out one past the end by its turn", async () => {
+    const loft = { ...SITE_DETAIL.panels[1]!, id: 5, name: "Loft", position: 2 };
+    const third = { id: 12, panel_id: 1, position: 2, modules: 6, label_height_mm: 40, print: true };
+    const hall = { ...SITE_DETAIL.panels[0]!, rows: [...SITE_DETAIL.panels[0]!.rows, third] };
+    const { writes } = await open(
+      (state) => ({
+        "PUT /sites/3/panels/order": (body: unknown) => {
+          const ids = (body as { ids: number[] }).ids;
+          state.site = { ...state.site, panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!) };
+          return [];
+        },
+        "PUT /panels/1/rows/order": (body: unknown) => {
+          const ids = (body as { ids: number[] }).ids;
+          const panel = state.site.panels.find((each) => each.id === 1)!;
+          const rows = ids.map((id) => panel.rows.find((row) => row.id === id)!);
+          state.site = { ...state.site, panels: state.site.panels.map((each) => (each.id === 1 ? { ...each, rows } : each)) };
+          return [];
+        },
+      }),
+      undefined,
+      { ...SITE_DETAIL, panels: [hall, SITE_DETAIL.panels[1]!, loft] },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    await settle();
+    // Three presses before the first is answered: the third would take it past the end.
+    for (let press = 0; press < 3; press++) void fireEvent.click(within(inspector()).getByRole("button", { name: "Move later" }));
+    await settle();
+    expect(writes().map((write) => write.body)).toEqual([{ ids: [2, 1, 5] }, { ids: [2, 5, 1] }]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    await settle();
+    for (let press = 0; press < 3; press++) void fireEvent.click(within(inspector()).getByRole("button", { name: "Move down" }));
+    await settle();
+    expect(writes().slice(2).map((write) => write.body)).toEqual([{ ids: [11, 10, 12] }, { ids: [11, 12, 10] }]);
   });
 
   it("moves panels and rows from the order as the change before left it", async () => {
