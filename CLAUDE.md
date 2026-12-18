@@ -39,7 +39,8 @@ backend/src/fusebox/
     views.py       a site's records as responses, with their derived values (derived and
                    panel_derived name them as the responses do)
     editing.py     what the writing routers share: lock, lock_template, first_template, load,
-                   load_holding, apply a body, reorder, after_last, remove()
+                   load_holding, apply a body, arrange, renumber and reorder (positions),
+                   remove()
     cookies.py     issuing and clearing the session cookie
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
@@ -241,10 +242,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it
   is" on update.
-- **A panel's or row's `position` is a sort key**, ties broken by id, so moving one past a
-  neighbour takes both. `PUT /sites/{id}/panels/order` and `PUT /panels/{id}/rows/order` take
-  every id in the new order and renumber them from 0 in one batch, which undo reverts whole;
-  the editor reorders through them.
+- **A site's panels, and a panel's rows, are numbered 0, 1, 2… in order**, so no two share a
+  position. Making one at a position, or moving one there, puts it there and moves the others
+  along (`editing.arrange`; past the last is last); deleting one closes the gap
+  (`editing.renumber`). The others' moves are recorded in the same batch, before the record's
+  own change, so one undo puts every position back. `PUT /sites/{id}/panels/order` and
+  `PUT /panels/{id}/rows/order` take every id in the new order and renumber them from 0 in one
+  batch, which undo reverts whole; the editor reorders through them. Sorting still breaks a
+  tie on the id (`editing.place`, `Topology.rail_order`), so every order is total.
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. Every write to a site or its records sends the revision it read:
   `PUT /sites/{id}` in its body, and every create, update, delete and order of its panels, rows,

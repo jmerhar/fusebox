@@ -19,7 +19,8 @@
   devices and 200 pieces of supply equipment, and answers in time in proportion to its size,
   however long its supply chains are.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
-  reverts.
+  reverts. A panel or row made or moved to a place moves the others along, and one deleted
+  closes the gap, so no two share a place.
 - A Sites page: the list of sites, adding, renaming, deleting, exporting and importing one.
 - A site's panels drawn to scale in millimetres, each row's devices on their rail and the label
   strip under it, every label colour-banded by its RCD's group with its number, name, details,

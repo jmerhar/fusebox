@@ -334,13 +334,15 @@ export interface paths {
         /**
          * Update Panel
          * @description Change a panel: its name, place among the site's panels, module width or numbering.
+         *
+         *     A position moves it there, and the panels between move along one.
          */
         put: operations["update_panel_api_panels__panel_id__put"];
         post?: never;
         /**
          * Delete Panel
          * @description Delete a panel with its rows and the devices on them; whatever else they fed loses its
-         *     supply.
+         *     supply. The panels after it move up one.
          */
         delete: operations["delete_panel_api_panels__panel_id__delete"];
         options?: never;
@@ -359,7 +361,8 @@ export interface paths {
         put?: never;
         /**
          * Create Row
-         * @description Add a row to a panel, under the others unless a position is given.
+         * @description Add a row to a panel, under the others unless a position is given, which moves the rows
+         *     from there on down one.
          */
         post: operations["create_row_api_panels__panel_id__rows_post"];
         delete?: never;
@@ -402,13 +405,15 @@ export interface paths {
          * Update Row
          * @description Change a row: its place in the panel, modules, label height, or whether it prints.
          *
-         *     It cannot shrink past a device on it: 422 ``device_outside_row``.
+         *     A position moves it there, and the rows between move along one. It cannot shrink past a
+         *     device on it: 422 ``device_outside_row``.
          */
         put: operations["update_row_api_rows__row_id__put"];
         post?: never;
         /**
          * Delete Row
-         * @description Delete a row and the devices on it; whatever else they fed loses its supply.
+         * @description Delete a row and the devices on it; whatever else they fed loses its supply. The rows
+         *     under it move up one.
          */
         delete: operations["delete_row_api_rows__row_id__delete"];
         options?: never;
@@ -659,7 +664,8 @@ export interface paths {
         put?: never;
         /**
          * Create Panel
-         * @description Add a panel to a site, last unless a position is given.
+         * @description Add a panel to a site, last unless a position is given, which moves the panels from
+         *     there on down one.
          */
         post: operations["create_panel_api_sites__site_id__panels_post"];
         delete?: never;

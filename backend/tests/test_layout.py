@@ -1,6 +1,8 @@
 """Panels, rows, devices and supply nodes through the API: the rules they keep, what deleting
 them takes with it, and the derived values the site answers with."""
 
+import random
+
 import pytest
 from helpers import ANY_REVISION, Builder, at, ok, refused
 from sqlalchemy import func, select
@@ -68,9 +70,14 @@ class TestPanelsAndRows:
         assert (bottom["label_height_mm"], bottom["print"]) == (40, False)
 
         whole = await site.get()
-        assert [p["name"] for p in whole["panels"]] == ["Hall", "First", "Loft"]
-        assert [r["id"] for r in whole["panels"][0]["rows"]] == [top["id"], bottom["id"]]
+        assert [(p["name"], p["position"]) for p in whole["panels"]] == [
+            ("First", 0),
+            ("Hall", 1),
+            ("Loft", 2),
+        ]
+        assert [r["id"] for r in whole["panels"][1]["rows"]] == [top["id"], bottom["id"]]
 
+        # Past the last is last.
         moved = await ok(
             client.put(
                 f"/api/panels/{hall['id']}",
@@ -81,7 +88,7 @@ class TestPanelsAndRows:
         kept = await ok(
             client.put(f"/api/panels/{loft['id']}", json={"name": "Attic"}, params=await site.at())
         )
-        assert (moved["position"], kept["position"], kept["name"]) == (5, 1, "Attic")
+        assert (moved["position"], kept["position"], kept["name"]) == (2, 1, "Attic")
         assert [r["id"] for r in moved["rows"]] == [top["id"], bottom["id"]]
         raised = await ok(
             client.put(
@@ -94,7 +101,7 @@ class TestPanelsAndRows:
         same = await ok(
             client.put(f"/api/rows/{top['id']}", json={"modules": 12}, params=await site.at())
         )
-        assert same["position"] == 0
+        assert same["position"] == 1
 
     async def test_a_panel_or_row_that_is_not_there(self, client, site) -> None:
         await refused(
@@ -145,7 +152,7 @@ class TestPanelsAndRows:
         await ok(client.delete(f"/api/panels/{hall['id']}", params=await site.at()), 204)
 
         whole = await site.get()
-        assert [p["name"] for p in whole["panels"]] == ["Loft"]
+        assert [(p["name"], p["position"]) for p in whole["panels"]] == [("Loft", 0)]
         [left] = whole["devices"]
         assert (left["id"], left["supply_device_id"], left["supply_phase_map"]) == (
             sub["id"],
@@ -154,7 +161,7 @@ class TestPanelsAndRows:
         )
         [node] = whole["nodes"]
         assert (node["id"], node["supply_device_id"]) == (backup["id"], None)
-        assert [(c["entity"], c["action"]) for c in (await site.changes())[:7]] == [
+        assert [(c["entity"], c["action"]) for c in (await site.changes())[:8]] == [
             ("panel", "delete"),
             ("row", "delete"),
             ("device", "delete"),
@@ -162,13 +169,14 @@ class TestPanelsAndRows:
             ("device", "delete"),
             ("node", "update"),
             ("device", "update"),
+            ("panel", "update"),
         ]
 
-        # One undo puts all of it back, feeds included.
+        # One undo puts all of it back, feeds and positions included.
         undone = await site.undo()
-        assert len(undone) == 7
+        assert len(undone) == 8
         whole = await site.get()
-        assert [p["name"] for p in whole["panels"]] == ["Hall", "Loft"]
+        assert [(p["name"], p["position"]) for p in whole["panels"]] == [("Hall", 0), ("Loft", 1)]
         by_id = {d["id"]: d for d in whole["devices"]}
         assert by_id[sub["id"]]["supply_device_id"] == main["id"]
         assert by_id[sub["id"]]["supply_phase_map"] == crossed
@@ -193,6 +201,98 @@ class TestPanelsAndRows:
         await site.panel()
         await site.undo()
         assert (await site.get())["panels"] == []
+
+
+class TestPositions:
+    """A site's panels, and a panel's rows, are numbered 0, 1, 2… in order through every write
+    and every undo, so no two share a position."""
+
+    async def test_a_position_inserts_there_and_moves_the_rest_along(self, client, site) -> None:
+        a, b, c = [await site.panel(name) for name in "ABC"]
+
+        async def write(request) -> list[tuple[str, int]]:
+            """Make the write as one change, and answer the panels and their positions."""
+            revision = (await site.get())["revision"]
+            await request
+            whole = await site.get()
+            assert whole["revision"] == revision + 1
+            return [(panel["name"], panel["position"]) for panel in whole["panels"]]
+
+        url = f"/api/sites/{site.site_id}/panels"
+        made = client.post(url, json={"name": "D", "position": 1}, params=await site.at())
+        assert await write(made) == [("A", 0), ("D", 1), ("B", 2), ("C", 3)]
+        moved = client.put(
+            f"/api/panels/{c['id']}", json={"name": "C", "position": 0}, params=await site.at()
+        )
+        assert await write(moved) == [("C", 0), ("A", 1), ("D", 2), ("B", 3)]
+        deleted = client.delete(f"/api/panels/{a['id']}", params=await site.at())
+        assert await write(deleted) == [("C", 0), ("D", 1), ("B", 2)]
+        assert [change["action"] for change in await site.changes()][:2] == ["delete", "update"]
+
+        for expected in (
+            [("C", 0), ("A", 1), ("D", 2), ("B", 3)],
+            [("A", 0), ("D", 1), ("B", 2), ("C", 3)],
+            [("A", 0), ("B", 1), ("C", 2)],
+        ):
+            await site.undo()
+            panels = (await site.get())["panels"]
+            assert [(panel["name"], panel["position"]) for panel in panels] == expected
+        assert b["position"] == 1
+
+    @pytest.mark.parametrize("seed", range(3))
+    @pytest.mark.parametrize("entity", ["panel", "row"])
+    async def test_any_run_of_writes_and_undos_keeps_them_in_order(
+        self, client, site, entity: str, seed: int
+    ) -> None:
+        rng = random.Random(seed)
+        holder = (await site.panel("Holder"))["id"]
+        expected: list[int] = [holder] if entity == "panel" else []
+        earlier: list[list[int]] = []
+        body = {"name": "P"} if entity == "panel" else {"modules": 12}
+        made = (
+            f"/api/sites/{site.site_id}/panels"
+            if entity == "panel"
+            else f"/api/panels/{holder}/rows"
+        )
+        for _ in range(30):
+            revision = (await site.get())["revision"]
+            choice = rng.choice(["make", "make", "move", "move", "delete", "undo"])
+            position = rng.randint(0, len(expected) + 1)
+            movable = [ident for ident in expected if ident != holder]
+            before = list(expected)
+            undoing = choice == "undo" and bool(earlier)
+            if undoing:
+                await site.undo()
+                expected = earlier.pop()
+            elif choice == "delete" and movable:
+                ident = rng.choice(movable)
+                await ok(client.delete(f"/api/{entity}s/{ident}", params=await site.at()), 204)
+                expected.remove(ident)
+            elif choice == "move" and movable:
+                ident = rng.choice(movable)
+                url = f"/api/{entity}s/{ident}"
+                query = await site.at()
+                await ok(client.put(url, json=body | {"position": position}, params=query))
+                expected.remove(ident)
+                expected.insert(min(position, len(expected)), ident)
+            else:
+                given = rng.choice([None, position])
+                query = await site.at()
+                record = await ok(
+                    client.post(made, json=body | {"position": given}, params=query), 201
+                )
+                expected.insert(
+                    len(expected) if given is None else min(given, len(expected)), record["id"]
+                )
+            if not undoing and (await site.get())["revision"] != revision:
+                earlier.append(before)
+
+            whole = await site.get()
+            records = whole["panels"]
+            if entity == "row":
+                records = next(panel["rows"] for panel in records if panel["id"] == holder)
+            assert [record["id"] for record in records] == expected
+            assert [record["position"] for record in records] == list(range(len(expected)))
 
 
 class TestOrder:

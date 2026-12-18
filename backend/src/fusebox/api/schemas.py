@@ -188,7 +188,8 @@ class PanelFields(BaseModel):
 class PanelIn(PanelFields):
     """A panel, as made or changed."""
 
-    #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
+    #: Where it goes among the site's panels, the others moving along; past the last is last.
+    #: None puts a new one last and leaves one in place.
     position: int | None = Field(None, ge=0, le=MAX_INT)
 
 
@@ -203,7 +204,8 @@ class RowFields(BaseModel):
 class RowIn(RowFields):
     """A row, as made or changed."""
 
-    #: Where it goes among the panel's rows; None puts a new one last and leaves one in place.
+    #: Where it goes among the panel's rows, the others moving along; past the last is last.
+    #: None puts a new one last and leaves one in place.
     position: int | None = Field(None, ge=0, le=MAX_INT)
 
 

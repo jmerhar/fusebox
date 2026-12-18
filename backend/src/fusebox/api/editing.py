@@ -115,6 +115,45 @@ def apply(record: Base, body: BaseModel, *, skip: Iterable[str] = ()) -> None:
         setattr(record, key, value)
 
 
+def place(record: Panel | Row) -> tuple[int, int]:
+    """Where a panel or row comes among its siblings, as a key that sorts them in order."""
+    return (record.position, record.id)
+
+
+def renumber(
+    recorder: Recorder,
+    entity: str,
+    records: Iterable[Panel | Row],
+    *,
+    unrecorded: Panel | Row | None = None,
+) -> None:
+    """Number ``records``' positions from 0 in the order given, and record each one that moved,
+    apart from ``unrecorded``, whose caller records it with the rest of its change."""
+    for position, record in enumerate(records):
+        before = snapshot(record)
+        record.position = position
+        if record is not unrecorded:
+            recorder.updated(entity, record, before)
+
+
+def arrange(
+    recorder: Recorder,
+    entity: str,
+    siblings: Iterable[Panel | Row],
+    record: Panel | Row,
+    position: int,
+) -> None:
+    """Put ``record`` at ``position`` among ``siblings`` (past the last, last), and number them
+    all from 0, so no two share a position; record each sibling that moved.
+
+    ``record`` may be among ``siblings`` or new. Its own position is set for its caller to
+    record with the rest of its change.
+    """
+    order = [sibling for sibling in sorted(siblings, key=place) if sibling is not record]
+    order.insert(min(position, len(order)), record)
+    renumber(recorder, entity, order, unrecorded=record)
+
+
 def reorder(
     recorder: Recorder, entity: str, records: Iterable[Panel | Row], ids: list[int]
 ) -> None:
@@ -126,16 +165,7 @@ def reorder(
     by_id = {record.id: record for record in records}
     if len(ids) != len(by_id) or set(ids) != set(by_id):
         raise Invalid("bad_order")
-    for position, ident in enumerate(ids):
-        record = by_id[ident]
-        before = snapshot(record)
-        record.position = position
-        recorder.updated(entity, record, before)
-
-
-def after_last(positions: Iterable[int]) -> int:
-    """The position after the last of ``positions``, or 0 when there are none."""
-    return max(positions, default=-1) + 1
+    renumber(recorder, entity, [by_id[ident] for ident in ids])
 
 
 async def remove(

@@ -3468,7 +3468,7 @@
     },
     "/api/panels/{panel_id}": {
       "delete": {
-        "description": "Delete a panel with its rows and the devices on them; whatever else they fed loses its\nsupply.",
+        "description": "Delete a panel with its rows and the devices on them; whatever else they fed loses its\nsupply. The panels after it move up one.",
         "operationId": "delete_panel_api_panels__panel_id__delete",
         "parameters": [
           {
@@ -3517,7 +3517,7 @@
         ]
       },
       "put": {
-        "description": "Change a panel: its name, place among the site's panels, module width or numbering.",
+        "description": "Change a panel: its name, place among the site's panels, module width or numbering.\n\nA position moves it there, and the panels between move along one.",
         "operationId": "update_panel_api_panels__panel_id__put",
         "parameters": [
           {
@@ -3585,7 +3585,7 @@
     },
     "/api/panels/{panel_id}/rows": {
       "post": {
-        "description": "Add a row to a panel, under the others unless a position is given.",
+        "description": "Add a row to a panel, under the others unless a position is given, which moves the rows\nfrom there on down one.",
         "operationId": "create_row_api_panels__panel_id__rows_post",
         "parameters": [
           {
@@ -3725,7 +3725,7 @@
     },
     "/api/rows/{row_id}": {
       "delete": {
-        "description": "Delete a row and the devices on it; whatever else they fed loses its supply.",
+        "description": "Delete a row and the devices on it; whatever else they fed loses its supply. The rows\nunder it move up one.",
         "operationId": "delete_row_api_rows__row_id__delete",
         "parameters": [
           {
@@ -3774,7 +3774,7 @@
         ]
       },
       "put": {
-        "description": "Change a row: its place in the panel, modules, label height, or whether it prints.\n\nIt cannot shrink past a device on it: 422 ``device_outside_row``.",
+        "description": "Change a row: its place in the panel, modules, label height, or whether it prints.\n\nA position moves it there, and the rows between move along one. It cannot shrink past a\ndevice on it: 422 ``device_outside_row``.",
         "operationId": "update_row_api_rows__row_id__put",
         "parameters": [
           {
@@ -4495,7 +4495,7 @@
     },
     "/api/sites/{site_id}/panels": {
       "post": {
-        "description": "Add a panel to a site, last unless a position is given.",
+        "description": "Add a panel to a site, last unless a position is given, which moves the panels from\nthere on down one.",
         "operationId": "create_panel_api_sites__site_id__panels_post",
         "parameters": [
           {
