@@ -709,8 +709,9 @@ export interface paths {
          * Undo Change
          * @description Revert the site's newest change not yet undone: everything one request changed.
          *
-         *     The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
-         *     creation is left.
+         *     It carries the site's revision as read, so it reverts the change its client saw as newest:
+         *     409 ``site_changed`` when the site has changed since. The changes come back marked undone.
+         *     409 ``nothing_to_undo`` when only the site's own creation is left.
          */
         post: operations["undo_change_api_sites__site_id__undo_post"];
         delete?: never;
@@ -3153,7 +3154,10 @@ export interface operations {
     };
     undo_change_api_sites__site_id__undo_post: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
             header?: never;
             path: {
                 site_id: number;

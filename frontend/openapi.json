@@ -4635,7 +4635,7 @@
     },
     "/api/sites/{site_id}/undo": {
       "post": {
-        "description": "Revert the site's newest change not yet undone: everything one request changed.\n\nThe changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own\ncreation is left.",
+        "description": "Revert the site's newest change not yet undone: everything one request changed.\n\nIt carries the site's revision as read, so it reverts the change its client saw as newest:\n409 ``site_changed`` when the site has changed since. The changes come back marked undone.\n409 ``nothing_to_undo`` when only the site's own creation is left.",
         "operationId": "undo_change_api_sites__site_id__undo_post",
         "parameters": [
           {
@@ -4646,6 +4646,19 @@
               "maximum": 2147483647,
               "minimum": 1,
               "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
               "type": "integer"
             }
           }

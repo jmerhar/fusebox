@@ -186,9 +186,12 @@ export class SiteEditor {
     return this.site!.revision;
   }
 
-  /** Revert the site's newest batch of changes, and say what it reverted. */
+  /**
+   * Revert the site's newest batch of changes as last fetched, and say what it reverted; when
+   * the site changed since, `run` fetches it again and nothing is reverted.
+   */
   async undo(): Promise<void> {
-    const changes = await this.run(() => this.api.undo(this.id));
+    const changes = await this.run(() => this.api.undo(this.id, this.revision));
     if (changes) this.notice = `Undone: ${changes.map(describe).join("; ")}.`;
   }
 

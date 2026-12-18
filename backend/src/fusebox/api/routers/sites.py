@@ -7,8 +7,8 @@ from ...history import NothingToUndo, Recorder, snapshot, undo
 from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
-from ..deps import DbDep, PathId, UserDep, get_or_404
-from ..editing import apply, first_template, load, lock, lock_template
+from ..deps import DbDep, PathId, Revision, UserDep, get_or_404
+from ..editing import apply, check_revision, first_template, load, lock, lock_template
 from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
@@ -111,13 +111,15 @@ async def list_changes(
 
 
 @router.post("/sites/{site_id}/undo")
-async def undo_change(site_id: PathId, db: DbDep) -> list[ChangeOut]:
+async def undo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[ChangeOut]:
     """Revert the site's newest change not yet undone: everything one request changed.
 
-    The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
-    creation is left.
+    It carries the site's revision as read, so it reverts the change its client saw as newest:
+    409 ``site_changed`` when the site has changed since. The changes come back marked undone.
+    409 ``nothing_to_undo`` when only the site's own creation is left.
     """
     site = await lock(db, site_id)
+    check_revision(site, revision)
     try:
         changes = await undo(db, site)
     except NothingToUndo:

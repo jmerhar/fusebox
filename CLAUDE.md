@@ -177,10 +177,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `Topology.in_cycles`, which the supply check reads too.
 - **Writes to a site run one at a time.** A write's first statement takes SQLite's write lock
   (`editing.lock`, a no-op `UPDATE site` on its site), and only then does it read anything it
-  checks; `editing.load` and `load_holding` do both, and undo calls `lock`. A second write waits
-  for the first to commit and validates against what it left, so two writes that are each
-  valid alone cannot together leave a cycle or an overlap, and concurrent undos revert one
-  batch each. A new write to a site loads through these, never through `get_or_404` and a load
+  checks; `editing.load` and `load_holding` do both, and undo calls `lock` and
+  `check_revision`. A second write waits for the first to commit and validates against what it
+  left, so two writes that are each valid alone cannot together leave a cycle or an overlap,
+  and of undos sent together from one revision, one reverts. A new write to a site loads through these, never through `get_or_404` and a load
   of its own, and they compare the revision it carries under the lock (below); creating a site
   takes no site's lock (only a template's, below), and reads take none. A write that relies on a
   sticker template existing (a site naming it as its default, an imported one included, or a new
@@ -254,11 +254,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. Every write to a site or its records sends the revision it read:
   `PUT /sites/{id}` in its body, and every create, update, delete and order of its panels, rows,
-  devices and nodes as the `revision` query (`deps.Revision`). `editing.load` and
-  `load_holding` compare it under the site's lock and refuse a mismatch with 409
-  `site_changed` (a record not there is 404 whatever the revision), so a client working from an
-  outdated copy cannot overwrite what another browser changed. Undo, and creating or deleting a
-  site, carry none. The Sites page reloads its list on that refusal; the editor sends the
+  devices and nodes, and undo, as the `revision` query (`deps.Revision`). `editing.load`,
+  `load_holding` and undo compare it under the site's lock and refuse a mismatch with 409
+  `site_changed` (a record or site not there is 404 whatever the revision), so a client working
+  from an outdated copy cannot overwrite what another browser changed, nor undo a change it has
+  not seen. Creating or deleting a site carries none. The Sites page reloads its list on that refusal; the editor sends the
   revision of the site as last fetched, fetches the site again on the refusal, and starts its
   settings form over from it; the print view sends the revision it last fetched or saved with
   each of its changes, and fetches the site again on that refusal or a 404. The revision is not

@@ -1,5 +1,6 @@
 """Writes to one site arriving together: each is checked against the state it commits on, so
-two that are each valid alone cannot together break a rule, and undos revert one batch each.
+two that are each valid alone cannot together break a rule, and of undos made together from one
+revision, one reverts.
 
 Writes to a site's records carry the revision their client read, compared under the site's
 lock, so of two writes made from the same revision the second is refused with 409
@@ -223,17 +224,19 @@ async def test_a_record_deleted_before_the_lock_is_not_found(client, site, row, 
     await refused(put_device(client, device, await site.at(), name="Gone"), 404, "not_found")
 
 
-async def test_undos_together_revert_one_batch_each(client, site, row, hold) -> None:
+async def test_undos_together_revert_one_batch(client, site, row, hold) -> None:
     device = await site.device(row["id"], 0)
     for name in ("one", "two", "three"):
         device = await ok(put_device(client, device, name=name))
     hold(history, "_revert", 3)
-    responses = await asyncio.gather(*(site.undo() for _ in range(3)))
-    assert len({changes[0]["batch"] for changes in responses}) == 3
-    assert (await site.get())["devices"][0]["name"] == ""
+    url, query = f"/api/sites/{site.site_id}/undo", await site.at()
+    responses = await asyncio.gather(*(client.post(url, params=query) for _ in range(3)))
+    # Each compares the revision under the site's lock: the first reverts, the others find the
+    # site changed since, rather than each reverting a batch its client never saw.
+    assert refusals(responses) == [(200, None), CHANGED, CHANGED]
+    assert (await site.get())["devices"][0]["name"] == "two"
     changes = await site.changes()
-    assert [c["undone"] for c in changes[:4]] == [True, True, True, False]
-    assert [c["action"] for c in changes[:4]] == ["update", "update", "update", "create"]
+    assert [c["undone"] for c in changes[:2]] == [True, False]
 
 
 #: A sheet a site can take as its default while the test deletes it.

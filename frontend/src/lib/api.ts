@@ -87,8 +87,11 @@ export class Api extends ApiClient {
   /** A site's changes, newest first, CHANGES_PAGE at a time: the next page is those before the last one's id. */
   changes = (siteId: number, before?: number) =>
     this.request<Change[]>("GET", `/sites/${siteId}/changes?limit=${CHANGES_PAGE}${before === undefined ? "" : `&before=${before}`}`);
-  /** Revert the site's newest batch of changes not yet undone; answers its changes, marked undone. */
-  undo = (siteId: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo`);
+  /**
+   * Revert the site's newest batch of changes not yet undone, from the site at `revision`;
+   * answers its changes, marked undone. Refused with `site_changed` when the site moved on since.
+   */
+  undo = (siteId: number, revision: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo${at(revision)}`);
   templates = () => this.request<Template[]>("GET", "/templates");
   /** A new sticker template; refused with `template_does_not_fit` when its labels overflow the page. */
   createTemplate = (body: TemplateIn) => this.request<Template>("POST", "/templates", body);

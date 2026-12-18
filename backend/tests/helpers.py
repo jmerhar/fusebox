@@ -88,5 +88,6 @@ class Builder:
         return await ok(self.client.get(f"/api/sites/{self.site_id}/changes"))
 
     async def undo(self, status: int = 200) -> Any:
-        """Undo the newest change."""
-        return await ok(self.client.post(f"/api/sites/{self.site_id}/undo"), status)
+        """Undo the newest change, from the revision the site is at now."""
+        url = f"/api/sites/{self.site_id}/undo"
+        return await ok(self.client.post(url, params=await self.at()), status)

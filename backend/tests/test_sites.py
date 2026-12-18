@@ -4,7 +4,7 @@ import re
 
 import httpx
 from conftest import PASSWORD
-from helpers import Builder, ok, refused
+from helpers import ANY_REVISION, Builder, ok, refused
 from jigkit.auth import hash_password
 from jigkit.web.access import route_templates
 
@@ -209,6 +209,7 @@ class TestRevision:
             ("POST", "/api/sites/{site_id}/nodes", f"{sites}/nodes", {"kind": "meter"}),
             ("PUT", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", mains),
             ("DELETE", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", None),
+            ("POST", "/api/sites/{site_id}/undo", f"{sites}/undo", None),
         ]  # fmt: skip
         for method, _, path, body in writes:
             await refused(
@@ -216,9 +217,9 @@ class TestRevision:
             )
         assert (await site.get(), await site.changes()) == (before, history)
 
-        # Every write to a site's records is among them: all but undo under a site, and every
-        # write to a panel, row, device or node.
-        records = re.compile(r"^/api/(sites/\{site_id\}/(?!undo$)|panels/|rows/|devices/|nodes/)")
+        # Every write to a site's records is among them: every one under a site, undo included,
+        # and every write to a panel, row, device or node.
+        records = re.compile(r"^/api/(sites/\{site_id\}/|panels/|rows/|devices/|nodes/)")
         routes = {
             (m, path) for m, path in route_templates(app) if m != "GET" and records.match(path)
         }
@@ -330,15 +331,20 @@ class TestUndo:
         await site.panel()
         await site.undo()
 
-        await refused(client.post(f"/api/sites/{site.site_id}/undo"), 409, "nothing_to_undo")
+        await refused(
+            site.client.post(f"/api/sites/{site.site_id}/undo", params=await site.at()),
+            409,
+            "nothing_to_undo",
+        )
         assert (await site.get())["name"] == "Test house"
-        await refused(client.post("/api/sites/99/undo"), 404, "not_found")
+        await refused(client.post("/api/sites/99/undo", params=ANY_REVISION), 404, "not_found")
 
     async def test_a_site_without_any_history_has_nothing_to_undo(self, client, user, app):
         async with app.state.services.sessionmaker.begin() as db:
             site = Site(name="Unrecorded")
             db.add(site)
-        await refused(client.post(f"/api/sites/{site.id}/undo"), 409, "nothing_to_undo")
+        url = f"/api/sites/{site.id}/undo"
+        await refused(client.post(url, params={"revision": site.revision}), 409, "nothing_to_undo")
 
     async def test_undoes_a_site_update(self, client, user) -> None:
         site = await Builder.new(client)

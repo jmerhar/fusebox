@@ -400,7 +400,8 @@ class TestRoundTrip:
             if c["entity"] == "device" and c["after"]["supply_phase_map"]
         ]
         assert [feed["supply_phase_map"] for feed in feeds] == [ROTATION]
-        response = await client.post(f"/api/sites/{site_id}/undo")
+        query = {"revision": imported["site"]["revision"]}
+        response = await client.post(f"/api/sites/{site_id}/undo", params=query)
         assert (response.status_code, response.json()["detail"]) == (409, "nothing_to_undo")
 
     async def test_a_template_on_the_server_is_reused_and_one_that_is_not_added(

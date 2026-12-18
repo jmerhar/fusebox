@@ -42,7 +42,8 @@
   choice edged in the colour of the device's own label and titled with what protects it; the phase map of a feed wired with its
   phases crossed, as three selects that always name each phase once; and the supply equipment
   listed, added, edited and removed.
-- Undo on the site page, saying what it reverted; the change history, each batch with who made
+- Undo on the site page, saying what it reverted, and reverting nothing but fetching the site
+  again when someone else changed it meanwhile; the change history, each batch with who made
   it and when, older batches a page at a time; and the site's settings (name, phase names, what
   labels show, default sticker template), which, when someone else changed the site meanwhile,
   fetch it again and say so instead of overwriting their change.

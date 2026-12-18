@@ -23,10 +23,11 @@ const CHANGES = [
 
 describe("Undo", () => {
   it("reverts the newest batch, says what it reverted, and fetches the site again", async () => {
-    const { writes, calls } = await open(() => ({ "POST /sites/3/undo": CHANGES.slice(0, 2) }));
+    const { writes, calls, urls } = await open(() => ({ "POST /sites/3/undo": CHANGES.slice(0, 2) }));
     await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
+    expect(urls).toContain(`/api/sites/3/undo?revision=${SITE_DETAIL.revision}`);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Undone: Changed Kitchen (name, rating); Added the panel Loft."));
     expect(screen.getByRole("status")).toHaveClass("alert", "ok");
     expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
@@ -38,6 +39,15 @@ describe("Undo", () => {
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
     expect(screen.getByRole("status")).not.toHaveClass("alert");
+  });
+
+  it("fetches the site again and reverts nothing when someone else changed it meanwhile", async () => {
+    const { calls } = await open(() => ({ "POST /sites/3/undo": refuse(409, "site_changed") }));
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
   });
 
   it("says when there is nothing left to undo", async () => {
