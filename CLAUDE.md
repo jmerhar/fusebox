@@ -58,7 +58,7 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
 frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id> (with
                    ?select=device:<id> to open it with that selected), #/sites/<id>/print,
-                   #/sites/<id>/diagram, #/account
+                   #/sites/<id>/diagram, #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
                    editor), Print.svelte (sticker sheets, test print, door map, the sticker
                    templates), Diagram.svelte
@@ -71,13 +71,15 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    equipment), SupplySelect.svelte ("fed from", edged in the colour of the
                    device's own label band) and PhaseMap.svelte (three selects kept a
                    permutation by lib/phases.ts),
-                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change);
+                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change),
+                   NotFound.svelte (an unknown address or a missing site);
                    print/ the print view's: StickerSheet, StickerLabel, WarningSticker,
                    DoorMap, TemplateForm (a new sticker template, or a change to one)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
-  src/lib/turns.svelte.ts  Turns: writes run one at a time, each after the one before, which
-                   the editor's changes and the print view's take
+  src/lib/turns.svelte.ts  Turns: writes run one at a time, each after the one before
+  src/lib/runner.svelte.ts  ChangeRunner, on Turns: how every page (the editor, the Sites page,
+                   the print view) makes a change and what follows it
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
                    control's value, then shows it as stored, or as it was when refused
   src/lib/drawing.ts  the drawing's geometry in millimetres, each label's face and its band's
@@ -91,7 +93,14 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    with sources for their tests
   src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
                    settings (a PUT body: those, the revision read and changes on top)
-  src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
+  src/lib/api.ts   the API client, with Refusal (a refusal's `at` and FastAPI's field list);
+                   api-types.ts is generated from the API's schema (make openapi)
+  src/lib/limits.ts  the request models' limits and defaults the controls use, which
+                   limits.test.ts holds to openapi.json
+  src/lib/places.ts  a refusal's place in words: a field, a place in an exported document, or
+                   one in the prototype's file
+  src/lib/supply.ts  what the supply selects offer
+  src/lib/passkeys.ts  where passkeys can work, and the authenticator the app uses
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
   src/lib/download.ts  saving a file the interface made (an export) on the person's device
@@ -210,6 +219,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   model and the document's parts take): a number or a switch sent as text, or a number sent as
   a switch, is refused rather than converted, while a float takes a whole number. The
   prototype's data file is read leniently (`prototype.Lenient`), as the prototype wrote it.
+- **A refusal carries its place to the person.** The API client passes an `Invalid`'s `at`, and
+  FastAPI's list of fields it could not validate, through jigkit's `fetcher`, `invalid` and
+  `refused` options as a `Refusal`; `errorMessage` says where, in words a `where` function gives
+  (a field by default; the Sites page's import, `places.ts`'s place in the document or the
+  prototype's file). A refusal for an ended session calls `Api.signedOut`, which shows the login
+  form and keeps the address.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code (among them `unreadable_body`, FastAPI's 400 for a body it
   cannot read at all, which `app.refuse_unreadable` answers as a code), and jigkit's
@@ -270,11 +285,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `load_holding` and undo compare it under the site's lock and refuse a mismatch with 409
   `site_changed` (a record or site not there is 404 whatever the revision), so a client working
   from an outdated copy cannot overwrite what another browser changed, nor undo a change it has
-  not seen. Creating or deleting a site carries none. The Sites page reloads its list on that refusal; the editor sends the
-  revision of the site as last fetched, fetches the site again on the refusal, and starts its
-  settings form over from it; the print view sends the revision it last fetched or saved with
-  each of its changes, and fetches the site again on that refusal or a 404. The revision is not
-  part of a snapshot (`history.MAINTAINED`), so undo never winds it back.
+  not seen. Creating or deleting a site carries none. The interface sends the revision of the
+  site as last fetched or saved, and on that refusal fetches it again (below). The revision is
+  not part of a snapshot (`history.MAINTAINED`), so undo never winds it back.
 - **The supply foreign keys form a cycle** (device → node → device, and device → device).
   `SupplyMixin.supply_device_id`, which both devices and nodes take, is `use_alter`, which keeps
   SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
@@ -291,12 +304,23 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   interface's own. A label is unique only within its panel, so wherever labels of several
   panels are listed together (what an RCD protects, the door map's legend and table) those of
   another panel follow its name, through `lib/labels.ts`.
-- **An edit is saved the moment its control changes**, as the record's whole body with the
-  change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
-  a change can move derived values anywhere in it. A refused change shows the code's sentence
-  and puts the control back to what the site holds once its turn and the fetch after it are
-  done; a saved one shows the value as the API answered it, tidied (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
-  site first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
+- **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), one policy
+  for all: changes take turns; a refusal is said until the next change is asked for (and, in the
+  editor, until something else is selected); one that means the copy is out of date (a 404,
+  `site_changed` or `bad_order`) fetches it again, and one refused with `site_changed` can then be
+  applied again ("Apply my change again"), built from the site as fetched; a change made fetches
+  what the page shows again unless its answer is all that changed; and a fetch that fails holds
+  every change back, unsent, until "Fetch it again" succeeds.
+- **An edit is saved the moment its control changes**, site settings included, as the record's
+  whole body with the change on top (`bodies.ts`, `settings.ts`; a PUT replaces), and the editor
+  then fetches the whole site, since a change can move derived values anywhere in it. A refused
+  change shows the code's sentence and puts the control back to what the site holds once its
+  turn and the fetch after it are done; a saved one shows the value as the API answered it,
+  tidied (`commit.ts`). A form whose record is gone by then falls back to the record as it last
+  showed it. Each change says what it did at the foot of the window (`SiteEditor.notice`): what
+  was added, saved, moved, deleted or undone, and which labels it renumbered, whose stickers on
+  the board need printing again. Deleting a device or supply equipment that feeds anything asks
+  first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
   from the site as the change before left it, so two fields changed in quick succession both
   stick. A change relative to where a record stands (a move, a new supply keeping the phase
   map, a swap of phases) is a function of the record when its turn comes (`Change`), never of
@@ -308,17 +332,21 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   page.** A button that starts a change is marked `aria-disabled` while it cannot be used,
   never `disabled` (which drops the focus of a control disabled under it), and its handler
   ignores a press while marked; a form control stays usable while a change is on its way, and
-  its change waits its turn (`Turns`). Every selection, from the drawing, the table, the supply list or the inspector,
+  its change waits its turn (`ChangeRunner`). Every selection, from the drawing, the table, the supply list or the inspector,
   hands the focus to the inspector's heading and brings the inspector into view
   (`SiteEditor.select`, `handoffs`); "Add a device" hands it to the new device's form, and a
-  removal to the inspector. A link can open the editor with a record selected the same way:
-  `#/sites/<id>?select=device:<id>` (`selectHref`; also `node`, `row` and `panel`), which every
-  box of the wiring diagram, entry of its text version and unconnected element links to; the
-  editor selects it once the site is fetched (`SiteEditor.open`), and nothing when the site no
-  longer holds it.
+  removal to the inspector; Escape in the inspector hands it back to what is selected in the
+  drawing. The Sites page does the same: Rename focuses its field, Save and Cancel hand the focus
+  back to the site's Rename button, and a deletion to the next site. A link can open the editor
+  with a record selected the same way: `#/sites/<id>?select=device:<id>` (`selectHref`; also
+  `node`, `row` and `panel`), which every box of the wiring diagram, entry of its text version
+  and unconnected element links to; the editor selects it once the site is fetched
+  (`SiteEditor.open`), and nothing when the site no longer holds it, saying so. The address
+  then follows the selection (replaced, not pushed).
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
-  sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
+  sideways instead). What must keep a size in CSS pixels at any zoom (the focus ring, the
+  panel and row titles' 24 px) divides by `--zoom`, which the drawing sets beside `zoom`. A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
   name and "No rows yet."; a longer name is cut short with an ellipsis.
 - **Printing stays in the browser.** The print view draws every sheet at true size in
   millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open (the door map
@@ -339,8 +367,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the owner. The door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once the last of them is answered, and not at all
-  when it is refused. The print view's changes take turns (`Turns`), each built from the site
-  as the one before left it, so its controls stay usable while one is saved.
+  when it is refused. The print view's changes take turns (`ChangeRunner`), each built from the
+  site as the one before left it, so its controls stay usable while one is saved.
 - **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
   it on one A4, A3 or Letter page, in whichever orientation prints it larger, when that keeps
   it at 0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into
@@ -361,10 +389,16 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The print view and the diagram each set `@page`** with a stylesheet they add to the head
   while they are open and remove when they close, and scope their print rules with
   `body:has(.print-view)` and `body:has(.diagram-page)`, so neither changes how the other prints.
-- **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
-  `settingsIn()` for a form's starting point, both carrying every setting, so a page that
-  changes some keeps the others (the settings form keeps the print view's, and the reverse); a
-  new site setting goes there too.
+- **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body, every
+  setting from the revision read with the changes on top, so a page that changes some keeps the
+  others (the settings form keeps the print view's, and the reverse); a new site setting goes
+  there too.
+- **The interface's limits come from the API's schema too**: the maximum lengths, ranges and
+  defaults its controls and new records use are in `lib/limits.ts`, and `limits.test.ts` fails
+  when one differs from `openapi.json`. A new limited field goes there.
+- **Passkeys are offered only where they can work** (`lib/passkeys.ts`): in a secure context at
+  a name, not an IP address, which a browser refuses a passkey for; a failed wait in the login
+  field's autofill says nothing.
 - **The interface's types come from the API's schema.** Changing a response model means running
   `make openapi` and committing `frontend/openapi.json` and `frontend/src/lib/api-types.ts`;
   `make contract` and CI fail otherwise. Fields with a default come out required in the
