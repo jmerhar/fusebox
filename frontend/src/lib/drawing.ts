@@ -6,7 +6,7 @@
  */
 
 import type { Device, Panel, Row, SiteDetail } from "./api";
-import { protectsText } from "./labels";
+import { deviceCupboard, labelIn, protectsText } from "./labels";
 import { DEVICE_KINDS } from "./words";
 
 /** CSS pixels in a millimetre. */
@@ -117,7 +117,11 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
   const bandHeight = Math.min(6.5, height * 0.15);
   const footHeight = Math.min(4.4, height * 0.1);
   const band = device.display_label === device.name ? "" : device.display_label;
-  const label = (id: number) => site.devices.find((other) => other.id === id)?.display_label ?? "";
+  const home = deviceCupboard(site, device);
+  const label = (id: number) => {
+    const other = site.devices.find((each) => each.id === id);
+    return other ? labelIn(site, other, home) : "";
+  };
   const protects = protectsText(site, device);
   const automatic = protects ? `Protects ${protects}` : "";
   const phase = device.printed_phase === "3-phase" && device.span === 1 ? "3~" : device.printed_phase;

@@ -1,6 +1,8 @@
 <!--
   Every device across the site in rail order, for changing names, details, kinds, ratings,
-  supplies and phases in bulk: each cell is saved the moment it changes. What protects a device,
+  supplies and phases in bulk: each cell is saved the moment it changes. A label another cupboard
+  shows too is named with its cupboard ("Studio · RCD 1"), here and in what feeds and protects a
+  device. What protects a device,
   with its group's colour, and its phase in the site's terms are the API's. Selecting a device's
   number selects it in the drawing and the inspector, and the row of the device selected there is
   marked. On a narrow screen each device's cells stack under their headings.
@@ -16,8 +18,9 @@
   import { commit } from "../lib/commit";
   import { NO_GROUP_COLOUR } from "../lib/drawing";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { siteLabel, siteTitle } from "../lib/labels";
   import { LIMITS } from "../lib/limits";
-  import { DEVICE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
+  import { DEVICE_KINDS, nodeTitle } from "../lib/words";
   import SupplySelect from "./SupplySelect.svelte";
 
   let { editor }: { editor: SiteEditor } = $props();
@@ -49,7 +52,7 @@
   function supplyName(device: Device): string {
     if (device.supply_device_id !== null) {
       const supply = editor.device(device.supply_device_id);
-      return supply ? deviceTitle(supply) : "Nothing";
+      return supply ? siteTitle(site, supply) : "Nothing";
     }
     if (device.supply_node_id !== null) {
       const supply = editor.node(device.supply_node_id);
@@ -71,7 +74,7 @@
   function protectedBy(device: Device): string {
     if (device.protecting_device_id === null) return "No RCD";
     if (device.protecting_device_id === device.id) return "Itself";
-    return editor.device(device.protecting_device_id)!.display_label;
+    return siteLabel(site, editor.device(device.protecting_device_id)!);
   }
 </script>
 
@@ -98,7 +101,7 @@
         </thead>
         <tbody>
           {#each site.devices as device (device.id)}
-            {@const title = deviceTitle(device)}
+            {@const title = siteTitle(site, device)}
             {@const selected = editor.isSelected("device", device.id)}
             <tr class:selected aria-current={selected ? "true" : undefined}>
               <td data-label="No.">
@@ -107,7 +110,7 @@
                   class="link"
                   aria-pressed={selected}
                   aria-label="Select {title}"
-                  onclick={() => editor.select({ kind: "device", id: device.id })}>{device.display_label || "–"}</button
+                  onclick={() => editor.select({ kind: "device", id: device.id })}>{siteLabel(site, device) || "–"}</button
                 >
               </td>
               <td data-label="Row">{where(device)}</td>

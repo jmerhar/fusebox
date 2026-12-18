@@ -1,7 +1,7 @@
 <!--
   What a device or node is fed from: nothing, any device of the site but a surge protector
   (grouped by panel, a device named like one in another panel followed by its panel's name) or
-  any supply equipment, apart from itself. A surge protector takes no part in the supply, so it
+  any supply equipment, apart from itself, each named as the site names it (`siteTitle`). A surge protector takes no part in the supply, so it
   is offered only when it is already the supply. For a device, its left edge carries the colour
   band the device's own label gets (its group's colour, as the API derives it); for supply
   equipment, which has no label, the edge is its group's colour. Its title names what protects
@@ -13,8 +13,9 @@
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { NO_GROUP_COLOUR } from "../lib/drawing";
+  import { siteTitle } from "../lib/labels";
   import { supplyChoices } from "../lib/supply";
-  import { deviceTitle, nodeTitle } from "../lib/words";
+  import { nodeTitle } from "../lib/words";
 
   let {
     editor,
@@ -52,7 +53,7 @@
     fed.supply_device_id !== null ? `d:${fed.supply_device_id}` : fed.supply_node_id !== null ? `n:${fed.supply_node_id}` : "";
   const value = $derived(choiceOf(record));
   const protector = $derived(record.protecting_device_id === null ? null : editor.device(record.protecting_device_id));
-  const protection = $derived(protector ? deviceTitle(protector) : "no RCD");
+  const protection = $derived(protector ? siteTitle(site, protector) : "no RCD");
   /** The colour of the device's own label band, as the drawing bands it; null for a node. */
   const band = $derived(self.kind === "device" ? (record.group_colour ?? NO_GROUP_COLOUR) : null);
   const title = $derived(`Protected by ${protection}`);

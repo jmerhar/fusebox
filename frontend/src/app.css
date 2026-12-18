@@ -269,6 +269,27 @@ details.card > summary h2 {
   align-items: flex-start;
 }
 
+/* A named cupboard's panels, together inside a dashed outline under the cupboard's name. */
+.cupboard {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6mm;
+  align-items: flex-start;
+  max-width: 100%;
+  padding: 3mm;
+  border: 0.5mm dashed #6b6e73;
+  border-radius: 3mm;
+}
+
+.cupboard > .cn {
+  flex-basis: 100%;
+  margin: 0;
+  color: #cfcdc8;
+  font-size: 4.5mm;
+  font-weight: 700;
+}
+
 .plate {
   flex: none;
   padding-block: 5mm 4mm;

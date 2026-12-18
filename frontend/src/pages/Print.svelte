@@ -8,10 +8,13 @@
   fit once the page is drawn and its fonts are loaded, and the page lists the pieces whose text
   it could not fit legibly, and those printing off the paper or into the edge a printer cannot
   reach. The sheets can start at a later label of the first sheet, for one partly used, which
-  is not saved.
+  is not saved. Each cupboard has a door map of its own, for its own door: one cupboard's is
+  printed, the first unless another is chosen, or every cupboard's, each from a new page. The
+  address names what is shown (`?view=map&cupboard=Studio`, `?view=map&maps=all`, `?view=test`)
+  and follows it, so a link opens the same.
 -->
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import NotFound from "../components/NotFound.svelte";
@@ -20,8 +23,9 @@
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit, fitLine } from "../lib/fit";
+  import { clashes, clashText, cupboardNamed, cupboards } from "../lib/labels";
   import { LIMITS } from "../lib/limits";
-  import { MAP_MARGIN_MM } from "../lib/print/doormap";
+  import { MAP_MARGIN_MM, mapsOf } from "../lib/print/doormap";
   import { calibration, layout, offPaper, PRINTER_MARGIN_MM } from "../lib/print/sheets";
   import { ChangeRunner } from "../lib/runner.svelte";
   import { settings } from "../lib/settings";
@@ -29,10 +33,19 @@
   let {
     api,
     id,
+    query = "",
     today = new Date(),
     printPage = () => print(),
     confirmDelete = (question: string) => confirm(question),
-  }: { api: Api; id: number; today?: Date; printPage?: () => void; confirmDelete?: (question: string) => boolean } = $props();
+  }: {
+    api: Api;
+    id: number;
+    /** The address's query: what to show, `view` (stickers, test or map), and which door maps, `cupboard` or `maps=all`. */
+    query?: string;
+    today?: Date;
+    printPage?: () => void;
+    confirmDelete?: (question: string) => boolean;
+  } = $props();
 
   /** A form control whose value is a site setting. */
   type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -69,6 +82,31 @@
   let templates = $state<Template[]>([]);
   let error = $state("");
   let view = $state<View>("stickers");
+  /** The cupboard whose door map is chosen, by name; null for the first. */
+  let cupboardName = $state<string | null>(null);
+  /** Whether every cupboard's door map is printed, rather than one. */
+  let allMaps = $state(false);
+  /** The select's value for every cupboard's door map, which no cupboard's key can be. */
+  const ALL_MAPS = "all";
+
+  /** Show what an address's query names: its view, and its door maps. */
+  function follow(address: string): void {
+    const params = new URLSearchParams(address);
+    const named = params.get("view");
+    view = VIEWS.some((option) => option.value === named) ? (named as View) : "stickers";
+    cupboardName = params.get("cupboard");
+    allMaps = params.get("maps") === "all";
+  }
+
+  /** The query already followed, so the address following the page does not follow it back. */
+  let followed: string | null = null;
+  // What the address names is shown when the page opens, and whenever the address names something else.
+  $effect.pre(() => {
+    if (query !== followed) {
+      followed = query;
+      untrack(() => follow(query));
+    }
+  });
   /** Whether the site was not there when the page opened: deleted, or never made. */
   let gone = $state(false);
   /**
@@ -131,6 +169,24 @@
   const mapPaper = $derived<MapPaper>(
     chosenPaper ?? (template && Math.abs(template.page_width_mm - MAP_PAPER.Letter.width) < 1 && Math.abs(template.page_height_mm - MAP_PAPER.Letter.height) < 1 ? "Letter" : "A4"),
   );
+  /** The cupboard whose door map is shown when one is: the one chosen, else the first. */
+  const cupboard = $derived(site ? cupboardNamed(site, cupboardName) : undefined);
+  /** The cupboards whose door maps are shown and printed, each from a new page. */
+  const maps = $derived(site ? mapsOf(site, allMaps ? undefined : cupboard) : []);
+  /** The labels two devices of a cupboard being printed show, which its door map cannot tell apart. */
+  const mapClashes = $derived(site ? clashes(site).filter((clash) => maps.some((each) => each.key === clash.cupboard.key)) : []);
+
+  // The address follows what is shown, replaced rather than pushed, so Back leaves the page.
+  $effect(() => {
+    if (!site) return;
+    let shown = "";
+    if (view === "test") shown = "?view=test";
+    else if (view === "map") shown = `?view=map${allMaps ? "&maps=all" : cupboard ? `&cupboard=${encodeURIComponent(cupboard.name)}` : ""}`;
+    followed = shown.slice(1);
+    const address = `#/sites/${id}/print${shown}`;
+    if (location.hash !== address) history.replaceState(history.state, "", address);
+  });
+
   const size = $derived(
     view === "map" || !template
       ? `${MAP_PAPER[mapPaper].width}mm ${MAP_PAPER[mapPaper].height}mm`
@@ -382,12 +438,38 @@
       </div>
       <p class="note">{HOW[view]}</p>
       {#if view === "map"}
-        <label class="paper"
-          >Paper
-          <select value={mapPaper} onchange={(event) => (chosenPaper = event.currentTarget.value as MapPaper)}>
-            {#each Object.keys(MAP_PAPER) as name (name)}<option value={name}>{name}</option>{/each}
-          </select>
-        </label>
+        <div class="map-controls">
+          <label
+            >Cupboard
+            <select
+              value={allMaps ? ALL_MAPS : cupboard?.key}
+              aria-describedby="cupboard-hint"
+              onchange={(event) => {
+                const value = event.currentTarget.value;
+                allMaps = value === ALL_MAPS;
+                if (!allMaps) cupboardName = cupboards(site!).find((each) => each.key === value)?.name ?? null;
+              }}
+            >
+              {#each cupboards(site) as each (each.key)}<option value={each.key}>{each.name}</option>{/each}
+              {#if cupboards(site).length > 1}<option value={ALL_MAPS}>All cupboards, each on its own page</option>{/if}
+            </select>
+          </label>
+          <label
+            >Paper
+            <select value={mapPaper} onchange={(event) => (chosenPaper = event.currentTarget.value as MapPaper)}>
+              {#each Object.keys(MAP_PAPER) as name (name)}<option value={name}>{name}</option>{/each}
+            </select>
+          </label>
+        </div>
+        <p class="muted hint" id="cupboard-hint">Each cupboard's door map goes on its own door. Panels in the same cupboard share one.</p>
+        {#if mapClashes.length > 0}
+          <div role="alert">
+            Labels shown by more than one device in a cupboard, which its door map cannot tell apart; change one of each:
+            <ul>
+              {#each mapClashes as clash (`${clash.cupboard.key} ${clash.label}`)}<li>{clashText(site, clash)}</li>{/each}
+            </ul>
+          </div>
+        {/if}
       {/if}
       {#if view !== "map"}
         <div class="controls">
@@ -554,7 +636,11 @@
   {#if site}
     <div class="pages" bind:this={pages}>
       {#if view === "map"}
-        <DoorMap {site} {today} paper={MAP_PAPER[mapPaper]} />
+        {#each maps as each (each.key)}
+          <DoorMap {site} cupboard={each} {today} paper={MAP_PAPER[mapPaper]} />
+        {:else}
+          <p class="empty">Nothing to print: add a panel first.</p>
+        {/each}
       {:else if template && sheets}
         {#each sheets.pages as page, index (index)}
           <StickerSheet {site} {template} {page} test={view === "test"} cal={bar.spots[index] ?? null} />
@@ -578,11 +664,18 @@
     margin-bottom: 0.5rem;
   }
 
-  .paper {
+  .map-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    align-items: center;
+    margin-bottom: 0.25rem;
+  }
+
+  .map-controls label {
     display: flex;
     gap: 0.5rem;
     align-items: center;
-    margin-bottom: 0.5rem;
   }
 
   .note {

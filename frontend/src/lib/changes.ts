@@ -5,6 +5,7 @@
  */
 
 import type { Change, SiteDetail } from "./api";
+import { siteLabel } from "./labels";
 import { DEVICE_KINDS, NODE_KINDS } from "./words";
 
 /** What each stored field is called in a change's description. */
@@ -49,7 +50,8 @@ type Stored = { [key: string]: unknown };
 /**
  * What a change was made to, by its record as stored before the change (after, for an addition),
  * and by what `site` holds now where the record alone does not name it: a row by its place in
- * its panel, a device without a name or label by the label it shows.
+ * its panel, a device without a name or label by the label it shows. A label the device still
+ * shows is named as the site names it, with its cupboard where another cupboard shows it too.
  */
 function subject(change: Change, site?: SiteDetail): string {
   const record = (change.before ?? change.after) as Stored;
@@ -65,14 +67,12 @@ function subject(change: Change, site?: SiteDetail): string {
         ? `row ${record.position + 1} of ${panel.name}`
         : `a row of ${String(record.modules)} modules`;
     }
-    case "device":
-      return (
-        text("name") ||
-        text("label") ||
-        site?.devices.find((each) => each.id === change.entity_id)?.display_label ||
-        DEVICE_KINDS[text("kind") as keyof typeof DEVICE_KINDS] ||
-        "a device"
-      );
+    case "device": {
+      const current = site?.devices.find((each) => each.id === change.entity_id);
+      const label = text("label") || current?.display_label || "";
+      const named = current && label === current.display_label ? siteLabel(site!, current) : label;
+      return text("name") || named || DEVICE_KINDS[text("kind") as keyof typeof DEVICE_KINDS] || "a device";
+    }
     case "node":
       return text("name") || NODE_KINDS[text("kind") as keyof typeof NODE_KINDS] || "supply equipment";
   }

@@ -1,13 +1,15 @@
 <!--
-  The door map: a page (A4 unless `paper` says otherwise) for a sleeve inside the cupboard door, with each panel drawn small
-  and coloured by RCD group (each row as long as its modules beside the panel's widest), the
-  legend, the table of every device (long text wrapped), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
+  A cupboard's door map: a page (A4 unless `paper` says otherwise) for a sleeve inside that
+  cupboard's door, headed with its name, with each of its panels drawn small and coloured by RCD
+  group (each row as long as its modules beside the panel's widest), the legend, the table of its
+  devices (long text wrapped), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
   site that runs onto more pages keeps it on every one, and no panel, table line, legend entry
   or tip is split between two pages. On screen the margin is padding around the page.
 -->
 <script lang="ts">
   import type { SiteDetail } from "../../lib/api";
   import { LINE_MIN_MM } from "../../lib/drawing";
+  import type { Cupboard } from "../../lib/labels";
   import { legend, MAP_MARGIN_MM, mapRows, table, tips } from "../../lib/print/doormap";
 
   /** The band's font size, which a label too long for its cell shrinks from. */
@@ -15,18 +17,19 @@
 
   let {
     site,
+    cupboard,
     today = new Date(),
     paper = { width: 210, height: 297 },
-  }: { site: SiteDetail; today?: Date; paper?: { width: number; height: number } } = $props();
+  }: { site: SiteDetail; cupboard: Cupboard; today?: Date; paper?: { width: number; height: number } } = $props();
 
   const date = $derived(today.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
 </script>
 
-<div class="page map" style:--margin="{MAP_MARGIN_MM}mm" style:width="{paper.width}mm" style:min-height="{paper.height}mm">
-  <h1>{site.name}: circuit map</h1>
-  <p class="sub">Updated {date} · the colour shows which RCD protects a circuit</p>
+<section class="page map" aria-label="Door map of {cupboard.name}" style:--margin="{MAP_MARGIN_MM}mm" style:width="{paper.width}mm" style:min-height="{paper.height}mm">
+  <h1>{cupboard.name}: circuit map</h1>
+  <p class="sub">{site.name} · updated {date} · the colour shows which RCD protects a circuit</p>
   <div class="boards">
-    {#each site.panels as panel (panel.id)}
+    {#each cupboard.panels as panel (panel.id)}
       <section aria-label="Panel {panel.name}">
         <h2>{panel.name}</h2>
         {#each mapRows(site, panel) as { row, number, share, cells } (row.id)}
@@ -48,7 +51,7 @@
     {/each}
   </div>
   <ul class="legend">
-    {#each legend(site) as entry, index (index)}
+    {#each legend(site, cupboard) as entry, index (index)}
       <li><i style:background={entry.colour}></i>{entry.text}</li>
     {/each}
   </ul>
@@ -59,7 +62,7 @@
     <thead>
       <tr><th>Label</th><th>Name</th><th>What's on it</th><th>Device</th><th>RCD</th><th>Phase</th></tr>
     </thead>
-    {#each table(site) as group (group.panel.id)}
+    {#each table(site, cupboard) as group (group.panel.id)}
       <tbody>
         {#if group.heading}<tr class="group"><th colspan="6" scope="rowgroup">{group.heading}</th></tr>{/if}
         {#each group.lines as line (line.device.id)}
@@ -76,11 +79,11 @@
     {/each}
   </table>
   <div class="tips">
-    {#each tips(site) as tip, index (index)}
+    {#each tips(site, cupboard) as tip, index (index)}
       <div><b>{tip.title}</b>{tip.text}</div>
     {/each}
   </div>
-</div>
+</section>
 
 <style>
   .map {
@@ -215,11 +218,12 @@
   }
 
   .c-device {
-    width: 40mm;
+    width: 36mm;
   }
 
+  /* Room for an RCD of another cupboard, after its cupboard's name, on two lines. */
   .c-rcd {
-    width: 21mm;
+    width: 26mm;
   }
 
   .c-phase {

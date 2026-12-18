@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { afterEach, describe, expect, it } from "vitest";
 import App from "./App.svelte";
 import { DIAGRAM, DIAGRAM_SITE } from "./diagram-testing";
+import { L7168, TWO_PANELS } from "./lib/print/testing";
 import { appAuthenticator } from "./lib/passkeys";
 import { ME, SITE, SITE_DETAIL, fakeApi, fakeAuthenticator, refuse } from "./testing";
 
@@ -114,6 +115,26 @@ describe("starting", () => {
     expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
     await fireEvent.click(screen.getAllByRole("link", { name: "Farmhouse" })[0]!);
     expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
+  });
+
+  it("opens a site's door map from its page, and follows a new address for it", async () => {
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": TWO_PANELS,
+      "GET /templates": [L7168],
+    });
+    location.hash = "#/sites/3";
+    render(App, { api, authenticator: fakeAuthenticator() });
+
+    const link = await screen.findByRole("link", { name: "Door map" });
+    expect(link).toHaveAttribute("href", "#/sites/3/print?view=map");
+    await screen.findByRole("heading", { name: "Farmhouse" });
+    location.hash = link.getAttribute("href")!;
+    expect(await screen.findByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Door map")).toBeChecked();
+    location.hash = "#/sites/3/print?view=map&cupboard=Shed";
+    expect(await screen.findByRole("heading", { name: "Shed: circuit map" })).toBeInTheDocument();
   });
 
   it("opens the editor from a box of the wiring diagram with that device selected", async () => {

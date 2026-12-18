@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
+import { TWO_PANELS } from "../lib/print/testing";
 import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 import Site from "./Site.svelte";
 
@@ -18,6 +19,7 @@ describe("Site drawing", () => {
     const { calls } = await open();
     expect(calls[0]!.path).toBe("/sites/3");
     expect(screen.getByRole("link", { name: "Wiring diagram" })).toHaveAttribute("href", "#/sites/3/diagram");
+    expect(screen.getByRole("link", { name: "Door map" })).toHaveAttribute("href", "#/sites/3/print?view=map");
 
     const hall = screen.getByRole("region", { name: "Hall" });
     expect(within(hall).getByRole("button", { name: "Row 1 of Hall" })).toBeInTheDocument();
@@ -101,6 +103,37 @@ describe("Site drawing", () => {
     expect(slot).toHaveAttribute("aria-pressed", "true");
     expect(within(inspector()).getByRole("heading", { name: "Free module 6" })).toBeInTheDocument();
     expect(inspector()).toHaveTextContent("On row 1 of Hall.");
+  });
+
+  it("draws a cupboard's panels together under its name, and warns of a label two of its devices show", async () => {
+    const together = {
+      ...TWO_PANELS,
+      panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })),
+      // The Shed's lights typed "1" by hand, which the Hall's kitchen is by number.
+      devices: TWO_PANELS.devices.map((d) => (d.id === 52 ? { ...d, label: "1", display_label: "1" } : d)),
+    };
+    await open(together);
+    const cupboard = screen.getByRole("group", { name: "Cupboard Meter cupboard" });
+    expect(within(cupboard).getByText("Meter cupboard")).toHaveClass("cn");
+    expect(within(cupboard).getAllByRole("region").map((plate) => plate.getAttribute("aria-label"))).toEqual(["Hall", "Shed"]);
+    expect(screen.getAllByText(/devices show the label/).map((warning) => warning.textContent)).toEqual([
+      "Meter cupboard: 2 devices show the label “1” (in Hall and Shed), so its door map cannot tell them apart: give one of them another label.",
+    ]);
+    cleanup();
+    // Panels that are cupboards of their own are drawn as they are, and their labels may repeat.
+    await open(TWO_PANELS);
+    expect(screen.queryByRole("group", { name: /^Cupboard/ })).toBeNull();
+    expect(screen.queryByText(/devices show the label/)).toBeNull();
+  });
+
+  it("names the cupboard of a protecting RCD or supply another cupboard's label could mean", async () => {
+    const fedNode = { ...TWO_PANELS, nodes: TWO_PANELS.nodes.map((node) => (node.id === 35 ? { ...node, supply_node_id: null, supply_device_id: 50 } : node)) };
+    await open(fedNode);
+    await fireEvent.click(screen.getByRole("button", { name: "2 Lights" }));
+    await settle();
+    const facts = within(inspector()).getAllByRole("definition").map((d) => d.textContent?.trim());
+    expect(facts).toContain("Hall · RCD 1");
+    expect(within(screen.getByRole("region", { name: "Supply equipment" })).getByText(/connected into Shed · RCD 1/)).toBeInTheDocument();
   });
 
   it("says when a site is empty", async () => {

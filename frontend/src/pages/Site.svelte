@@ -82,7 +82,10 @@
 {#if editor.gone}
   <NotFound message="There is no site here: it may have been deleted." />
 {:else}
-<p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/diagram">Wiring diagram</a></p>
+<p>
+  <a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/print?view=map">Door map</a> ·
+  <a href="#/sites/{id}/diagram">Wiring diagram</a>
+</p>
 {#if editor.error}
   <div role="alert" class="alert bad editor-alert">
     <p>{editor.error}</p>

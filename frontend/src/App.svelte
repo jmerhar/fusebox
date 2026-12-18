@@ -30,17 +30,20 @@
   type Page =
     | { name: "sites" | "account" | "missing" }
     | { name: "site"; id: number; select: string | null }
-    | { name: "print" | "diagram"; id: number };
+    | { name: "print"; id: number; query: string }
+    | { name: "diagram"; id: number };
   /** The page shown, from the address: #/account, #/sites/<id>[/print|/diagram], or the list of
    * sites at #/ (or no address); anything else is not a page here. The editor's address may name
-   * what to select: #/sites/<id>?select=device:<id>. */
+   * what to select: #/sites/<id>?select=device:<id>; the print view's what to show:
+   * #/sites/<id>/print?view=map&cupboard=<name>. */
   function pageOf(hash: string): Page {
     if (hash === "" || hash === "#" || hash === "#/") return { name: "sites" };
     if (hash === "#/account") return { name: "account" };
     const site = /^#\/sites\/(\d+)(?:\/(print|diagram))?(?:\?(.*))?$/.exec(hash);
     if (!site) return { name: "missing" };
     const id = Number(site[1]);
-    if (site[2] === "print" || site[2] === "diagram") return { name: site[2], id };
+    if (site[2] === "print") return { name: "print", id, query: site[3] ?? "" };
+    if (site[2] === "diagram") return { name: "diagram", id };
     return { name: "site", id, select: new URLSearchParams(site[3] ?? "").get("select") };
   }
   let page = $state<Page>(pageOf(location.hash));
@@ -207,7 +210,7 @@
     {:else if page.name === "site"}
       {#key page.id}<Site {api} id={page.id} select={page.select} />{/key}
     {:else if page.name === "print"}
-      {#key page.id}<Print {api} id={page.id} />{/key}
+      {#key page.id}<Print {api} id={page.id} query={page.query} />{/key}
     {:else if page.name === "diagram"}
       {#key page.id}<Diagram {api} id={page.id} />{/key}
     {:else if page.name === "account"}

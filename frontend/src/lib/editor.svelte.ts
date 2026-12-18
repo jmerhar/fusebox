@@ -463,7 +463,7 @@ function swap(ids: number[], index: number, by: -1 | 1): number[] | null {
 
 /**
  * Which labels a change renumbered, as a sentence asking for them to be printed again; empty when
- * none was. A label counts when its device was there before and after, shows the panel's number
+ * none was. A label counts when its device was there before and after, shows its cupboard's number
  * rather than a label of its own, and that number changed.
  */
 export function renumbered(before: Device[], after: Device[]): string {

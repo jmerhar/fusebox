@@ -119,7 +119,7 @@ describe("Supply", () => {
     expect(within(table).queryAllByRole("combobox", { name: /^Supply of/ })).toHaveLength(0);
   });
 
-  it("offers no surge protector as a supply, unless it is one already, and tells same-named devices apart by panel", async () => {
+  it("offers no surge protector as a supply, unless it is one already, and tells same-named devices apart", async () => {
     const shed = SITE_DETAIL.panels[1]!;
     const site: SiteDetail = {
       ...SITE_DETAIL,
@@ -133,11 +133,13 @@ describe("Supply", () => {
     await open(() => ({}), site);
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
+    // Two cupboards each with an RCD 1: each named with its cupboard.
     expect(options(field("Fed from"))).toEqual([
-      ["Hall", ["RCD 1 (Hall)", "Hob", "3 Garden", "Main switch"]],
-      ["Shed", ["RCD 1 (Shed)"]],
+      ["Hall", ["Hall · RCD 1", "Hob", "3 Garden", "Main switch"]],
+      ["Shed", ["Shed · RCD 1"]],
       ["Supply equipment", ["Grid connection", "Box", "Battery"]],
     ]);
+    expect(field("Fed from")).toHaveAttribute("title", "Protected by Hall · RCD 1");
 
     const fedFromSurge = { ...site, devices: site.devices.map((d) => (d.id === 21 ? { ...d, supply_device_id: 26 } : d)) };
     cleanup();
@@ -145,7 +147,15 @@ describe("Supply", () => {
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
     expect(field("Fed from").value).toBe("d:26");
-    expect(options(field("Fed from"))[1]).toEqual(["Shed", ["RCD 1 (Shed)", "Surge"]]);
+    expect(options(field("Fed from"))[1]).toEqual(["Shed", ["Shed · RCD 1", "Surge"]]);
+
+    // Two panels of one cupboard showing the same label by hand: each named with its panel.
+    const together = { ...site, panels: site.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    cleanup();
+    await open(() => ({}), together);
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    expect(options(field("Fed from")).map(([, names]) => names![0])).toEqual(["RCD 1 (Hall)", "RCD 1 (Shed)", "Grid connection"]);
   });
 });
 

@@ -1,6 +1,7 @@
 <!--
-  The selected panel's settings, each saved the moment it changes, and moving it among the
-  site's panels, adding a row to it, or deleting it with its rows and devices.
+  The selected panel's settings, each saved the moment it changes (its cupboard offering the
+  names the site's panels already have), and moving it among the site's panels, adding a row to
+  it, or deleting it with its rows and devices.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
@@ -25,6 +26,8 @@
   // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
   // while its own change runs; a press while marked does nothing. A move can be pressed again
   // while one is on its way: each moves the panel from where the one before left it.
+  /** The cupboard names the site's panels already have, offered as the field is typed in. */
+  const names = $derived([...new Set(editor.site!.panels.map((each) => each.cupboard).filter(Boolean))]);
   const first = $derived(index === 0);
   const last = $derived(index === editor.site!.panels.length - 1);
 </script>
@@ -63,6 +66,21 @@
     </select>
   </label>
 </div>
+<label
+  >Cupboard
+  <input
+    value={panel.cupboard}
+    maxlength={LIMITS.panel.cupboard}
+    list="cupboard-names"
+    placeholder="Its own"
+    aria-describedby="cupboard-hint"
+    onchange={(event) => commit(event.currentTarget, () => editor.savePanel(panel, { cupboard: event.currentTarget.value }), (stored = held()) => stored.cupboard)}
+  />
+</label>
+<datalist id="cupboard-names">
+  {#each names as name (name)}<option value={name}></option>{/each}
+</datalist>
+<small id="cupboard-hint">Panels in the same cupboard are numbered together and share a door map.</small>
 <div class="actions">
   <button type="button" class="secondary small" aria-disabled={first} onclick={() => first || editor.movePanel(panel, -1)}>Move earlier</button>
   <button type="button" class="secondary small" aria-disabled={last} onclick={() => last || editor.movePanel(panel, 1)}>Move later</button>

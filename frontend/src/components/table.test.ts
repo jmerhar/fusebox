@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
+import { TWO_PANELS } from "../lib/print/testing";
 import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 
 /** The Site page over a fake API whose site a write can change. */
@@ -50,6 +51,31 @@ describe("Circuit table", () => {
     expect((rowOf("1 Kitchen").querySelector(".swatch") as HTMLElement).style.background).toBe("rgb(232, 163, 61)");
     expect((rowOf("Main switch").querySelector(".swatch") as HTMLElement).style.background).toBe("transparent");
     expect(within(rowOf("1 Kitchen")).getAllByRole("cell")[2]).toHaveAttribute("data-label", "Name");
+  });
+
+  it("names the cupboard of a label another cupboard shows too, in its number, supply and protection", async () => {
+    await open(TWO_PANELS);
+    // Both cupboards have an RCD 1, a 1 and a 3; the Shed's 2, behind the Hall's RCD 1, is the only 2.
+    expect(within(table()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0]!.textContent?.trim())).toEqual([
+      "Hall · RCD 1",
+      "Hall · 1",
+      "Hob",
+      "Hall · 3",
+      "Main switch",
+      "Shed · RCD 1",
+      "Shed · 1",
+      "2",
+      "Shed · 3",
+    ]);
+    const lights = rowOf("2 Lights");
+    expect(within(lights).getAllByRole("cell")[7]).toHaveTextContent("Hall · RCD 1");
+    expect(within(lights).getByRole("button", { name: /^Supply of 2 Lights/ })).toHaveTextContent("Nothing");
+    const bench = rowOf("Shed · 1 Bench");
+    expect(within(bench).getAllByRole("cell")[7]).toHaveTextContent("Shed · RCD 1");
+    const fed = { ...TWO_PANELS, devices: TWO_PANELS.devices.map((d) => (d.id === 52 ? { ...d, supply_device_id: 20 } : d)) };
+    cleanup();
+    await open(fed);
+    expect(within(rowOf("2 Lights")).getByRole("button", { name: /^Supply of 2 Lights/ })).toHaveTextContent("Hall · RCD 1");
   });
 
   it("saves a cell the moment it changes, and puts a refused one back", async () => {

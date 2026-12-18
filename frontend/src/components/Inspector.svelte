@@ -7,7 +7,7 @@
 <script lang="ts">
   import type { Device } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
-  import { protectsText } from "../lib/labels";
+  import { protectsText, siteTitle } from "../lib/labels";
   import { DEVICE_KINDS, NODE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
   import DeviceForm from "./DeviceForm.svelte";
   import NodeForm from "./NodeForm.svelte";
@@ -71,7 +71,7 @@
   function protectedBy(record: { id: number; protecting_device_id: number | null }, kind: "device" | "node"): string {
     if (record.protecting_device_id === null) return "No RCD";
     if (kind === "device" && record.protecting_device_id === record.id) return "Itself";
-    return deviceTitle(editor.device(record.protecting_device_id)!);
+    return siteTitle(editor.site!, editor.device(record.protecting_device_id)!);
   }
 
   /** The labels of what an RCD or RCBO protects, panel by panel. */

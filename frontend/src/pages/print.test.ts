@@ -10,10 +10,10 @@ import Print from "./Print.svelte";
 const TODAY = new Date("2026-12-18T12:00:00Z");
 
 /** The print view of the sample site with sources, over a fake API with `answers` on top. */
-async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES) {
+async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES, query = "") {
   const fake = fakeApi({ "GET /sites/3": site, "GET /templates": [L7168, LETTER], ...answers });
   const printPage = vi.fn();
-  render(Print, { api: fake.api, id: 3, today: TODAY, printPage });
+  render(Print, { api: fake.api, id: 3, today: TODAY, printPage, query });
   await screen.findByRole("heading", { name: `Print ${site.name}` });
   return { ...fake, printPage };
 }
@@ -447,8 +447,10 @@ describe("Print test page, door map and instructions", () => {
     await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("210mm");
-    expect(screen.getByRole("heading", { name: "Farmhouse: circuit map" })).toBeInTheDocument();
-    expect(screen.getByText("Updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
+    // The first cupboard's: the Hall, a panel that is a cupboard of its own.
+    expect(screen.getByRole("combobox", { name: "Cupboard" })).toHaveDisplayValue("Hall");
+    expect(screen.getByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
+    expect(screen.getByText("Farmhouse · updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
     const hall = screen.getByRole("region", { name: "Panel Hall" });
     // The panels lie in the door map's own two columns, not the editor's row of plates.
     expect(hall.parentElement).toHaveClass("boards");
@@ -474,15 +476,74 @@ describe("Print test page, door map and instructions", () => {
     expect(sheets()).toHaveLength(0);
   });
 
-  it("heads each panel's lines of the door map's table where more than one panel has devices", async () => {
+  it("prints one cupboard's door map, the one chosen, or each cupboard's on a page of its own", async () => {
     await open({}, { ...TWO_PANELS, name: "Farmhouse" });
     await fireEvent.click(screen.getByLabelText("Door map"));
     // On the A4 of its sticker sheets.
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
+    const choice = screen.getByRole("combobox", { name: "Cupboard" });
+    expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Hall", "Shed", "All cupboards, each on its own page"]);
+    const maps = () => screen.queryAllByRole("region", { name: /^Door map of/ }).map((map) => map.getAttribute("aria-label"));
+    expect(maps()).toEqual(["Door map of Hall"]);
+    expect(location.hash).toBe("#/sites/3/print?view=map&cupboard=Hall");
+    // The Hall's RCD 1 also protects the Shed's 2, which its map names with its cupboard.
+    expect(screen.getByText("RCD 1: protects 1, Hob; Shed · 2")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Panel Shed" })).toBeNull();
+
+    await fireEvent.change(choice, { target: { value: "panel:2" } });
+    expect(maps()).toEqual(["Door map of Shed"]);
+    expect(location.hash).toBe("#/sites/3/print?view=map&cupboard=Shed");
+    expect(screen.getByText("Hall · RCD 1: protects 2")).toBeInTheDocument();
+    expect(screen.getAllByRole("row").map((row) => row.querySelector("td:nth-child(5)")?.textContent ?? "")).toContain("Hall · RCD 1");
+
+    await fireEvent.change(choice, { target: { value: "all" } });
+    expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
+    expect(location.hash).toBe("#/sites/3/print?view=map&maps=all");
+    expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
+  });
+
+  it("makes one door map of a cupboard's panels, heading each panel's lines of its table", async () => {
+    const together = { ...TWO_PANELS, name: "Farmhouse", panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    await open({}, together, "view=map");
+    expect(screen.getByRole("heading", { name: "Meter cupboard: circuit map" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Panel Hall" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Panel Shed" })).toBeInTheDocument();
     expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Hall", "Shed"]);
-    expect(screen.getByText("Shed · RCD 1: protects 1")).toBeInTheDocument();
-    // The Hall's RCD 1 also protects the Shed's 2, which its line names with its panel.
-    expect(screen.getByText("Protects 1, Hob; Shed · 2")).toBeInTheDocument();
+    // One cupboard: no "All cupboards" to choose.
+    expect(screen.getByRole("combobox", { name: "Cupboard" }).querySelectorAll("option")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lists the labels two devices of a cupboard show, which its door map cannot tell apart", async () => {
+    const together = { ...TWO_PANELS, name: "Farmhouse", panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    const typed = { ...together, devices: together.devices.map((d) => (d.id === 52 ? { ...d, label: "1", display_label: "1" } : d)) };
+    await open({}, typed, "view=map");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("which its door map cannot tell apart");
+    expect(within(alert).getByRole("listitem")).toHaveTextContent("Meter cupboard: 2 devices show the label “1” (in Hall and Shed)");
+  });
+
+  it("opens on what its address names, and follows the address", async () => {
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&cupboard=Shed");
+    expect(screen.getByLabelText("Door map")).toBeChecked();
+    expect(screen.getByRole("heading", { name: "Shed: circuit map" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByLabelText("Test print"));
+    expect(location.hash).toBe("#/sites/3/print?view=test");
+    await fireEvent.click(screen.getByLabelText("Stickers"));
+    expect(location.hash).toBe("#/sites/3/print");
+    cleanup();
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&maps=all");
+    expect(screen.getAllByRole("region", { name: /^Door map of/ })).toHaveLength(2);
+    cleanup();
+    // An address naming no cupboard of the site, or nothing to show, opens on the first or the stickers.
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&cupboard=Attic");
+    expect(screen.getByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
+    cleanup();
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=nonsense");
+    expect(screen.getByLabelText("Stickers")).toBeChecked();
+    cleanup();
+    await open({}, { ...TWO_PANELS, name: "Farmhouse", panels: [], devices: [] }, "view=map");
+    expect(screen.getByText("Nothing to print: add a panel first.")).toBeInTheDocument();
   });
 
   it("counts the instructions' characters against what a sticker holds legibly", async () => {

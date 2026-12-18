@@ -37,15 +37,25 @@ export function sourceNames(site: SiteDetail, ids: number[]): string {
   return sentenceList([...new Set(names)]);
 }
 
+/**
+ * What a panel's warning means for it, as a fact; said of `panels` panels at once where the door
+ * map gives several panels with the same warning one tip.
+ */
+export function warningBody(panel: Panel, panels = 1): string {
+  const [these, them] = panels > 1 ? ["these panels", "them"] : ["this panel", "it"];
+  const sources = panel.warning_sources.length > 1 ? "them" : "it";
+  return panel.backup_sourced
+    ? `Switching off the grid supply does not make ${these} dead: the backup unit keeps ${them} live.`
+    : `${these[0]!.toUpperCase()}${these.slice(1)} can be live from ${sources} with ${panels > 1 ? "their" : "its"} supply switched off.`;
+}
+
 /** The warning of a panel that needs one. */
 export function warningFor(site: SiteDetail, panel: Panel): Warning {
   const plural = panel.warning_sources.length > 1 ? "sources" : "source";
   return {
     panel,
     title: `Second power ${plural}: ${sourceNames(site, panel.warning_sources)}`,
-    body: panel.backup_sourced
-      ? "Switching off the grid supply does not make this panel dead: the backup unit keeps it live."
-      : `This panel can be live from ${panel.warning_sources.length > 1 ? "them" : "it"} with its supply switched off.`,
+    body: warningBody(panel),
     instructions: site.isolation_instructions,
   };
 }

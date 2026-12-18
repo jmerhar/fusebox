@@ -126,6 +126,14 @@ describe("labelFace", () => {
     expect(face({ ...byId(21), span: 2 }, SITE_DETAIL, { ...top, label_height_mm: 300 }).vertical).toBe(false);
   });
 
+  it("names the cupboard of a protecting RCD in another cupboard on a wide label", () => {
+    const shedHob = { ...TWO_PANELS.devices.find((d) => d.id === 52)!, span: 2 };
+    const shed = TWO_PANELS.panels[1]!;
+    expect(labelFace(shedHob, TWO_PANELS, shed, shed.rows[0]!).tag).toBe("Hall · RCD 1");
+    const together = { ...TWO_PANELS, panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    expect(labelFace(shedHob, together, together.panels[1]!, together.panels[1]!.rows[0]!).tag).toBe("RCD 1");
+  });
+
   it("gives a footless label the foot's room", () => {
     const bare = face({ ...byId(22), rating: "", printed_phase: null });
     expect(bare.foot).toBe("");

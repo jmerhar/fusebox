@@ -1,15 +1,17 @@
 /**
- * The door map's content: each panel's rows drawn small, a legend of the colour groups, the
- * table of every device, and the tips. Every derived value it shows (labels, colours, what an
- * RCD protects, the protecting device, the printed and site phases, the warnings) comes from the API.
+ * A cupboard's door map's content: each of its panels' rows drawn small, a legend of the colour
+ * groups, the table of its devices, and the tips. Each cupboard has a door map of its own, for
+ * its own door, within which every label is unambiguous; a label from another cupboard follows
+ * that cupboard's name. Every derived value it shows (labels, colours, what an RCD protects, the
+ * protecting device, the printed and site phases, the warnings) comes from the API.
  */
 
 import type { Device, Panel, Row, SiteDetail } from "../api";
 import { phaseText } from "../diagram";
 import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
-import { labelIn, labelsByPanel, manyPanels, protectsText } from "../labels";
+import { type Cupboard, cupboards, deviceCupboard, labelIn, labelsByCupboard } from "../labels";
 import { DEVICE_KINDS } from "../words";
-import { warnings } from "./warning";
+import { sentenceList, type Warning, warningBody, warnings } from "./warning";
 
 /** The margin kept clear on every side of each printed page of the door map. */
 export const MAP_MARGIN_MM = 10;
@@ -58,10 +60,10 @@ export interface TableLine {
   phase: string;
 }
 
-/** A panel's lines of the circuit table, under its name when more than one panel has devices. */
+/** A panel's lines of the circuit table, under its name when more than one of the cupboard's panels has devices. */
 export interface TableGroup {
   panel: Panel;
-  /** The panel's name as a heading, or "" on a site of one panel. */
+  /** The panel's name as a heading, or "" in a cupboard of one panel with devices. */
   heading: string;
   lines: TableLine[];
 }
@@ -74,6 +76,12 @@ export interface Tip {
 
 /** The device with this id. */
 const deviceOf = (site: SiteDetail, id: number) => site.devices.find((device) => device.id === id);
+
+/** The devices in `cupboard`, in rail order. */
+const devicesIn = (site: SiteDetail, cupboard: Cupboard) => site.devices.filter((device) => deviceCupboard(site, device)?.key === cupboard.key);
+
+/** The door maps to print: one cupboard's, or every cupboard's in the site's order when `only` is undefined. */
+export const mapsOf = (site: SiteDetail, only?: Cupboard): Cupboard[] => (only ? [only] : cupboards(site));
 
 /**
  * A panel's rows as the door map draws them: every device, and every free module hatched, each
@@ -105,26 +113,35 @@ export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
 }
 
 /**
- * The legend: each RCD's group, as "RCD 2: protects 1–4", in rail order; one entry for each
- * colour RCBOs are banded in, listing them; and what no RCD protects, when anything is. Where
- * more than one panel has devices, every label names its panel ("Hall · RCD 2: protects 1–4;
- * Garage · 1–3"), apart from an RCD's circuits in its own panel.
+ * A cupboard's legend: each group of its devices, as "RCD 2: protects 1–4", in rail order of the
+ * RCDs heading them; one entry for each colour its RCBOs are banded in, listing them; and what no
+ * RCD protects, when anything in it is. An RCD of the cupboard lists all it protects, a label of
+ * another cupboard after that cupboard's name ("RCD 2: protects 1–4; Garage · 1–3"); an RCD of
+ * another cupboard is named with its cupboard and lists only what it protects in this one
+ * ("Meter cupboard · RCD 2: protects 5").
  */
-export function legend(site: SiteDetail): LegendEntry[] {
+export function legend(site: SiteDetail, cupboard: Cupboard): LegendEntry[] {
+  const inside = devicesIn(site, cupboard);
+  const heads = new Set(inside.flatMap((device) => (device.group === null ? [] : [device.group])));
   const entries: LegendEntry[] = [];
   const rcbos = new Map<string, Device[]>();
   for (const device of site.devices) {
-    if (device.group !== device.id) continue;
+    if (device.group !== device.id || !heads.has(device.id)) continue;
     const colour = device.group_colour ?? NO_GROUP_COLOUR;
     if (device.kind === "rcbo") {
       rcbos.set(colour, [...(rcbos.get(colour) ?? []), device]);
       continue;
     }
-    const protects = protectsText(site, device);
-    entries.push({ colour, text: `${labelIn(site, device)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
+    // An RCD of another cupboard is explained by what it protects here.
+    const foreign = deviceCupboard(site, device)?.key !== cupboard.key;
+    const listed = device.protects
+      .flatMap((id) => deviceOf(site, id) ?? [])
+      .filter((each) => each.display_label && (!foreign || deviceCupboard(site, each)?.key === cupboard.key));
+    const protects = labelsByCupboard(site, listed, cupboard);
+    entries.push({ colour, text: `${labelIn(site, device, cupboard)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
   }
-  for (const [colour, devices] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${labelsByPanel(site, devices)}` });
-  if (site.devices.some((device) => device.group === null)) {
+  for (const [colour, devices] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${labelsByCupboard(site, devices, cupboard)}` });
+  if (inside.some((device) => device.group === null)) {
     entries.push({ colour: NO_GROUP_COLOUR, text: "Not behind an RCD" });
   }
   return entries;
@@ -145,16 +162,18 @@ export function equipment(device: Device): string {
 }
 
 /**
- * The table of every device in rail order, panel by panel, with its details as its label shows
- * them, leaving out panels with nothing in them. The protecting RCD names its panel when it is
- * in another one, and the phase is the one its sticker prints, followed by the grid
+ * The table of a cupboard's devices in rail order, panel by panel, with its details as its label
+ * shows them, leaving out panels with nothing in them. The protecting RCD names its cupboard when
+ * it is in another one, and the phase is the one its sticker prints, followed by the grid
  * connection's name for it behind a crossed feed: "L1 (site L2)".
  */
-export function table(site: SiteDetail): TableGroup[] {
+export function table(site: SiteDetail, cupboard: Cupboard): TableGroup[] {
   const detailed = { ...site, show_details: true };
-  return site.panels.map((panel) => ({
+  const used = new Set(site.devices.map((device) => device.row_id));
+  const headed = cupboard.panels.filter((panel) => panel.rows.some((row) => used.has(row.id))).length > 1;
+  return cupboard.panels.map((panel) => ({
     panel,
-    heading: manyPanels(site) ? panel.name : "",
+    heading: headed ? panel.name : "",
     lines: panel.rows.flatMap((row) =>
       site.devices
         .filter((device) => device.row_id === row.id)
@@ -163,7 +182,7 @@ export function table(site: SiteDetail): TableGroup[] {
           const protector = device.protecting_device_id === null ? undefined : deviceOf(site, device.protecting_device_id);
           let rcd = "–";
           if (device.protecting_device_id === device.id) rcd = "own";
-          else if (protector) rcd = labelIn(site, protector, panel);
+          else if (protector) rcd = labelIn(site, protector, cupboard);
           return {
             device,
             colour: face.colour,
@@ -180,13 +199,15 @@ export function table(site: SiteDetail): TableGroup[] {
 }
 
 /**
- * The tips at the foot of the map: what to do when an RCD trips and testing them, when the site
- * has any; each panel's second-power-source warning; the owner's isolation instructions, when
- * written; and reading a surge protector's window, when the site has one.
+ * The tips at the foot of a cupboard's map: what to do when an RCD trips and testing them, when
+ * anything in it is behind one; the second-power-source warning of each of its panels; the
+ * owner's isolation instructions, when written; and reading a surge protector's window, when it
+ * has one.
  */
-export function tips(site: SiteDetail): Tip[] {
+export function tips(site: SiteDetail, cupboard: Cupboard): Tip[] {
   const result: Tip[] = [];
-  if (site.devices.some((device) => device.kind === "rcd" || device.kind === "rcbo")) {
+  const inside = devicesIn(site, cupboard);
+  if (inside.some((device) => device.group !== null)) {
     result.push(
       {
         title: "An RCD tripped?",
@@ -198,11 +219,19 @@ export function tips(site: SiteDetail): Tip[] {
       },
     );
   }
-  for (const warning of warnings(site)) {
-    result.push({ title: `${warning.panel.name}: ${warning.title}`, text: warning.body });
+  const panels = new Set(cupboard.panels.map((panel) => panel.id));
+  // The cupboard's panels with the same warning share one tip.
+  const alike = new Map<string, Warning[]>();
+  for (const warning of warnings(site).filter((each) => panels.has(each.panel.id))) {
+    const key = `${warning.title}\n${warning.body}`;
+    alike.set(key, [...(alike.get(key) ?? []), warning]);
+  }
+  for (const group of alike.values()) {
+    const names = sentenceList(group.map((warning) => warning.panel.name));
+    result.push({ title: `${names}: ${group[0]!.title}`, text: warningBody(group[0]!.panel, group.length) });
   }
   if (site.isolation_instructions) result.push({ title: "Isolation", text: site.isolation_instructions });
-  if (site.devices.some((device) => device.kind === "spd")) {
+  if (inside.some((device) => device.kind === "spd")) {
     result.push({
       title: "Surge protector",
       text: "Its status window shows green while it protects. A red window means a cartridge to replace.",

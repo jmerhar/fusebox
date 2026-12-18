@@ -79,7 +79,7 @@ describe("Editing a device", () => {
       expect.objectContaining({ poles: 2 }),
       expect.objectContaining({ phase: null }),
     ]);
-    expect(within(inspector()).getByText("Left blank, the label shows the panel's number for it.")).toBeInTheDocument();
+    expect(within(inspector()).getByText("Left blank, the label shows the number its cupboard gives it.")).toBeInTheDocument();
   });
 
   it("shows what the API stored, when it tidied what was typed", async () => {
@@ -599,6 +599,33 @@ describe("Editing a row", () => {
 });
 
 describe("Editing a panel", () => {
+  it("puts it in a cupboard, offering the names the site's panels have", async () => {
+    const site = { ...SITE_DETAIL, panels: SITE_DETAIL.panels.map((panel) => (panel.id === 2 ? { ...panel, cupboard: "Meter cupboard" } : panel)) };
+    const { writes } = await open(
+      (state) => ({
+        "PUT /panels/1": (body: unknown) => {
+          state.site = { ...state.site, panels: state.site.panels.map((panel) => (panel.id === 1 ? { ...panel, ...(body as object) } : panel)) };
+          return state.site.panels[0];
+        },
+      }),
+      undefined,
+      site,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
+    await settle();
+    const cupboard = field("Cupboard");
+    expect(cupboard).toHaveValue("");
+    expect(cupboard).toHaveAttribute("maxlength", "100");
+    expect(document.getElementById(cupboard.getAttribute("aria-describedby")!)).toHaveTextContent(
+      "Panels in the same cupboard are numbered together and share a door map.",
+    );
+    const offered = document.getElementById(cupboard.getAttribute("list")!)!;
+    expect([...offered.querySelectorAll("option")].map((option) => option.value)).toEqual(["Meter cupboard"]);
+    await enter("Cupboard", "Meter cupboard");
+    expect(writes()[0]!.body).toMatchObject({ name: "Hall", cupboard: "Meter cupboard" });
+    expect(await screen.findByRole("group", { name: "Cupboard Meter cupboard" })).toBeInTheDocument();
+  });
+
   it("saves its settings, moves it among the panels, and adds rows like its last", async () => {
     const newRow = { id: 12, panel_id: 1, position: 2, modules: 8, label_height_mm: 40, print: true };
     const { writes } = await open((state) => ({

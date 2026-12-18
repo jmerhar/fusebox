@@ -7,7 +7,8 @@
   import type { SupplyNode } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { LIMITS } from "../lib/limits";
-  import { NODE_KINDS, SOURCE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
+  import { siteTitle } from "../lib/labels";
+  import { NODE_KINDS, SOURCE_KINDS, nodeTitle } from "../lib/words";
 
   let { editor }: { editor: SiteEditor } = $props();
 
@@ -17,7 +18,7 @@
   /** What a node is fed from, or connected into, in words. */
   function link(node: SupplyNode): string {
     const verb = SOURCE_KINDS.includes(node.kind) ? "connected into" : "fed from";
-    if (node.supply_device_id !== null) return `${verb} ${deviceTitle(editor.device(node.supply_device_id)!)}`;
+    if (node.supply_device_id !== null) return `${verb} ${siteTitle(editor.site!, editor.device(node.supply_device_id)!)}`;
     if (node.supply_node_id !== null) return `${verb} ${nodeTitle(editor.node(node.supply_node_id)!)}`;
     return SOURCE_KINDS.includes(node.kind) ? "not connected" : "fed from nothing";
   }

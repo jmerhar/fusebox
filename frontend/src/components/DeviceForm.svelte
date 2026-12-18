@@ -152,7 +152,7 @@
     <input value={device.rating} maxlength={LIMITS.device.rating} onchange={(event) => save(event, { rating: event.currentTarget.value }, (stored) => stored.rating)} />
   </label>
 </div>
-<small id="label-hint">Left blank, the label shows the panel's number for it.</small>
+<small id="label-hint">Left blank, the label shows the number its cupboard gives it.</small>
 <label
   >Name
   <input value={device.name} maxlength={LIMITS.device.name} onchange={(event) => save(event, { name: event.currentTarget.value }, (stored) => stored.name)} />
