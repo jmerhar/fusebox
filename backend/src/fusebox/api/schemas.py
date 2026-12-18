@@ -25,9 +25,17 @@ class Out(BaseModel):
 class In(BaseModel):
     """A request body, taken strictly: a number only as a JSON number and a switch only as
     true or false, so text such as "12" or "true", or a number for a switch, is refused with
-    422 rather than converted. A float takes a whole number too."""
+    422 rather than converted. A float takes a whole number too. A field it does not have is
+    refused rather than dropped."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+#: A name, kept without the spaces around it, which do not count against its length; only
+#: spaces is no name, and refused.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+#: Text kept without the spaces around it, which do not count against its length.
+Trimmed = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 class SetupState(BaseModel):
@@ -37,8 +45,8 @@ class SetupState(BaseModel):
 
 
 class SetupIn(In):
-    name: str = Field(min_length=1, max_length=100)
-    login: str = Field(min_length=1, max_length=100)
+    name: Name = Field(max_length=100)
+    login: Name = Field(max_length=100)
     password: str = Field(max_length=200)
 
 
@@ -56,7 +64,7 @@ class Me(BaseModel):
 
 
 class MeUpdate(In):
-    name: str = Field(min_length=1, max_length=100)
+    name: Name = Field(max_length=100)
 
 
 class PasswordChange(In):
@@ -82,7 +90,7 @@ class PasskeyOut(Out):
 class PasskeyIn(In):
     """A passkey to add: the authenticator's answer, as the browser serialises it."""
 
-    label: str = Field(min_length=1, max_length=100)
+    label: Name = Field(max_length=100)
     credential: dict[str, Any]
 
 
@@ -119,7 +127,7 @@ class SiteFields(In):
     """A site's own settings: what ``SiteIn`` takes apart from its sticker template, and what an
     exported site carries."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Name = Field(max_length=200)
     #: The three phases' names, in order. Renaming one renames it on every device and phase map.
     phase_names: list[PhaseName] = Field(
         default_factory=lambda: list(DEFAULT_PHASE_NAMES), min_length=3, max_length=3
@@ -129,22 +137,10 @@ class SiteFields(In):
     show_rating: bool = True
     #: How to make the site safe to work on, in the owner's words; printed on the warning
     #: stickers and the door map when set.
-    isolation_instructions: str = Field("", max_length=4000)
+    isolation_instructions: Trimmed = Field("", max_length=4000)
     #: The printer nudge: how far the sticker sheets print shifted right and down, in mm.
     nudge_x_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
     nudge_y_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
-
-    @field_validator("name")
-    @classmethod
-    def _strip(cls, value: str) -> str:
-        """Names are kept without surrounding spaces, and cannot be only spaces."""
-        return _stripped(value)
-
-    @field_validator("isolation_instructions")
-    @classmethod
-    def _trim(cls, value: str) -> str:
-        """Instructions are kept without surrounding spaces; only spaces is none."""
-        return value.strip()
 
 
 class SiteIn(SiteFields):
@@ -183,15 +179,9 @@ class SiteOut(Out):
 class PanelFields(In):
     """A panel apart from its place among the site's panels."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Name = Field(max_length=100)
     module_width_mm: float = Field(17.5, gt=0, le=100)
     numbering: Numbering = "sequential"
-
-    @field_validator("name")
-    @classmethod
-    def _strip(cls, value: str) -> str:
-        """Names are kept without surrounding spaces, and cannot be only spaces."""
-        return _stripped(value)
 
 
 class PanelIn(PanelFields):
@@ -407,7 +397,7 @@ class SiteDetail(SiteOut):
 class TemplateIn(In):
     """A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Name = Field(max_length=100)
     page_width_mm: float = Field(gt=0, le=2000)
     page_height_mm: float = Field(gt=0, le=2000)
     label_width_mm: float = Field(gt=0, le=2000)
@@ -418,12 +408,6 @@ class TemplateIn(In):
     margin_top_mm: float = Field(0, ge=0, le=2000)
     gap_x_mm: float = Field(0, ge=0, le=2000)
     gap_y_mm: float = Field(0, ge=0, le=2000)
-
-    @field_validator("name")
-    @classmethod
-    def _strip(cls, value: str) -> str:
-        """Names are kept without surrounding spaces, and cannot be only spaces."""
-        return _stripped(value)
 
 
 class TemplateOut(Out):
@@ -461,14 +445,6 @@ class ChangeOut(Out):
     before: dict[str, Any] | None
     after: dict[str, Any] | None
     undone: bool
-
-
-def _stripped(value: str) -> str:
-    """``value`` without surrounding spaces; refused when nothing is left."""
-    value = value.strip()
-    if not value:
-        raise ValueError("blank")
-    return value
 
 
 # The wiring diagram (``diagram.py`` lays it out).

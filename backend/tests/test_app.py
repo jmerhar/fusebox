@@ -336,10 +336,11 @@ class TestThePublicHost:
                 ), origin
             response = await browser.post("/api/setup", json=body, headers={"origin": self.PUBLIC})
             assert response.status_code == 201
+        login = {"login": "ana", "password": PASSWORD}
         async with self.browser(app, "http://127.0.0.1:8000") as browser:
             origin = {"origin": "http://127.0.0.1:8000"}
-            response = await browser.post("/api/auth/login", json=body, headers=origin)
+            response = await browser.post("/api/auth/login", json=login, headers=origin)
             assert response.status_code == 200
             origin = {"origin": self.PUBLIC}
-            response = await browser.post("/api/auth/login", json=body, headers=origin)
+            response = await browser.post("/api/auth/login", json=login, headers=origin)
             assert response.status_code == 403

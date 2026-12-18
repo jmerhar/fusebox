@@ -397,3 +397,24 @@ async def test_sites_are_shared_by_everyone(client: httpx.AsyncClient, user, app
         await ok(site.put(bea, name="Ours"))
         assert [s["name"] for s in await ok(bea.get("/api/sites"))] == ["Ours"]
     assert [c["user_name"] for c in await site.changes()] == ["Bea", "Ana"]
+
+
+async def test_names_are_counted_without_the_spaces_around_them(client, user) -> None:
+    padded = " " + "a" * 200 + " "
+    assert (await ok(client.post("/api/sites", json={"name": padded}), 201))["name"] == "a" * 200
+    site = await Builder.new(client)
+    panel = await site.panel(" " + "p" * 100 + " ")
+    assert panel["name"] == "p" * 100
+    response = await site.put(name="Test house", isolation_instructions=" " + "i" * 4000 + " ")
+    assert response.status_code == 200, response.text
+    for blank in ("", "   "):
+        assert (await client.post("/api/sites", json={"name": blank})).status_code == 422
+
+
+async def test_a_field_a_body_does_not_have_is_refused(client, user) -> None:
+    response = await client.post("/api/sites", json={"name": "S", "colour": "red"})
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert (error["type"], error["loc"]) == ("extra_forbidden", ["body", "colour"])
+    response = await client.put("/api/account", json={"name": "Ana", "admin": True})
+    assert response.status_code == 422

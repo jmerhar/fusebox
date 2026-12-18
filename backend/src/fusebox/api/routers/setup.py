@@ -42,8 +42,8 @@ async def set_up(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "password_too_short"
             ) from None
         user = User(
-            name=body.name.strip(),
-            login=body.login.strip().lower(),
+            name=body.name,
+            login=body.login.lower(),
             password_hash=password_hash,
         )
         db.add(user)

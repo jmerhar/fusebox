@@ -12,7 +12,6 @@ from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
-    ConfigDict,
     Field,
     StringConstraints,
     ValidationInfo,
@@ -44,20 +43,13 @@ MAX_IMPORT_BYTES = 24 * 2**20
 Key = Annotated[str, StringConstraints(min_length=1, max_length=50)]
 
 
-class Strict(In):
-    """A part of a document, which refuses a field it does not know rather than drop it, and
-    takes its numbers and switches strictly (``In``)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-
-class Keyed(Strict):
+class Keyed(In):
     """A device or node, named for the supply links in the document that point to it."""
 
     key: Key
 
 
-class Supplied(Strict):
+class Supplied(In):
     """What a device or node is fed from: the key of a device or node in the same document."""
 
     supply: Key | None = None
@@ -69,13 +61,13 @@ class DeviceDocument(Supplied, DeviceFields, Keyed):
     """A device on a row: its position along the rail, what it is, and its supply."""
 
 
-class RowDocument(RowFields, Strict):
+class RowDocument(RowFields):
     """A row, with its devices from left to right."""
 
     devices: list[DeviceDocument] = Field(default_factory=list, max_length=200)
 
 
-class PanelDocument(PanelFields, Strict):
+class PanelDocument(PanelFields):
     """A panel, with its rows from top to bottom."""
 
     rows: list[RowDocument] = Field(default_factory=list, max_length=MAX_ROWS)
@@ -85,19 +77,19 @@ class NodeDocument(Supplied, NodeFields, Keyed):
     """Supply equipment outside the panels."""
 
 
-class TemplateDocument(TemplateIn, Strict):
+class TemplateDocument(TemplateIn):
     """A sticker template by its name and dimensions: importing reuses one with the same name
     and dimensions, and adds it when there is none; the same dimensions under another name are
     another template."""
 
 
-class SiteSettingsDocument(SiteFields, Strict):
+class SiteSettingsDocument(SiteFields):
     """A site's settings, with its default sticker template, if it has one."""
 
     default_template: TemplateDocument | None = None
 
 
-class SiteDocument(Strict):
+class SiteDocument(In):
     """A whole site, as exported and imported."""
 
     format: Literal["fusebox-site"]

@@ -159,3 +159,10 @@ async def test_a_login_naming_nobody_spends_a_password_check(user, new_client, m
         await browser.post("/api/auth/login", json={"login": "bea", "password": PASSWORD})
 
     assert burned == [PASSWORD]
+
+
+async def test_setup_refuses_a_name_or_login_of_only_spaces(client) -> None:
+    for name, login in (("   ", "ana"), ("Ana", " \t ")):
+        body = {"name": name, "login": login, "password": PASSWORD}
+        assert (await client.post("/api/setup", json=body)).status_code == 422
+    assert (await client.get("/api/setup")).json() == {"required": True}

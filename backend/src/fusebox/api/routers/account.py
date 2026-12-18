@@ -15,7 +15,7 @@ router = APIRouter(prefix="/account", tags=["account"], route_class=SessionFirst
 async def update_account(body: MeUpdate, session: SessionDep) -> Me:
     """Change the user's name."""
     user = session.user
-    user.name = body.name.strip()
+    user.name = body.name
     return cookies.describe(user)
 
 

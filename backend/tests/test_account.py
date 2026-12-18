@@ -29,3 +29,11 @@ async def test_a_new_password_logs_out_every_other_browser(client, user, new_cli
         assert changed.status_code == 204
         assert (await phone.get("/api/auth/me")).status_code == 401
         assert (await client.get("/api/auth/me")).status_code == 200
+
+
+async def test_a_name_of_only_spaces_is_refused(client, user) -> None:
+    response = await client.put("/api/account", json={"name": "   "})
+    assert response.status_code == 422
+    # Spaces around a name are not counted against its length.
+    padded = " " * 10 + "a" * 100 + " " * 10
+    assert (await client.put("/api/account", json={"name": padded})).json()["name"] == "a" * 100

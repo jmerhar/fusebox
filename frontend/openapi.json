@@ -654,6 +654,7 @@
         "type": "object"
       },
       "DeviceIn": {
+        "additionalProperties": false,
         "description": "A device, as made or changed: its place on a row, what it is, and its supply.",
         "properties": {
           "colour": {
@@ -1164,6 +1165,7 @@
         "type": "object"
       },
       "LoginIn": {
+        "additionalProperties": false,
         "properties": {
           "login": {
             "maxLength": 100,
@@ -1208,6 +1210,7 @@
         "type": "object"
       },
       "MeUpdate": {
+        "additionalProperties": false,
         "properties": {
           "name": {
             "maxLength": 100,
@@ -1425,6 +1428,7 @@
         "type": "object"
       },
       "NodeIn": {
+        "additionalProperties": false,
         "description": "Supply equipment outside the panels, as made or changed.",
         "properties": {
           "details": {
@@ -1498,6 +1502,7 @@
         "type": "object"
       },
       "OrderIn": {
+        "additionalProperties": false,
         "description": "A new order for a site's panels or a panel's rows: each of their ids once, first to last.",
         "properties": {
           "ids": {
@@ -1633,6 +1638,7 @@
         "type": "object"
       },
       "PanelIn": {
+        "additionalProperties": false,
         "description": "A panel, as made or changed.",
         "properties": {
           "module_width_mm": {
@@ -1721,6 +1727,7 @@
         "type": "object"
       },
       "PasskeyIn": {
+        "additionalProperties": false,
         "description": "A passkey to add: the authenticator's answer, as the browser serialises it.",
         "properties": {
           "credential": {
@@ -1743,6 +1750,7 @@
         "type": "object"
       },
       "PasskeyLogin": {
+        "additionalProperties": false,
         "properties": {
           "credential": {
             "additionalProperties": true,
@@ -1794,6 +1802,7 @@
         "type": "object"
       },
       "PasswordChange": {
+        "additionalProperties": false,
         "properties": {
           "current": {
             "maxLength": 200,
@@ -1814,6 +1823,7 @@
         "type": "object"
       },
       "PrototypeIn": {
+        "additionalProperties": false,
         "description": "The prototype's data file, as text, and the name of the site to make from it.",
         "properties": {
           "name": {
@@ -1873,6 +1883,7 @@
         "type": "object"
       },
       "RowIn": {
+        "additionalProperties": false,
         "description": "A row, as made or changed.",
         "properties": {
           "label_height_mm": {
@@ -1988,6 +1999,7 @@
         "type": "object"
       },
       "SetupIn": {
+        "additionalProperties": false,
         "properties": {
           "login": {
             "maxLength": 100,
@@ -2181,6 +2193,7 @@
         "type": "object"
       },
       "SiteIn": {
+        "additionalProperties": false,
         "description": "A site's settings, as made or changed.",
         "properties": {
           "default_template_id": {
@@ -2415,6 +2428,7 @@
         "type": "object"
       },
       "SiteUpdate": {
+        "additionalProperties": false,
         "description": "A site's settings as changed, from the revision the client read.",
         "properties": {
           "default_template_id": {
@@ -2583,6 +2597,7 @@
         "type": "object"
       },
       "TemplateIn": {
+        "additionalProperties": false,
         "description": "A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page.",
         "properties": {
           "columns": {
