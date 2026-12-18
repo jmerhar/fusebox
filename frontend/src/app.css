@@ -136,11 +136,12 @@ details.card > summary h2 {
   margin: 0;
 }
 
-.editor-alert > p {
+/* A message with a button under its sentence. */
+.alert > p {
   margin: 0;
 }
 
-.editor-alert > p:not(:last-child) {
+.alert > p:not(:last-child) {
   margin-bottom: 0.5rem;
 }
 

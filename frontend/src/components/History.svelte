@@ -64,7 +64,7 @@
 
 <details class="card history" bind:open>
   <summary><h2>Change history</h2></summary>
-  {#if problem}<p role="alert">{problem}</p>{/if}
+  {#if problem}<p role="alert" class="alert bad">{problem}</p>{/if}
   <ol class="list">
     {#each batches(changes) as batch (batch[0]!.batch)}
       <li class:undone={batch[0]!.undone}>

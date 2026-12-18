@@ -347,7 +347,7 @@
   <div class="screen">
     <p><a href="#/sites/{id}">Back to the site</a></p>
     {#if error || changes.error}
-      <div role="alert">
+      <div role="alert" class="alert bad">
         <p>{error || changes.error}</p>
         {#if changes.repeatable}
           <button type="button" class="secondary small" aria-disabled={changes.busy} onclick={again}
@@ -357,7 +357,7 @@
       </div>
     {/if}
     {#if changes.stale}
-      <div role="alert">
+      <div role="alert" class="alert bad">
         <p>The site could not be fetched again, so what is shown may be out of date, and nothing is saved until it is: {changes.stale}</p>
         <button type="button" class="secondary small" onclick={() => changes.retry()}>Fetch it again</button>
       </div>
