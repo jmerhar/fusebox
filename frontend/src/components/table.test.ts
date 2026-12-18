@@ -1,0 +1,111 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { describe, expect, it } from "vitest";
+import type { Device, SiteDetail } from "../lib/api";
+import Site from "../pages/Site.svelte";
+import { SITE_DETAIL, fakeApi, refuse } from "../testing";
+
+/** The Site page over a fake API whose site a write can change. */
+async function open(site: SiteDetail = SITE_DETAIL) {
+  const state = { site };
+  const fake = fakeApi({
+    "GET /sites/3": () => state.site,
+    "PUT /devices/21": (body: unknown) => {
+      const fields = body as Partial<Device>;
+      if (fields.rating === "X") return refuse(422, "invalid");
+      state.site = { ...state.site, devices: state.site.devices.map((d) => (d.id === 21 ? { ...d, ...fields } : d)) };
+      return state.site.devices[1];
+    },
+    "PUT /devices/22": (body: unknown) => body,
+  });
+  render(Site, { api: fake.api, id: 3 });
+  await screen.findByRole("heading", { name: "Farmhouse" });
+  const writes = () => fake.calls.filter((call) => call.method !== "GET");
+  return { ...fake, writes };
+}
+
+const table = () => screen.getByRole("table");
+const rowOf = (name: string) => screen.getByRole("button", { name: `Select ${name}` }).closest("tr")!;
+
+describe("Circuit table", () => {
+  it("lists every device in rail order with the API's protection, colours and phases", async () => {
+    await open();
+    const rows = within(table()).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))).toEqual([
+      ["RCD 1", "Hall 1", "", "", expect.any(String), "", "No RCD", expect.any(String), "3-phase"],
+      ["1", "Hall 1", "", "", expect.any(String), "", "RCD 1", expect.any(String), "L3"],
+      ["Hob", "Hall 1", "", "", expect.any(String), "", "RCD 1", expect.any(String), "3-phase"],
+      ["3", "Hall 2", "", "", expect.any(String), "", "Itself", expect.any(String), "L2"],
+      ["Main switch", "Hall 2", "", "", expect.any(String), "", "No RCD", expect.any(String), "–"],
+    ]);
+    expect(screen.getByLabelText("Name of 1 Kitchen")).toHaveValue("Kitchen");
+    expect(screen.getByLabelText("Details of Hob")).toHaveValue("Induction");
+    expect(screen.getByLabelText("Kind of 3 Garden")).toHaveValue("rcbo");
+    expect(screen.getByLabelText("Rating of 1 Kitchen")).toHaveValue("B16");
+    expect(screen.getByLabelText("Phase of 1 Kitchen")).toHaveValue("L1");
+    // A device without a phase of its own says what it takes from its supply.
+    expect(within(screen.getByLabelText("Phase of 3 Garden")).getAllByRole("option")[0]).toHaveTextContent("L2, from its supply");
+    expect(within(screen.getByLabelText("Phase of Main switch")).getAllByRole("option")[0]).toHaveTextContent(/^From its supply$/);
+    expect((rowOf("1 Kitchen").querySelector(".swatch") as HTMLElement).style.background).toBe("rgb(232, 163, 61)");
+    expect((rowOf("Main switch").querySelector(".swatch") as HTMLElement).style.background).toBe("transparent");
+    expect(within(rowOf("1 Kitchen")).getAllByRole("cell")[2]).toHaveAttribute("data-label", "Name");
+  });
+
+  it("saves a cell the moment it changes, and puts a refused one back", async () => {
+    const { writes } = await open();
+    const name = screen.getByLabelText("Name of 1 Kitchen");
+    await fireEvent.input(name, { target: { value: "Cooker" } });
+    await fireEvent.change(name);
+    expect(writes()[0]).toMatchObject({ method: "PUT", path: "/devices/21", body: { name: "Cooker", rating: "B16", supply_device_id: 20 } });
+    expect(await screen.findByLabelText("Name of 1 Cooker")).toHaveValue("Cooker");
+    expect(screen.getByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+
+    const details = screen.getByLabelText("Details of 1 Cooker");
+    await fireEvent.input(details, { target: { value: "Oven" } });
+    await fireEvent.change(details);
+    await fireEvent.change(screen.getByLabelText("Kind of 1 Cooker"), { target: { value: "rcbo" } });
+    await fireEvent.change(screen.getByLabelText("Phase of 1 Cooker"), { target: { value: "" } });
+    await fireEvent.change(screen.getByLabelText("Phase of Hob"), { target: { value: "L2" } });
+    expect(writes().slice(1).map((write) => [write.path, write.body])).toEqual([
+      ["/devices/21", expect.objectContaining({ details: "Oven" })],
+      ["/devices/21", expect.objectContaining({ kind: "rcbo" })],
+      ["/devices/21", expect.objectContaining({ phase: null })],
+      ["/devices/22", expect.objectContaining({ phase: "L2", label: "Hob" })],
+    ]);
+
+    const rating = screen.getByLabelText("Rating of 1 Cooker");
+    await fireEvent.input(rating, { target: { value: "X" } });
+    await fireEvent.change(rating);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
+    await waitFor(() => expect(rating).toHaveValue("B16"));
+  });
+
+  it("selects a device from its number, in step with the drawing and the inspector", async () => {
+    await open();
+    const select = screen.getByRole("button", { name: "Select 1 Kitchen" });
+    await fireEvent.click(select);
+    expect(select).toHaveAttribute("aria-pressed", "true");
+    expect(rowOf("1 Kitchen")).toHaveAttribute("aria-current", "true");
+    expect(rowOf("1 Kitchen")).toHaveClass("selected");
+    expect(screen.getByRole("button", { name: "1 Kitchen" })).toHaveAttribute("aria-pressed", "true");
+    const inspector = screen.getByRole("complementary", { name: "Selected" });
+    expect(within(inspector).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
+
+    // Selecting in the drawing marks the table's row and lets go of the other.
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    expect(rowOf("Hob")).toHaveAttribute("aria-current", "true");
+    expect(rowOf("1 Kitchen")).not.toHaveAttribute("aria-current");
+    expect(select).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("numbers a device without a label with a dash", async () => {
+    const unnamed = { ...SITE_DETAIL.devices[4]!, name: "", display_label: "" };
+    await open({ ...SITE_DETAIL, devices: [unnamed] });
+    expect(screen.getByRole("button", { name: "Select Isolator" })).toHaveTextContent("–");
+  });
+
+  it("says when there are no devices", async () => {
+    await open({ ...SITE_DETAIL, devices: [] });
+    expect(screen.getByText("No devices yet: select a free module in the drawing to add one.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+});

@@ -295,3 +295,62 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* The circuit table: a cell to edit in each column, the selected device's row marked. */
+
+.circuits table input,
+.circuits table select {
+  width: 100%;
+  min-width: 7rem;
+}
+
+.circuits table input.short {
+  min-width: 4.5rem;
+}
+
+.circuits tr.selected td {
+  background: var(--accent-soft);
+}
+
+/* On a narrow screen each device's cells stack, each under its heading. */
+@media (max-width: 40rem) {
+  table.stack,
+  table.stack tbody {
+    display: block;
+  }
+
+  table.stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  table.stack tr {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  table.stack td {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0;
+    border: 0;
+  }
+
+  table.stack td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .circuits table input,
+  .circuits table select {
+    min-width: 0;
+  }
+}

@@ -324,7 +324,8 @@ describe("Editing a row", () => {
       (state) => ({
         "DELETE /rows/11": () => {
           const hall = state.site.panels[0]!;
-          state.site = { ...state.site, panels: [{ ...hall, rows: hall.rows.slice(0, 1) }, state.site.panels[1]!] };
+          const devices = state.site.devices.filter((each) => each.row_id !== 11);
+          state.site = { ...state.site, panels: [{ ...hall, rows: hall.rows.slice(0, 1) }, state.site.panels[1]!], devices };
           return undefined;
         },
       }),

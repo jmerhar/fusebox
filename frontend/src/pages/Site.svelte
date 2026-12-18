@@ -1,9 +1,10 @@
 <!--
   The site editor: the panels drawn to scale beside an inspector that edits what is selected,
-  adding panels, and the site's supply equipment.
+  adding panels, the table of every circuit, and the site's supply equipment.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import CircuitTable from "../components/CircuitTable.svelte";
   import Drawing from "../components/Drawing.svelte";
   import Inspector from "../components/Inspector.svelte";
   import type { Api } from "../lib/api";
@@ -46,6 +47,7 @@
     </div>
     <Inspector {editor} />
   </div>
+  <CircuitTable {editor} />
   {#if site.nodes.length > 0}
     <h2>Supply</h2>
     <ul class="list">

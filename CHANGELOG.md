@@ -26,6 +26,10 @@
   deletion; a panel's name, module width and numbering, its place among the panels, a new row,
   and its deletion; and new panels. A change the API refuses is explained and the field put
   back.
+- A table of every circuit across the site, editing names, details, kinds, ratings and phases
+  in place, with what protects each one in its group's colour and its phase in the site's
+  terms; selecting in the table, the drawing or the inspector selects in all three, and on a
+  phone each circuit's cells stack.
 
 ### Fixed
 
