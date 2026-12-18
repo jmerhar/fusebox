@@ -168,7 +168,7 @@ describe("Editing a device", () => {
     await settle();
     expect(writes()[2]!.body).toMatchObject({ span: 1 });
     await waitFor(() => expect(field("Modules wide").value).toBe("1"));
-    expect(button("Narrower")).toBeDisabled();
+    expect(button("Narrower")).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(button("Wider"));
     await settle();
     expect(writes()[3]!.body).toMatchObject({ span: 2 });
@@ -197,13 +197,13 @@ describe("Editing a device", () => {
     await open(() => ({}), undefined, changed(SITE_DETAIL, 24, { position: 6 }));
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeDisabled();
-    expect(within(inspector()).getByRole("button", { name: "Narrower" })).toBeEnabled();
+    expect(within(inspector()).getByRole("button", { name: "Move left" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(inspector()).getByRole("button", { name: "Narrower" })).toHaveAttribute("aria-disabled", "false");
     await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move right" })).toBeDisabled();
-    expect(within(inspector()).getByRole("button", { name: "Wider" })).toBeDisabled();
-    expect(within(inspector()).getByRole("button", { name: "Move left" })).toBeEnabled();
+    expect(within(inspector()).getByRole("button", { name: "Move right" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(inspector()).getByRole("button", { name: "Wider" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(inspector()).getByRole("button", { name: "Move left" })).toHaveAttribute("aria-disabled", "false");
   });
 
   it("puts a refused checkbox back as it was", async () => {
@@ -251,9 +251,16 @@ describe("Editing a device", () => {
     // the first left.
     void fireEvent.input(field("Name"), { target: { value: "Cooker" } });
     void fireEvent.change(field("Name"));
-    void fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    void fireEvent.input(field("Rating"), { target: { value: "B20" } });
+    void fireEvent.change(field("Rating"));
     await settle();
-    expect(urls.filter((url) => url.includes("/devices/"))).toEqual(["/api/devices/21?revision=4", "/api/devices/21?revision=5"]);
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    await settle();
+    expect(urls.filter((url) => url.includes("/devices/"))).toEqual([
+      "/api/devices/21?revision=4",
+      "/api/devices/21?revision=5",
+      "/api/devices/21?revision=6",
+    ]);
   });
 
   it("fetches the site again when what it changes is gone, or the site moved on", async () => {
@@ -327,6 +334,8 @@ describe("Editing a device", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(held.inert).toBe(false);
     expect(await screen.findByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+    // The button that asked has gone: the focus goes on to what is selected.
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "1 Cooker" }));
     await enter("Rating", "B20");
     expect(writes()[1]!.body).toMatchObject({ name: "Cooker", rating: "B20" });
     expect(state.site.devices[1]).toMatchObject({ name: "Cooker", rating: "B20" });
@@ -359,8 +368,8 @@ describe("Adding a device at a free module", () => {
     expect(writes()[0]!.body).toMatchObject({ row_id: 10, position: 5, kind: "rcbo", span: 2, poles: 2, rating: "B16", name: "Sauna", label: null });
     expect(await screen.findByRole("button", { name: "4 Sauna" })).toHaveAttribute("aria-pressed", "true");
     expect(within(inspector()).getByRole("heading", { name: "4 Sauna" })).toBeInTheDocument();
-    // The form it was added from has gone, and the focus with it: it comes to the inspector.
-    expect(document.activeElement).toBe(inspector());
+    // The form it was added from has gone, and the focus with it: it comes to the new device's heading.
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "4 Sauna" }));
   });
 
   it("stays on the free module when the device is refused", async () => {
@@ -387,7 +396,7 @@ describe("Editing a row", () => {
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move up" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
 
     await enter("Modules", "14");
     expect(writes()[0]).toEqual({ method: "PUT", path: "/rows/10", body: { position: null, modules: 14, label_height_mm: 57, print: true } });
@@ -407,7 +416,7 @@ describe("Editing a row", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move down" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Move down" })).toHaveAttribute("aria-disabled", "true");
     await enter("Modules", "3");
     expect(await screen.findByRole("alert")).toHaveTextContent("That would put a device past the end of its rail.");
     await waitFor(() => expect(field("Modules").value).toBe("8"));
@@ -436,7 +445,7 @@ describe("Editing a row", () => {
     await open(() => ({}), undefined, full);
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Add a device" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Add a device" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("deletes a row with its devices once confirmed", async () => {
@@ -486,7 +495,7 @@ describe("Editing a panel", () => {
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
 
     await enter("Name", "Hallway");
     expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", position: null, module_width_mm: 17.5, numbering: "sequential" } });
@@ -505,7 +514,7 @@ describe("Editing a panel", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Panel Shed" }));
     await settle();
-    expect(within(inspector()).getByRole("button", { name: "Move later" })).toBeDisabled();
+    expect(within(inspector()).getByRole("button", { name: "Move later" })).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
     await settle();
     expect(writes()[5]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
@@ -685,7 +694,7 @@ describe("Changes in quick succession", () => {
     const later = within(inspector()).getByRole("button", { name: "Move later" });
     void fireEvent.click(later);
     await waitFor(() => expect(writes()).toHaveLength(1));
-    await waitFor(() => expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toBeEnabled());
+    await waitFor(() => expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "false"));
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
     await settle();
     expect(writes().map((write) => write.body)).toEqual([{ ids: [2, 1] }, { ids: [1, 2] }]);
@@ -698,5 +707,80 @@ describe("Changes in quick succession", () => {
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("The panels or rows changed meanwhile; they have been reloaded, so try again.");
     expect(fetches()).toBe(fetched + 1);
+  });
+});
+
+describe("The keyboard's focus", () => {
+  it("stays on a button while its change runs, which a second press does not repeat", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /devices/22": (body: unknown) => {
+        state.site = changed(state.site, 22, body as Partial<Device>);
+        return state.site.devices[2];
+      },
+      "PUT /panels/1/rows/order": [],
+      "POST /sites/3/undo": [],
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await settle();
+    for (const name of ["Move right", "Wider"]) {
+      const button = within(inspector()).getByRole("button", { name });
+      button.focus();
+      void fireEvent.click(button);
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      void fireEvent.click(button);
+      await settle();
+      expect(document.activeElement).toBe(button);
+    }
+    expect(writes().map((write) => write.body)).toEqual([
+      expect.objectContaining({ position: 4, span: 2 }),
+      expect.objectContaining({ position: 4, span: 3 }),
+    ]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    await settle();
+    const down = within(inspector()).getByRole("button", { name: "Move down" });
+    down.focus();
+    await fireEvent.click(down);
+    expect(down).not.toBeDisabled();
+    await settle();
+    expect(document.activeElement).toBe(down);
+
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    void fireEvent.click(undo);
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    void fireEvent.click(undo);
+    await settle();
+    expect(document.activeElement).toBe(undo);
+    expect(writes().map((write) => write.path)).toEqual(["/devices/22", "/devices/22", "/panels/1/rows/order", "/sites/3/undo"]);
+  });
+
+  it("goes to the heading of what is selected, from the drawing or the table, and brings it into view", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    await open(() => ({}));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "1 Kitchen" }));
+    expect(scrolled.mock.contexts.at(-1)).toBe(inspector());
+    expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Select Hob" }));
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Hob" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Row 2 of Hall" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Box" }));
+    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Box" }));
+    expect(scrolled).toHaveBeenCalledTimes(4);
+    scrolled.mockRestore();
+  });
+
+  it("goes to the first field of the form a device is added with", async () => {
+    await open(() => ({}));
+    await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hall" }));
+    const add = within(inspector()).getByRole("button", { name: "Add a device" });
+    add.focus();
+    await fireEvent.click(add);
+    expect(within(inspector()).getByRole("heading", { name: "Free module 6" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(field("Kind"));
   });
 });

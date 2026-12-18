@@ -29,13 +29,17 @@
   /** The editor's hand-offs already acted on. */
   let handed = 0;
 
-  // An addition or removal takes away the control that had the focus (the form a device was
-  // added from, a removed record's button): the editor hands the focus here instead of letting
-  // it fall to the top of the page.
+  // Selecting something, from the drawing, the table or here, brings it into view and puts the
+  // focus on its heading (or its form's first field), so the keyboard goes on from there; an
+  // addition or removal, which takes away the control that had the focus, does the same instead
+  // of letting the focus fall to the top of the page.
   $effect(() => {
-    if (editor.handoffs > handed) {
+    if (editor.handoffs > handed && aside) {
       handed = editor.handoffs;
-      aside?.focus();
+      const field = editor.focusInto === "form" ? aside.querySelector<HTMLElement>("form select, form input") : null;
+      (field ?? aside.querySelector<HTMLElement>("h2") ?? aside).focus({ preventScroll: true });
+      aside.scrollTop = 0;
+      aside.scrollIntoView({ block: "nearest" });
     }
   });
 
@@ -60,7 +64,7 @@
 
 <aside class="inspector card" aria-label="Selected" tabindex="-1" bind:this={aside}>
   {#if device}
-    <h2>{deviceTitle(device)}</h2>
+    <h2 tabindex="-1">{deviceTitle(device)}</h2>
     <dl class="facts">
       <dt>Kind</dt>
       <dd>{DEVICE_KINDS[device.kind]}</dd>
@@ -86,17 +90,17 @@
     {/if}
     {#key device.id}<DeviceForm {editor} {device} />{/key}
   {:else if selection?.kind === "slot" && row}
-    <h2>Free module {selection.position + 1}</h2>
+    <h2 tabindex="-1">Free module {selection.position + 1}</h2>
     <p class="muted">On row {row.index + 1} of {row.panel.name}.</p>
     {#key `${selection.rowId}:${selection.position}`}<SlotForm {editor} place={row} position={selection.position} />{/key}
   {:else if row}
-    <h2>Row {row.index + 1} of {row.panel.name}</h2>
+    <h2 tabindex="-1">Row {row.index + 1} of {row.panel.name}</h2>
     {#key row.row.id}<RowForm {editor} place={row} />{/key}
   {:else if panel}
-    <h2>Panel {panel.name}</h2>
+    <h2 tabindex="-1">Panel {panel.name}</h2>
     {#key panel.id}<PanelForm {editor} {panel} />{/key}
   {:else if node}
-    <h2>{nodeTitle(node)}</h2>
+    <h2 tabindex="-1">{nodeTitle(node)}</h2>
     <dl class="facts">
       <dt>Kind</dt>
       <dd>{NODE_KINDS[node.kind]}</dd>

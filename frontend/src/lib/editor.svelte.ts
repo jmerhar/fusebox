@@ -55,10 +55,13 @@ export class SiteEditor {
   /** What the last undo reverted, in words; empty after any other action. */
   notice = $state("");
   /**
-   * Counts the additions and removals made, each of which takes away the control that had the
-   * focus; the inspector takes the focus whenever it moves on.
+   * Counts the hand-offs of the focus to the inspector: every selection, every removal, which
+   * takes away the control that had the focus, and a fetch that lets editing go on again. The
+   * inspector takes the focus whenever it moves on, at `focusInto`.
    */
   handoffs = $state(0);
+  /** Where the inspector puts the focus at a hand-off: its heading, or its form's first field. */
+  focusInto: "heading" | "form" = "heading";
 
   /**
    * @param ask asks the person to confirm a deletion that takes more than one record with it,
@@ -105,9 +108,13 @@ export class SiteEditor {
     }
   }
 
-  /** Fetch the site again after a fetch failed, once the changes before it are done. */
-  retry(): Promise<void> {
-    return this.turn(() => this.reload());
+  /**
+   * Fetch the site again after a fetch failed, once the changes before it are done; when it is
+   * fetched, the inspector takes the focus from the button that asked.
+   */
+  async retry(): Promise<void> {
+    await this.turn(() => this.reload());
+    if (this.stale === "") this.handoff("heading");
   }
 
   /**
@@ -284,21 +291,30 @@ export class SiteEditor {
     await this.removed(this.run(() => this.api.deleteNode(node.id, this.revision)));
   }
 
-  /** Select what was just added, and hand the inspector the focus. */
+  /** Select what was just added, which hands the inspector the focus. */
   private selectNew(selection: Selection): void {
     this.select(selection);
-    this.handoffs++;
   }
 
   /** Hand the inspector the focus once a removal has gone through. */
   private async removed(deletion: Promise<unknown>): Promise<void> {
     await deletion;
-    if (this.error === "") this.handoffs++;
+    if (this.error === "") this.handoff("heading");
   }
 
-  /** Select something, or nothing. */
-  select(selection: Selection): void {
+  /** Have the inspector take the focus, at its heading or its form's first field. */
+  private handoff(into: "heading" | "form"): void {
+    this.focusInto = into;
+    this.handoffs++;
+  }
+
+  /**
+   * Select something, or nothing, and hand the inspector the focus: at its heading, or, for a
+   * free module chosen to add a device at, the first field of its form.
+   */
+  select(selection: Selection, into: "heading" | "form" = "heading"): void {
     this.selection = selection;
+    this.handoff(into);
   }
 
   /** Whether the device, row, panel or node `id` is the one selected. */

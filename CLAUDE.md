@@ -189,6 +189,13 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the record as it was when the control changed. A change whose fetch after it fails is still made, and
   answers as made; the page then says the site could not be fetched, and holds every change
   back without sending it (`SiteEditor.stale`) until "Fetch it again" succeeds.
+- **The editor never lets the keyboard's focus fall to the top of the page.** A button that
+  starts a change is marked `aria-disabled` while it cannot be used, never `disabled` (which
+  drops the focus of a button disabled under it), and its handler ignores a press while
+  marked. Every selection, from the drawing, the table, the supply list or the inspector,
+  hands the focus to the inspector's heading and brings the inspector into view
+  (`SiteEditor.select`, `handoffs`); "Add a device" hands it to the new device's form, and a
+  removal to the inspector.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead).

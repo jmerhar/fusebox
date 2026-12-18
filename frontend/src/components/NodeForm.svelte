@@ -56,4 +56,5 @@
     />
   {/if}
 </fieldset>
-<button type="button" class="danger" disabled={editor.busy} onclick={() => editor.removeNode(node)}>Remove it</button>
+<!-- Marked unavailable rather than disabled, so it keeps the focus while a change runs. -->
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={() => editor.busy || editor.removeNode(node)}>Remove it</button>

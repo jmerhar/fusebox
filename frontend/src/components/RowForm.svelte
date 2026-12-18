@@ -10,6 +10,10 @@
   let { editor, place }: { editor: SiteEditor; place: RowPlace } = $props();
 
   const row = $derived(place.row);
+  // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
+  // while its own change runs; a press while marked does nothing.
+  const first = $derived(editor.busy || place.index === 0);
+  const last = $derived(editor.busy || place.index === place.panel.rows.length - 1);
   /** The row's first free module, where "Add a device" starts. */
   const free = $derived(cells(row, editor.devicesOn(row.id)).find((cell) => cell.device === null));
 </script>
@@ -46,15 +50,13 @@
   /> Print its labels</label
 >
 <div class="actions">
-  <button type="button" class="secondary small" disabled={editor.busy || place.index === 0} onclick={() => editor.moveRow(place, -1)}>Move up</button>
-  <button type="button" class="secondary small" disabled={editor.busy || place.index === place.panel.rows.length - 1} onclick={() => editor.moveRow(place, 1)}
-    >Move down</button
-  >
+  <button type="button" class="secondary small" aria-disabled={first} onclick={() => first || editor.moveRow(place, -1)}>Move up</button>
+  <button type="button" class="secondary small" aria-disabled={last} onclick={() => last || editor.moveRow(place, 1)}>Move down</button>
   <button
     type="button"
     class="secondary small"
-    disabled={!free}
-    onclick={() => editor.select({ kind: "slot", rowId: row.id, position: free!.position })}>Add a device</button
+    aria-disabled={!free}
+    onclick={() => free && editor.select({ kind: "slot", rowId: row.id, position: free.position }, "form")}>Add a device</button
   >
 </div>
-<button type="button" class="danger" disabled={editor.busy} onclick={() => editor.removeRow(place)}>Delete the row</button>
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={() => editor.busy || editor.removeRow(place)}>Delete the row</button>

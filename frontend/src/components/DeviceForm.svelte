@@ -35,21 +35,34 @@
   /** A number field's value, or null when it is blank. */
   const numberOrNull = (event: Change) => (event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
 
-  /** Move or resize the device from where it is when the change's turn comes. */
-  const reposition = (change: (current: Device) => Partial<DeviceIn>) => editor.saveDevice(device, change);
+  /** Move or resize the device from where it is when the change's turn comes, unless `off`. */
+  function reposition(off: boolean, change: (current: Device) => Partial<DeviceIn>): void {
+    if (!off) void editor.saveDevice(device, change);
+  }
+
+  /** Remove the device, unless a change is on its way. */
+  function remove(): void {
+    if (!editor.busy) void editor.removeDevice(device);
+  }
 
   const residual = $derived(RESIDUAL_KINDS.includes(device.kind));
 </script>
 
+<!--
+  The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus while
+  its own change runs or after it reaches the rail's end; a press while marked does nothing.
+-->
+{#snippet action(label: string, off: boolean, change: (current: Device) => Partial<DeviceIn>)}
+  <button type="button" class="secondary small" aria-disabled={off} onclick={() => reposition(off, change)}>{label}</button>
+{/snippet}
+
 <fieldset class="placement">
   <legend>Place</legend>
   <div class="actions">
-    <button type="button" class="secondary small" disabled={editor.busy || device.position === 0} onclick={() => reposition((now) => ({ position: now.position - 1 }))}
-      >Move left</button
-    >
-    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition((now) => ({ position: now.position + 1 }))}>Move right</button>
-    <button type="button" class="secondary small" disabled={editor.busy || device.span === 1} onclick={() => reposition((now) => ({ span: now.span - 1 }))}>Narrower</button>
-    <button type="button" class="secondary small" disabled={editor.busy || end} onclick={() => reposition((now) => ({ span: now.span + 1 }))}>Wider</button>
+    {@render action("Move left", editor.busy || device.position === 0, (now) => ({ position: now.position - 1 }))}
+    {@render action("Move right", editor.busy || end, (now) => ({ position: now.position + 1 }))}
+    {@render action("Narrower", editor.busy || device.span === 1, (now) => ({ span: now.span - 1 }))}
+    {@render action("Wider", editor.busy || end, (now) => ({ span: now.span + 1 }))}
   </div>
   <div class="field-row">
     <label class="grow"
@@ -226,4 +239,4 @@
     /> A remote signalling contact</label
   >
 {/if}
-<button type="button" class="danger" disabled={editor.busy} onclick={() => editor.removeDevice(device)}>Remove the device</button>
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={remove}>Remove the device</button>

@@ -31,6 +31,14 @@
 
 .inspector {
   margin: 0;
+  /* Brought into view below the app bar when something is selected. */
+  scroll-margin-top: 4.5rem;
+}
+
+/* A button marked unavailable keeps the focus, unlike a disabled one, and looks the same. */
+button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .inspector fieldset {

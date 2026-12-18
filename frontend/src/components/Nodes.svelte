@@ -24,6 +24,7 @@
   /** Add the equipment chosen, and clear the name. */
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (editor.busy) return;
     if (await editor.addNode({ kind, name, details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null })) name = "";
   }
 </script>
@@ -53,6 +54,6 @@
       </select>
     </label>
     <label>Name<input bind:value={name} maxlength="200" placeholder="Optional" /></label>
-    <button type="submit" disabled={editor.busy}>Add equipment</button>
+    <button type="submit" aria-disabled={editor.busy}>Add equipment</button>
   </form>
 </section>

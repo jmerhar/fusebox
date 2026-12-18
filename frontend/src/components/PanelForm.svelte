@@ -10,6 +10,10 @@
   let { editor, panel }: { editor: SiteEditor; panel: Panel } = $props();
 
   const index = $derived(editor.site!.panels.findIndex((each) => each.id === panel.id));
+  // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
+  // while its own change runs; a press while marked does nothing.
+  const first = $derived(editor.busy || index === 0);
+  const last = $derived(editor.busy || index === editor.site!.panels.length - 1);
 </script>
 
 <label
@@ -47,10 +51,8 @@
   </label>
 </div>
 <div class="actions">
-  <button type="button" class="secondary small" disabled={editor.busy || index === 0} onclick={() => editor.movePanel(panel, -1)}>Move earlier</button>
-  <button type="button" class="secondary small" disabled={editor.busy || index === editor.site!.panels.length - 1} onclick={() => editor.movePanel(panel, 1)}
-    >Move later</button
-  >
-  <button type="button" class="secondary small" disabled={editor.busy} onclick={() => editor.addRow(panel)}>Add a row</button>
+  <button type="button" class="secondary small" aria-disabled={first} onclick={() => first || editor.movePanel(panel, -1)}>Move earlier</button>
+  <button type="button" class="secondary small" aria-disabled={last} onclick={() => last || editor.movePanel(panel, 1)}>Move later</button>
+  <button type="button" class="secondary small" aria-disabled={editor.busy} onclick={() => editor.busy || editor.addRow(panel)}>Add a row</button>
 </div>
-<button type="button" class="danger" disabled={editor.busy} onclick={() => editor.removePanel(panel)}>Delete the panel</button>
+<button type="button" class="danger" aria-disabled={editor.busy} onclick={() => editor.busy || editor.removePanel(panel)}>Delete the panel</button>

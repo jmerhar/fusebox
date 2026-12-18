@@ -21,6 +21,7 @@
   /** Put the device on the row. */
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (editor.busy) return;
     await editor.addDevice(newDevice({ row_id: place.row.id, position, kind, span, poles, rating, name }));
   }
 </script>
@@ -43,5 +44,5 @@
     <label class="grow">Rating<input maxlength="20" placeholder="B16" bind:value={rating} /></label>
   </div>
   <label>Name<input maxlength="200" bind:value={name} /></label>
-  <button type="submit" disabled={editor.busy}>Add the device</button>
+  <button type="submit" aria-disabled={editor.busy}>Add the device</button>
 </form>

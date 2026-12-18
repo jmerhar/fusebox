@@ -28,6 +28,7 @@
   /** Add a panel by the name typed, and clear the field. */
   async function addPanel(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (editor.busy) return;
     if (await editor.addPanel(panelName)) panelName = "";
   }
 
@@ -49,7 +50,8 @@
   <div class="held" inert={editor.stale !== ""}>
     <div class="site-head">
       <h1>{site.name}</h1>
-      <button type="button" class="secondary" disabled={editor.busy} onclick={() => editor.undo()}>Undo</button>
+      <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
+      <button type="button" class="secondary" aria-disabled={editor.busy} onclick={() => editor.busy || editor.undo()}>Undo</button>
     </div>
     <p class="muted">Phases {site.phase_names.join(", ")}</p>
     <div class="editor" aria-busy={editor.busy}>
@@ -57,7 +59,7 @@
         <Drawing {editor} />
         <form class="add" onsubmit={addPanel}>
           <label>New panel<input bind:value={panelName} required maxlength="100" placeholder="Name" /></label>
-          <button type="submit" disabled={editor.busy}>Add</button>
+          <button type="submit" aria-disabled={editor.busy}>Add</button>
         </form>
       </div>
       <Inspector {editor} />

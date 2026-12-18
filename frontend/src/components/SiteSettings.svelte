@@ -33,6 +33,7 @@
   /** Save the settings. */
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (editor.busy) return;
     await editor.saveSettings($state.snapshot(draft), revision);
   }
 
@@ -71,6 +72,6 @@
         {#each templates as template (template.id)}<option value={template.id}>{template.name}</option>{/each}
       </select>
     </label>
-    <button type="submit" disabled={editor.busy}>Save the settings</button>
+    <button type="submit" aria-disabled={editor.busy}>Save the settings</button>
   </form>
 </details>
