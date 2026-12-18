@@ -103,6 +103,8 @@ Group = int | Literal["own", "none"]
 
 
 class SiteIn(BaseModel):
+    """A site's settings, as made or changed."""
+
     name: str = Field(min_length=1, max_length=200)
     #: The three phases' names, in order. Renaming one renames it on every device and phase map.
     phase_names: list[PhaseName] = Field(
@@ -121,6 +123,8 @@ class SiteIn(BaseModel):
 
 
 class SiteOut(Out):
+    """A site's settings."""
+
     id: int
     name: str
     phase_names: list[str]
@@ -133,6 +137,8 @@ class SiteOut(Out):
 
 
 class PanelIn(BaseModel):
+    """A panel, as made or changed."""
+
     name: str = Field(min_length=1, max_length=100)
     #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
     position: int | None = Field(None, ge=0)
@@ -147,6 +153,8 @@ class PanelIn(BaseModel):
 
 
 class RowIn(BaseModel):
+    """A row, as made or changed."""
+
     #: Where it goes among the panel's rows; None puts a new one last and leaves one in place.
     position: int | None = Field(None, ge=0)
     modules: int = Field(ge=1, le=200)
@@ -155,6 +163,8 @@ class RowIn(BaseModel):
 
 
 class RowOut(Out):
+    """A DIN rail in a panel, and the label zone under it."""
+
     id: int
     panel_id: int
     position: int
@@ -164,6 +174,8 @@ class RowOut(Out):
 
 
 class PanelOut(Out):
+    """A panel of a site."""
+
     id: int
     site_id: int
     name: str
@@ -189,6 +201,8 @@ class SupplyIn(BaseModel):
 
 
 class DeviceIn(SupplyIn):
+    """A device, as made or changed: its place on a row, what it is, and its supply."""
+
     row_id: int
     #: The first module it occupies, counted from 0 at the rail's left end.
     position: int = Field(ge=0)
@@ -222,6 +236,8 @@ class DeviceIn(SupplyIn):
 
 
 class DeviceOut(Out):
+    """A device as stored."""
+
     id: int
     site_id: int
     row_id: int
@@ -273,12 +289,16 @@ class DeviceDetail(DeviceOut, Derived):
 
 
 class NodeIn(SupplyIn):
+    """Supply equipment outside the panels, as made or changed."""
+
     kind: NodeKind
     name: str = Field("", max_length=200)
     details: str = Field("", max_length=2000)
 
 
 class NodeOut(Out):
+    """Supply equipment as stored."""
+
     id: int
     site_id: int
     kind: NodeKind
@@ -303,6 +323,8 @@ class SiteDetail(SiteOut):
 
 
 class TemplateIn(BaseModel):
+    """A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page."""
+
     name: str = Field(min_length=1, max_length=100)
     page_width_mm: float = Field(gt=0, le=2000)
     page_height_mm: float = Field(gt=0, le=2000)
@@ -323,6 +345,8 @@ class TemplateIn(BaseModel):
 
 
 class TemplateOut(Out):
+    """A sheet of sticker labels."""
+
     id: int
     name: str
     page_width_mm: float

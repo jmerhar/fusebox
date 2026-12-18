@@ -271,6 +271,7 @@ class Topology:
         if self._order is None:
 
             def place(device: DeviceLike) -> tuple[int, ...]:
+                """Where a device sits, as a key that sorts in rail order."""
                 row = self.rows[device.row_id]
                 panel = self.panels[row.panel_id]
                 return (panel.position, panel.id, row.position, row.id, device.position, device.id)

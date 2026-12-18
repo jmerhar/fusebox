@@ -25,6 +25,7 @@
     return { name: to, phase_names, show_details, show_phase, show_rating, default_template_id };
   }
 
+  /** Fetch the list of sites, or say why it could not be fetched. */
   async function load(): Promise<void> {
     try {
       sites = await api.sites();
@@ -49,6 +50,7 @@
     }
   }
 
+  /** Add a site by the name typed, and clear the field. */
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     await change(async () => {
@@ -57,12 +59,14 @@
     });
   }
 
+  /** Open the rename form for `site`, starting from its name. */
   function startRenaming(site: Site): void {
     renaming = site.id;
     newName = site.name;
     error = "";
   }
 
+  /** Save the new name, keeping the site's other settings. */
   async function rename(event: SubmitEvent, site: Site): Promise<void> {
     event.preventDefault();
     await change(async () => {
@@ -71,6 +75,7 @@
     });
   }
 
+  /** Delete a site with everything in it, once confirmed. */
   async function remove(site: Site): Promise<void> {
     if (!confirmDelete(`Delete ${site.name} with everything in it and its history? This cannot be undone.`)) return;
     await change(() => api.deleteSite(site.id));

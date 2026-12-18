@@ -751,7 +751,10 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
-        /** DeviceIn */
+        /**
+         * DeviceIn
+         * @description A device, as made or changed: its place on a row, what it is, and its supply.
+         */
         DeviceIn: {
             /** Colour */
             colour?: string | null;
@@ -900,7 +903,10 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
-        /** NodeIn */
+        /**
+         * NodeIn
+         * @description Supply equipment outside the panels, as made or changed.
+         */
         NodeIn: {
             /**
              * Details
@@ -951,7 +957,10 @@ export interface components {
             /** Site Id */
             site_id: number;
         };
-        /** PanelIn */
+        /**
+         * PanelIn
+         * @description A panel, as made or changed.
+         */
         PanelIn: {
             /**
              * Module Width Mm
@@ -1009,7 +1018,10 @@ export interface components {
             /** New */
             new: string;
         };
-        /** RowIn */
+        /**
+         * RowIn
+         * @description A row, as made or changed.
+         */
         RowIn: {
             /**
              * Label Height Mm
@@ -1026,7 +1038,10 @@ export interface components {
              */
             print: boolean;
         };
-        /** RowOut */
+        /**
+         * RowOut
+         * @description A DIN rail in a panel, and the label zone under it.
+         */
         RowOut: {
             /** Id */
             id: number;
@@ -1117,7 +1132,10 @@ export interface components {
              */
             updated_at: string;
         };
-        /** SiteIn */
+        /**
+         * SiteIn
+         * @description A site's settings, as made or changed.
+         */
         SiteIn: {
             /** Default Template Id */
             default_template_id?: number | null;
@@ -1141,7 +1159,10 @@ export interface components {
              */
             show_rating: boolean;
         };
-        /** SiteOut */
+        /**
+         * SiteOut
+         * @description A site's settings.
+         */
         SiteOut: {
             /**
              * Created At
@@ -1168,7 +1189,10 @@ export interface components {
              */
             updated_at: string;
         };
-        /** TemplateIn */
+        /**
+         * TemplateIn
+         * @description A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page.
+         */
         TemplateIn: {
             /** Columns */
             columns: number;
@@ -1205,7 +1229,10 @@ export interface components {
             /** Rows */
             rows: number;
         };
-        /** TemplateOut */
+        /**
+         * TemplateOut
+         * @description A sheet of sticker labels.
+         */
         TemplateOut: {
             /** Columns */
             columns: number;

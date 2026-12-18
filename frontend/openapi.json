@@ -431,6 +431,7 @@
         "type": "object"
       },
       "DeviceIn": {
+        "description": "A device, as made or changed: its place on a row, what it is, and its supply.",
         "properties": {
           "colour": {
             "anyOf": [
@@ -885,6 +886,7 @@
         "type": "object"
       },
       "NodeIn": {
+        "description": "Supply equipment outside the panels, as made or changed.",
         "properties": {
           "details": {
             "default": "",
@@ -1013,6 +1015,7 @@
         "type": "object"
       },
       "PanelIn": {
+        "description": "A panel, as made or changed.",
         "properties": {
           "module_width_mm": {
             "default": 17.5,
@@ -1149,6 +1152,7 @@
         "type": "object"
       },
       "RowIn": {
+        "description": "A row, as made or changed.",
         "properties": {
           "label_height_mm": {
             "default": 57.0,
@@ -1188,6 +1192,7 @@
         "type": "object"
       },
       "RowOut": {
+        "description": "A DIN rail in a panel, and the label zone under it.",
         "properties": {
           "id": {
             "title": "Id",
@@ -1393,6 +1398,7 @@
         "type": "object"
       },
       "SiteIn": {
+        "description": "A site's settings, as made or changed.",
         "properties": {
           "default_template_id": {
             "anyOf": [
@@ -1445,6 +1451,7 @@
         "type": "object"
       },
       "SiteOut": {
+        "description": "A site's settings.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -1510,6 +1517,7 @@
         "type": "object"
       },
       "TemplateIn": {
+        "description": "A sheet of sticker labels by its dimensions, in millimetres; the labels must fit the page.",
         "properties": {
           "columns": {
             "maximum": 50.0,
@@ -1595,6 +1603,7 @@
         "type": "object"
       },
       "TemplateOut": {
+        "description": "A sheet of sticker labels.",
         "properties": {
           "columns": {
             "title": "Columns",

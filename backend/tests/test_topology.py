@@ -119,6 +119,7 @@ class Farmhouse:
     ids: dict[str, int]
 
     def __getattr__(self, name: str) -> int:
+        """An id by its name in ``ids``: ``farmhouse.kitchen``."""
         try:
             return self.ids[name]
         except KeyError:
