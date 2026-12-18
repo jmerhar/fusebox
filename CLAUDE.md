@@ -60,7 +60,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    ?select=device:<id> to open it with that selected), #/sites/<id>/print,
                    #/sites/<id>/diagram, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Print.svelte (sticker sheets, test print, door map), Diagram.svelte
+                   editor), Print.svelte (sticker sheets, test print, door map, the sticker
+                   templates), Diagram.svelte
                    (the wiring diagram: zoom, drag and arrow keys, legend, a text version of the
                    supply tree, the unconnected list, and its print pages), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
@@ -72,17 +73,20 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    permutation by lib/phases.ts),
                    SiteSettings.svelte and History.svelte (lib/changes.ts words each change);
                    print/ the print view's: StickerSheet, StickerLabel, WarningSticker,
-                   DoorMap, TemplateForm (a new sticker template)
+                   DoorMap, TemplateForm (a new sticker template, or a change to one)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/turns.svelte.ts  Turns: writes run one at a time, each after the one before, which
                    the editor's changes and the print view's take
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
                    control's value, then shows it as stored, or as it was when refused
-  src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
-                   shrinks a label's text until it fits, as the printed labels will
-  src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, shelf
-                   packing, where the test print's calibration bar goes), warning.ts (each
+  src/lib/drawing.ts  the drawing's geometry in millimetres, each label's face and its band's
+                   ink (`inkOn`); fit.ts shrinks a label's text until it fits, as the printed
+                   labels will (`fit` for a box of lines, `fitLine` for one line by its width);
+                   labels.ts names devices by label across panels (what an RCD protects)
+  src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, the
+                   warning sticker's size, shelf packing from a starting label, pieces off the
+                   paper, where the test print's calibration bar goes), warning.ts (each
                    panel's warning), doormap.ts; testing.ts holds made-up templates and a site
                    with sources for their tests
   src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
@@ -284,7 +288,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The interface shows the derived values the API answers with, never its own.** The drawing,
   inspector and table read protection, groups, colours, phases, numbering and warnings from
   the site's detail; geometry (where a label sits, which modules are free) and wording are the
-  interface's own.
+  interface's own. A label is unique only within its panel, so wherever labels of several
+  panels are listed together (what an RCD protects, the door map's legend and table) those of
+  another panel follow its name, through `lib/labels.ts`.
 - **An edit is saved the moment its control changes**, as the record's whole body with the
   change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
   a change can move derived values anywhere in it. A refused change shows the code's sentence
@@ -319,22 +325,32 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   takes a `MAP_MARGIN_MM` margin instead, kept on every page it runs onto, and splits no panel,
   table line or tip between pages), and hides the app around the pages in print. Labels take
   `labelFace` (the drawing's) and `fit`, run once the pages are drawn and again when the fonts
-  have loaded, so the stickers say what the drawing says. A piece too large for the template's
-  labels is listed on the page, never printed overflowing, and a warning sticker is never shrunk
-  below 60 × 25 mm (`WARNING_MIN_MM`): a smaller label lists it with them. The warning sticker's
-  words come from the panel's `warning_sources` and `backup_sourced`; the isolation instructions
-  are the site's own text, and nothing writes a safety procedure for the owner.
+  have loaded, so the stickers say what the drawing says. A one-line text (a caption, a label's
+  band or foot) is fitted by its width (`fitLine`), never below 1.2 mm, and the page lists each
+  piece whose text does not fit at that size, or whose warning would go below 2 mm; it also
+  lists pieces the printer nudge takes off the paper or within `PRINTER_MARGIN_MM` of its edge.
+  A piece too large for the template's labels is listed on the page, never printed
+  overflowing, and a warning sticker is never shrunk below 60 × 25 mm (`WARNING_MIN_MM`): a
+  smaller label lists it with them. It is 110 × 40 mm while its words fit, and grows, taller
+  then as wide as the label, as an estimate of their length asks (`warningSize`). The sheets
+  can start at a later label of the first sheet, for one partly used, which is not saved. The
+  warning sticker's words come from the panel's `warning_sources` and `backup_sourced`; the
+  isolation instructions are the site's own text, and nothing writes a safety procedure for
+  the owner. The door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once the last of them is answered, and not at all
   when it is refused. The print view's changes take turns (`Turns`), each built from the site
   as the one before left it, so its controls stay usable while one is saved.
 - **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
-  it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
-  0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
-  at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree whose
-  parents stand between their children's columns can leave no clean cut down it, and is then
-  cut at the page's full width), and leaves out pages with nothing on them. What is not
-  connected prints on a page of its own; with nothing drawn and nothing unconnected, the page
+  it on one A4, A3 or Letter page, in whichever orientation prints it larger, when that keeps
+  it at 0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into
+  pages at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree
+  whose parents stand between their children's columns can leave no clean cut down it, and is
+  then cut where it crosses the fewest boxes, at least half a page along), and leaves out pages
+  with nothing on them. Where shrinking to `SHRINK_SCALE` (0.18) saves a page, or a row or
+  column of pages, it shrinks instead, so no page holds a sliver. Each page's caption numbers it
+  among every sheet printed and gives its row and column. What is not connected prints on a
+  page of its own, counted with the rest; with nothing drawn and nothing unconnected, the page
   offers no printing. Under the drawing each page keeps room for its caption, warning and
   legend (`printFooter`, more on a narrow page, measured with the longest names), and the
   drawing never shrinks into it, so it prints at the plan's scale. The printed pages exist only

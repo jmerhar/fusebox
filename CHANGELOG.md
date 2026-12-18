@@ -23,9 +23,10 @@
   closes the gap, so no two share a place.
 - A Sites page: the list of sites, adding, renaming, deleting, exporting and importing one.
 - A site's panels drawn to scale in millimetres, each row's devices on their rail and the label
-  strip under it, every label colour-banded by its RCD's group with its number, name, details,
-  rating and phase fitted to it; selecting a label, row, panel or free module shows it beside
-  the drawing.
+  strip under it, every label colour-banded by its RCD's group with its number (in dark or light
+  ink, whichever reads on the colour), name, details, rating and phase fitted to it, and an RCD's
+  label listing what it protects panel by panel; selecting a label, row, panel or free module shows
+  it beside the drawing.
 - Editing in the inspector, each field saved as it changes: a device's kind, label, name,
   details, rating, poles, phase, make and model, RCD and surge protector fields, its place
   (moved a module at a time, resized, or moved to another row) and its removal; a device added
@@ -53,27 +54,33 @@
 - Import of the single-page prototype's `data.js`: panels and rails from its layout, each
   circuit where its cells put it, kinds, ratings and poles guessed from the device text, supply
   links from the RCDs named, and a list of what could not be carried over to set in the editor.
-- Printing, from a site's print view at 100%, where a sticker template can also be added: the
-  label strips of the rows chosen, cut at device boundaries into as few pieces as fit the chosen
-  template's labels, as even as the devices allow, packed onto its sheets and each captioned
-  with where it goes; a plain-paper test print with the labels' outlines and a 100 mm bar kept
-  10 mm inside the paper's edge, clear of the labels where the sheet leaves room and of
-  everything printed, and a printer nudge kept per site; a warning sticker, at least 60 × 25 mm,
-  for each panel with a second power source behind it, naming the sources, saying so when a
-  backup unit with a source keeps the panel live with the grid supply off, and printing the
-  isolation instructions the owner writes; and a door map with every panel drawn small, the RCD
-  groups, the table of every device (one line each) and tips, which keeps a margin on every page
-  it runs onto and names the panel with a label wherever more than one panel has devices.
-- A single-line wiring diagram of each site, generated from its supply graph: the grid
-  connection and meter at the top, switches, a backup unit with its power sources beside it,
-  each panel's incoming device, RCDs branching into their circuits (label, name, rating and
-  phase in the grid connection's terms, after the panel's own name for it where the two
-  differ), RCBOs and surge protectors with their own symbols, feeds between places drawn as
-  cables with the phases they cross, what a backup unit keeps supplied shaded, and what lies on
-  a power source's path to the grid or is fed from where one connects marked, with a warning on
-  screen and on every printed page of a site with a power source that parts of it can be live
-  with the grid switched off; anything not connected to a grid connection is listed apart. It
-  zooms, drags and moves with the arrow keys on screen, has a text version listing the supply
-  tree with everything each box says, and prints on A4 or A3, over several pages when it is
-  large. Selecting a box, an entry of the text version or an unconnected element opens the
-  editor with it selected.
+- Printing, from a site's print view at 100%, where sticker templates can also be added, changed and
+  deleted: the label strips of the rows chosen, cut at device boundaries into as few pieces as fit
+  the chosen template's labels, as even as the devices allow, packed onto its sheets (from any label
+  of a partly used first sheet) and each captioned with where it goes, every caption, number and
+  foot shrunk to fit, and listed where it cannot be fitted legibly, as are pieces the printer nudge
+  takes off the paper or into its edge; a plain-paper test print with the labels' outlines and a 100
+  mm bar kept 10 mm inside the paper's edge, clear of the labels where the sheet leaves room and of
+  everything printed, and a printer nudge kept per site; a warning sticker, at least 60 × 25 mm and
+  larger as its words ask, for each panel with a second power source behind it, naming the sources,
+  saying so when a backup unit with a source keeps the panel live with the grid supply off, and
+  printing the isolation instructions the owner writes; and a door map, on A4 or Letter, with every
+  panel drawn small and each row to scale, the RCD groups, the table of every device (with the phase
+  its label prints, and the grid connection's name for it behind a crossed feed) and tips, which
+  keeps a margin on every page it runs onto and names the panel with a label wherever more than one
+  panel has devices.
+- A single-line wiring diagram of each site, generated from its supply graph: the grid connection
+  and meter at the top, switches, a backup unit with its power sources beside it, each panel's
+  incoming device, RCDs branching into their circuits (label, name, rating and phase in the grid
+  connection's terms, after the panel's own name for it where the two differ), RCBOs and surge
+  protectors with their own symbols, feeds between places drawn as cables with the phases they
+  cross, what a backup unit keeps supplied shaded and outlined, a label another panel uses too under
+  its panel's name, and what lies on a power source's path to the grid or is fed from where one
+  connects marked, with a warning on screen and on every printed page of a site with a power source
+  that parts of it can be live with the grid switched off; anything not connected to a grid
+  connection is listed apart. It zooms, drags and moves with the arrow keys on screen, keeping how
+  it was left for coming back to it, has a text version listing the supply tree in rail order with
+  everything each box says, and prints on A4, A3 or Letter, over several pages when it is large, cut
+  through as few boxes as it can, each page numbered among every sheet printed with its row and
+  column. Selecting a box, an entry of the text version or an unconnected element opens the editor
+  with it selected.

@@ -70,7 +70,7 @@ between panels. Each circuit shows its label, name, rating and phase; each RCD a
 rating and sensitivity; sources and backed-up sections are marked, and so is what lies on a
 source's path to the grid or is fed from where one connects, with a warning on every page of a
 site with a power source that parts of it can be live with the grid switched off. It is shown
-in the interface, where selecting an element opens it in the editor, and printed on A4 or A3
+in the interface, where selecting an element opens it in the editor, and printed on A4, A3 or Letter
 for the door or for an electrician. Because it comes from the same model as the labels, the
 diagram and the stickers cannot disagree.
 
