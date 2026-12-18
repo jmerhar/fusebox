@@ -1,0 +1,10 @@
+# What this application was made from; `copier update` reads it. Changes here are overwritten.
+_commit: v0.25.1
+_src_path: gh:jmerhar/jigkit
+app_slug: fusebox
+app_title: Fusebox
+author: Jure Merhar
+description: Document an electrical installation's distribution boards and print their
+    labels and circuit map
+github_owner: jmerhar
+package: fusebox
