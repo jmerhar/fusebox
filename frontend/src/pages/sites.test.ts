@@ -268,7 +268,7 @@ describe("Sites", () => {
       for (const text of ["[]", "null"]) {
         await choose(text);
         expect(await screen.findByRole("alert")).toHaveTextContent(
-          "The file was not imported: That is neither a fusebox export nor the prototype's data file, or it is damaged.",
+          "The file was not imported: That is neither a fusebox export nor a data.js from the earlier single-page label maker, or it is damaged.",
         );
       }
       expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([{ text: "[]" }, { text: "null" }]);
@@ -339,7 +339,7 @@ describe("Sites", () => {
       await choose(JSON.stringify({ name: "a list of things" }));
       await waitFor(() =>
         expect(screen.getByRole("alert")).toHaveTextContent(
-          "The file was not imported: That is neither a fusebox export nor the prototype's data file, or it is damaged.",
+          "The file was not imported: That is neither a fusebox export nor a data.js from the earlier single-page label maker, or it is damaged.",
         ),
       );
       expect(calls.some((call) => call.method === "POST")).toBe(false);

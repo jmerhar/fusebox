@@ -57,7 +57,7 @@ const BY_CODE: Record<string, string> = {
   too_many_rows: `A panel holds at most ${MAX_ROWS} rows.`,
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
-  prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",
+  prototype_unreadable: "That is neither a fusebox export nor a data.js from the earlier single-page label maker, or it is damaged.",
   invalid: "Some of that is not valid.",
   unreadable_body: "The app could not read what this page sent; reload the page and try again.",
   body_too_large: "That is too large for the app to take; a file to import has to be smaller.",

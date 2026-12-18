@@ -37,9 +37,9 @@ async def import_document(body: SiteDocument, user: UserDep, db: DbDep) -> Impor
 
 @router.post("/sites/import/prototype", status_code=status.HTTP_201_CREATED)
 async def import_prototype(body: PrototypeIn, user: UserDep, db: DbDep) -> ImportResult:
-    """Make a new site from the single-page prototype's data file, with a report of what it
-    could not carry over; 422 ``prototype_unreadable`` for a file that is not one. A refusal's
-    ``at`` is where in the file, in its own terms."""
+    """Make a new site from a data.js of the earlier single-page label maker (the prototype), with
+    a report of what it could not carry over; 422 ``prototype_unreadable`` for a file that is not
+    one. A refusal's ``at`` is where in the file, in its own terms."""
     reading = read_prototype(body.text, body.name)
     try:
         state = await import_site(db, user, reading.document)

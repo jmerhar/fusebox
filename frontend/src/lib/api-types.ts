@@ -505,9 +505,9 @@ export interface paths {
         put?: never;
         /**
          * Import Prototype
-         * @description Make a new site from the single-page prototype's data file, with a report of what it
-         *     could not carry over; 422 ``prototype_unreadable`` for a file that is not one. A refusal's
-         *     ``at`` is where in the file, in its own terms.
+         * @description Make a new site from a data.js of the earlier single-page label maker (the prototype), with
+         *     a report of what it could not carry over; 422 ``prototype_unreadable`` for a file that is not
+         *     one. A refusal's ``at`` is where in the file, in its own terms.
          */
         post: operations["import_prototype_api_sites_import_prototype_post"];
         delete?: never;
@@ -1435,7 +1435,8 @@ export interface components {
         };
         /**
          * PrototypeIn
-         * @description The prototype's data file, as text, and the name of the site to make from it.
+         * @description A data.js from the earlier single-page label maker (the prototype), as text, and the name
+         *     of the site to make from it.
          */
         PrototypeIn: {
             /**

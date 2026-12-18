@@ -113,7 +113,8 @@ class SiteDocument(In):
 
 
 class PrototypeIn(In):
-    """The prototype's data file, as text, and the name of the site to make from it."""
+    """A data.js from the earlier single-page label maker (the prototype), as text, and the name
+    of the site to make from it."""
 
     text: str = Field(max_length=2_000_000)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] = (
