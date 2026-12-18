@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import type { ImportResult, SiteDocument } from "../lib/api";
 import { SITE, fakeApi, refuse } from "../testing";
 import Sites from "./Sites.svelte";
 
@@ -118,5 +119,124 @@ describe("Sites", () => {
     await fireEvent.submit(screen.getByRole("button", { name: "Add" }).closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     expect(screen.getByLabelText("New site")).toHaveValue("x");
+  });
+
+  describe("export and import", () => {
+    /** A made-up exported document. */
+    const DOCUMENT: SiteDocument = {
+      format: "fusebox-site",
+      version: 1,
+      site: { name: "Barn", phase_names: ["L1", "L2", "L3"], show_details: true, show_phase: true, show_rating: true, default_template: null },
+      panels: [],
+      nodes: [],
+    };
+    const IMPORTED: ImportResult = { site: { ...SITE, id: 9, name: "Barn" }, report: [] };
+
+    /** Choose `text` as the file to import, called `name`, and type `siteName` as its name. */
+    async function choose(text: string, name = "barn.fusebox.json", siteName = ""): Promise<void> {
+      const input = await screen.findByLabelText("Import a site");
+      await fireEvent.change(input, { target: { files: [new File([text], name)] } });
+      await fireEvent.input(screen.getByLabelText("Its name"), { target: { value: siteName } });
+      await fireEvent.submit(screen.getByRole("button", { name: "Import" }).closest("form")!);
+    }
+
+    it("saves a site's export under its name", async () => {
+      const download = vi.fn();
+      const { api } = fakeApi({
+        "GET /sites": [SITE, { ...SITE, id: 4, name: "Ånd · 2!" }, { ...SITE, id: 5, name: "???" }],
+        "GET /sites/3/export": DOCUMENT,
+        "GET /sites/4/export": DOCUMENT,
+        "GET /sites/5/export": DOCUMENT,
+      });
+      render(Sites, { api, download });
+      const buttons = await screen.findAllByRole("button", { name: "Export" });
+      for (const button of buttons) await fireEvent.click(button);
+
+      await waitFor(() => expect(download).toHaveBeenCalledTimes(3));
+      expect(download.mock.calls.map(([name]) => name)).toEqual([
+        "farmhouse.fusebox.json",
+        "nd-2.fusebox.json",
+        "site.fusebox.json",
+      ]);
+      expect(JSON.parse(download.mock.calls[0]![1])).toEqual(DOCUMENT);
+    });
+
+    it("says why an export failed", async () => {
+      const download = vi.fn();
+      render(Sites, { api: fakeApi({ "GET /sites": [SITE], "GET /sites/3/export": refuse(404, "not_found") }).api, download });
+      await fireEvent.click(await screen.findByRole("button", { name: "Export" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it("imports an exported document as it is, or under the name typed", async () => {
+      let imported = false;
+      const { api, calls } = fakeApi({
+        "GET /sites": () => (imported ? [SITE, IMPORTED.site] : [SITE]),
+        "POST /sites/import": () => ((imported = true), IMPORTED),
+      });
+      render(Sites, { api });
+      await choose(JSON.stringify(DOCUMENT));
+
+      expect(await screen.findByRole("status")).toHaveTextContent(/^Imported Barn\.$/);
+      expect(screen.getByRole("link", { name: "Barn" })).toHaveAttribute("href", "#/sites/9");
+      expect(within(screen.getByRole("region", { name: "Import" })).queryByRole("list")).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([DOCUMENT]);
+      expect(calls.filter((call) => call.method === "GET")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+
+      await choose(JSON.stringify(DOCUMENT), "barn.json", "  Old barn ");
+      await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
+      expect(calls.filter((call) => call.method === "POST")[1]!.body).toEqual({
+        ...DOCUMENT,
+        site: { ...DOCUMENT.site, name: "Old barn" },
+      });
+    });
+
+    it("imports the prototype's data file, listing what it could not carry over", async () => {
+      const report = ["K6: its phase \u201c?\u201d is not one of L1, L2, L3 or 3-phase; it was left unset.", "Rows have no names here."];
+      const { api, calls } = fakeApi({
+        "GET /sites": [SITE],
+        "POST /sites/import/prototype": { ...IMPORTED, report },
+      });
+      render(Sites, { api });
+      const text = 'window.METERKAST_DATA = {"circuits": []};';
+      await choose(text, "data.js");
+
+      expect(await screen.findByRole("status")).toHaveTextContent(/What could not be carried over/);
+      const listed = within(screen.getByRole("region", { name: "Import" })).getAllByRole("listitem");
+      expect(listed.map((item) => item.textContent)).toEqual(report);
+      await choose(text, "data.js", "Cottage");
+      await waitFor(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
+      expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([
+        { text },
+        { text, name: "Cottage" },
+      ]);
+    });
+
+    it("sends what is not a JSON object as a data file, and says why a file was refused", async () => {
+      const { api, calls } = fakeApi({
+        "GET /sites": [SITE],
+        "POST /sites/import/prototype": refuse(422, "prototype_unreadable"),
+      });
+      render(Sites, { api });
+      for (const text of ["[]", "null"]) {
+        await choose(text);
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "The file was not imported: That is neither a fusebox export nor the prototype's data file, or it is damaged.",
+        );
+      }
+      expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([{ text: "[]" }, { text: "null" }]);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("imports nothing until a file is chosen", async () => {
+      const { api, calls } = fakeApi({ "GET /sites": [SITE] });
+      render(Sites, { api });
+      await screen.findByRole("link", { name: "Farmhouse" });
+      expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+      await fireEvent.submit(screen.getByRole("button", { name: "Import" }).closest("form")!);
+      expect(calls.some((call) => call.method === "POST")).toBe(false);
+    });
   });
 });

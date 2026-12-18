@@ -26,6 +26,8 @@ export type DeviceIn = Schemas["DeviceIn"];
 export type NodeIn = Schemas["NodeIn"];
 export type Change = Schemas["ChangeOut"];
 export type Template = Schemas["TemplateOut"];
+export type SiteDocument = Schemas["SiteDocument"];
+export type ImportResult = Schemas["ImportResult"];
 
 /** How many changes a page of a site's history holds. */
 export const CHANGES_PAGE = 50;
@@ -67,6 +69,13 @@ export class Api extends ApiClient {
   /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
   updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
+  /** The whole site as a document, which imports as a copy of it. */
+  exportSite = (id: number) => this.request<SiteDocument>("GET", `/sites/${id}/export`);
+  /** A new site from an exported document. */
+  importSite = (document: SiteDocument) => this.request<ImportResult>("POST", "/sites/import", document);
+  /** A new site from the prototype's data file, by its text; the API names it when `name` is left out. */
+  importPrototype = (text: string, name?: string) =>
+    this.request<ImportResult>("POST", "/sites/import/prototype", name ? { text, name } : { text });
   /** A site's changes, newest first, CHANGES_PAGE at a time: the next page is those before the last one's id. */
   changes = (siteId: number, before?: number) =>
     this.request<Change[]>("GET", `/sites/${siteId}/changes?limit=${CHANGES_PAGE}${before === undefined ? "" : `&before=${before}`}`);
