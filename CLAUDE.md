@@ -180,7 +180,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   from the site as the change before left it, so two fields changed in quick succession both
   stick. A change relative to where a record stands (a move, a new supply keeping the phase
   map, a swap of phases) is a function of the record when its turn comes (`Change`), never of
-  the record as it was when the control changed.
+  the record as it was when the control changed. A change whose fetch after it fails is still made, and
+  answers as made; the page then says the site could not be fetched, and holds every change
+  back without sending it (`SiteEditor.stale`) until "Fetch it again" succeeds.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead).

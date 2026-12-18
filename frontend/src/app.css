@@ -88,6 +88,15 @@ details.card > summary h2 {
   margin: 0;
 }
 
+.editor-alert.stale p {
+  margin: 0 0 0.5rem;
+}
+
+/* The editing parts of the site page, wrapped only to be held out of reach together. */
+.held {
+  display: contents;
+}
+
 @media (min-width: 64rem) {
   .editor {
     grid-template-columns: minmax(0, 1fr) 22rem;

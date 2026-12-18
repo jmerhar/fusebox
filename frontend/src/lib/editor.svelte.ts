@@ -48,13 +48,9 @@ export class SiteEditor {
   selection = $state<Selection>(null);
   /** Why the last action failed, as a sentence; empty when it did not. */
   error = $state("");
-  /** How many changes are waiting their turn or on their way to the API. */
+  /** How many changes, or fetches after a failed one, are waiting their turn or on their way. */
   private pending = $state(0);
-  /**
-   * The last change started. Each waits for the one before it to finish, site fetched again,
-   * so each builds its body from what the one before left: two fields changed in quick
-   * succession both stick, and answers cannot arrive out of order.
-   */
+  /** The last task started, which the next waits for (`turn`). */
   private queue: Promise<void> = Promise.resolve();
   /** What the last undo reverted, in words; empty after any other action. */
   notice = $state("");
@@ -79,6 +75,13 @@ export class SiteEditor {
     return this.pending > 0;
   }
 
+  /**
+   * Why the site could not be fetched again after a change, as a sentence; empty when it was.
+   * While it is not empty the editor's copy may be out of date, so every change is refused
+   * without being sent until `retry` fetches the site.
+   */
+  stale = $state("");
+
   /** Fetch the site, or say why it could not be fetched. */
   async load(): Promise<void> {
     try {
@@ -91,41 +94,66 @@ export class SiteEditor {
   /**
    * Fetch the site again. A selection whose device, row or panel has gone selects nothing in
    * the drawing and shows nothing in the inspector, and ids are never reused, so it is left.
+   * A failure is said in `stale`, which holds back every change until a fetch succeeds.
    */
   private async reload(): Promise<void> {
-    this.site = await this.api.site(this.id);
+    try {
+      this.site = await this.api.site(this.id);
+      this.stale = "";
+    } catch (failure) {
+      this.stale = errorMessage(failure);
+    }
+  }
+
+  /** Fetch the site again after a fetch failed, once the changes before it are done. */
+  retry(): Promise<void> {
+    return this.turn(() => this.reload());
+  }
+
+  /**
+   * Run `task` once the tasks before it are done. Each waits for the one before it to finish,
+   * site fetched again, so each builds its body from what the one before left: two fields
+   * changed in quick succession both stick, and answers cannot arrive out of order.
+   */
+  private async turn<T>(task: () => Promise<T>): Promise<T> {
+    // With nothing before it, a task starts at once rather than a turn of the event loop later.
+    const before = this.pending > 0 ? this.queue : null;
+    this.pending++;
+    let finished!: () => void;
+    this.queue = new Promise((resolve) => (finished = resolve));
+    if (before) await before;
+    try {
+      return await task();
+    } finally {
+      this.pending--;
+      finished();
+    }
   }
 
   /**
    * Make a change once the changes before it are done, then fetch the site, so every derived
    * value shown is the API's. A refused change is said in `error`; one refused because the site
    * changed meanwhile, because what it changes is gone, or because an order does not match,
-   * fetches the site too, so a retry starts from what is there. Answers the change's own
-   * answer, or undefined when it failed.
+   * fetches the site too, so a retry starts from what is there. A change made whose fetch
+   * fails is still made: it answers as made, and `stale` says the site could not be fetched.
+   * Answers the change's own answer, or undefined when it was refused or held back.
    */
   async run<T>(change: () => Promise<T>): Promise<T | undefined> {
-    // With nothing before it, a change starts at once rather than a turn of the event loop later.
-    const before = this.pending > 0 ? this.queue : null;
-    this.pending++;
-    let finished!: () => void;
-    this.queue = new Promise((resolve) => (finished = resolve));
-    if (before) await before;
-    this.error = "";
-    this.notice = "";
-    try {
-      const answer = await change();
+    return this.turn(async () => {
+      this.error = "";
+      this.notice = "";
+      if (this.stale) return undefined;
+      let answer: T;
+      try {
+        answer = await change();
+      } catch (failure) {
+        this.error = errorMessage(failure);
+        if (failure instanceof ApiError && (STALE.includes(failure.message) || failure.status === 404)) await this.reload();
+        return undefined;
+      }
       await this.reload();
       return answer;
-    } catch (failure) {
-      this.error = errorMessage(failure);
-      if (failure instanceof ApiError && (STALE.includes(failure.message) || failure.status === 404)) {
-        await this.reload().catch(() => undefined);
-      }
-      return undefined;
-    } finally {
-      this.pending--;
-      finished();
-    }
+    });
   }
 
   /** Revert the site's newest batch of changes, and say what it reverted. */

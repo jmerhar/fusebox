@@ -257,7 +257,57 @@ describe("Editing a device", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "1 Kitchen" }));
     await settle();
     await enter("Name", "Cooker");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.map((alert) => alert.textContent)).toEqual([
+      expect.stringContaining("Someone else changed this site meanwhile"),
+      expect.stringContaining("The site could not be fetched again"),
+    ]);
+  });
+
+  it("keeps a change made when fetching the site after it fails, and holds back the next until a fetch succeeds", async () => {
+    let failing = false;
+    const state = { site: SITE_DETAIL };
+    const fake = fakeApi({
+      "GET /sites/3": () => (failing ? refuse(500, "boom") : state.site),
+      "PUT /devices/21": (body: unknown) => {
+        state.site = changed(state.site, 21, body as Partial<Device>);
+        failing = true;
+        return state.site.devices[1];
+      },
+    });
+    const writes = () => fake.calls.filter((call) => call.method !== "GET");
+    render(Site, { api: fake.api, id: 3 });
+    await fireEvent.click(await screen.findByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    await enter("Name", "Cooker");
+
+    // Made, so not refused: only the failed fetch is said, and the field keeps what was saved.
+    const [alert] = await screen.findAllByRole("alert");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(alert).toHaveTextContent("The site could not be fetched again, so what is shown may be out of date");
+    expect(alert).toHaveTextContent("Something went wrong (boom).");
+    expect(field("Name").value).toBe("Cooker");
+    const held = document.querySelector(".held") as HTMLElement;
+    expect(held.inert).toBe(true);
+
+    // The copy may be out of date, so the next change is not sent, and its field goes back.
+    await enter("Rating", "B20");
+    expect(writes()).toHaveLength(1);
+    await waitFor(() => expect(field("Rating").value).toBe("B16"));
+
+    // A fetch that fails again keeps it held; one that succeeds lets editing go on.
+    await fireEvent.click(within(alert!).getByRole("button", { name: "Fetch it again" }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("The site could not be fetched again");
+    failing = false;
+    await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Fetch it again" }));
+    await settle();
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(held.inert).toBe(false);
+    expect(await screen.findByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+    await enter("Rating", "B20");
+    expect(writes()[1]!.body).toMatchObject({ name: "Cooker", rating: "B20" });
+    expect(state.site.devices[1]).toMatchObject({ name: "Cooker", rating: "B20" });
   });
 });
 

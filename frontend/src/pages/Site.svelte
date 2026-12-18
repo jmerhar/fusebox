@@ -36,26 +36,35 @@
 
 <p><a href="#/">All sites</a></p>
 {#if editor.error}<p role="alert" class="alert bad editor-alert">{editor.error}</p>{/if}
+{#if editor.stale}
+  <div role="alert" class="alert bad editor-alert stale">
+    <p>The site could not be fetched again, so what is shown may be out of date, and nothing can be changed until it is: {editor.stale}</p>
+    <button type="button" class="secondary small" onclick={() => editor.retry()}>Fetch it again</button>
+  </div>
+{/if}
 <p role="status" class="editor-alert" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
 {#if editor.site}
   {@const site = editor.site}
-  <div class="site-head">
-    <h1>{site.name}</h1>
-    <button type="button" class="secondary" disabled={editor.busy} onclick={() => editor.undo()}>Undo</button>
-  </div>
-  <p class="muted">Phases {site.phase_names.join(", ")}</p>
-  <div class="editor" aria-busy={editor.busy}>
-    <div class="board">
-      <Drawing {editor} />
-      <form class="add" onsubmit={addPanel}>
-        <label>New panel<input bind:value={panelName} required maxlength="100" placeholder="Name" /></label>
-        <button type="submit" disabled={editor.busy}>Add</button>
-      </form>
+  <!-- Out of reach while the site could not be fetched again, as its changes would be refused. -->
+  <div class="held" inert={editor.stale !== ""}>
+    <div class="site-head">
+      <h1>{site.name}</h1>
+      <button type="button" class="secondary" disabled={editor.busy} onclick={() => editor.undo()}>Undo</button>
     </div>
-    <Inspector {editor} />
+    <p class="muted">Phases {site.phase_names.join(", ")}</p>
+    <div class="editor" aria-busy={editor.busy}>
+      <div class="board">
+        <Drawing {editor} />
+        <form class="add" onsubmit={addPanel}>
+          <label>New panel<input bind:value={panelName} required maxlength="100" placeholder="Name" /></label>
+          <button type="submit" disabled={editor.busy}>Add</button>
+        </form>
+      </div>
+      <Inspector {editor} />
+    </div>
+    <CircuitTable {editor} />
+    <Nodes {editor} />
+    <SiteSettings {editor} />
   </div>
-  <CircuitTable {editor} />
-  <Nodes {editor} />
-  <SiteSettings {editor} />
   <History {editor} />
 {/if}
