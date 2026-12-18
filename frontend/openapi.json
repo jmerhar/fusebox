@@ -1550,6 +1550,28 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PrototypeIn": {
+        "description": "The prototype's data file, as text, and the name of the site to make from it.",
+        "properties": {
+          "name": {
+            "default": "Imported site",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PrototypeIn",
+        "type": "object"
+      },
       "RowDocument": {
         "additionalProperties": false,
         "description": "A row, with its devices from left to right.",
@@ -3631,6 +3653,48 @@
           }
         },
         "summary": "Import Document",
+        "tags": [
+          "exchange"
+        ]
+      }
+    },
+    "/api/sites/import/prototype": {
+      "post": {
+        "description": "Make a new site from the single-page prototype's data file, with a report of what it\ncould not carry over; 422 ``prototype_unreadable`` for a file that is not one.",
+        "operationId": "import_prototype_api_sites_import_prototype_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrototypeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Prototype",
         "tags": [
           "exchange"
         ]

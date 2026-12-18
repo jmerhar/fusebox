@@ -1,0 +1,437 @@
+"""The single-page prototype's data file, read into a site document with a report of what it
+could not carry over.
+
+The file is ``window.METERKAST_DATA = {...};``: JavaScript, but the object is JSON, so it is
+read as JSON between the assignment and the final semicolon and never run. It holds the
+circuits (``id``, ``current``, ``name``, ``details``, ``device``, ``prot``, ``phase``) and the
+layout (``cfg.rows``, each a panel's rail with its label height ``h`` and its ``cells``: circuit
+ids left to right, ``*n`` for a span of n modules and ``_`` or ``-`` for an empty module).
+
+Panels come from the rows' distinct ``panel`` values, in order; a row's modules are the sum of
+its cells' spans. A device's kind, rating, poles and sensitivity are guessed from its device
+text, its phase taken from ``phase``, and its supply from ``prot`` when that names one of the
+file's RCDs ("RCD 2"). Its label is the circuit's id unless the panel's numbering gives it the
+same. Anything else is left for the owner to set in the editor, and said in the report.
+"""
+
+import json
+import re
+from types import SimpleNamespace
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic.fields import FieldInfo
+
+from ..models import DEFAULT_PHASE_NAMES
+from ..topology import THREE_PHASE, Topology
+from ..validation import Invalid
+from .document import FORMAT, VERSION, SiteDocument
+from .schemas import DeviceFields, PanelFields, RowFields
+
+#: What precedes the object in the file.
+ASSIGNMENT = re.compile(r"window\.METERKAST_DATA\s*=\s*")
+#: A cell: a circuit's id, and its span after a star.
+SPAN = re.compile(r"^(.*?)\s*\*\s*(\d+)$")
+#: The cells that leave a module empty.
+GAPS = frozenset({"_", "-"})
+#: An RCD's id in the prototype, "RCD 2", and the same at the start of ``prot``.
+RCD_ID = re.compile(r"^RCD\s*(\d+)$", re.IGNORECASE)
+RCD_PROT = re.compile(r"^RCD\s*(\d+)", re.IGNORECASE)
+#: A breaker's curve and rating ("B16"), a plain current ("40 A"), a sensitivity ("30 mA"), and
+#: a number of poles ("4-pole", "3P").
+CURVE = re.compile(r"\b([BCD])\s?(\d{1,2})\b")
+AMPS = re.compile(r"\b(\d+)\s?A\b")
+MILLIAMPS = re.compile(r"\b(\d+)\s?mA\b", re.IGNORECASE)
+POLES = re.compile(r"\b([1-4])\s?-?\s?pole\b|\b([1-4])P\b", re.IGNORECASE)
+#: Text the prototype writes for "nothing here".
+NOTHING = frozenset({"", "-"})
+NO_LABEL = "(no label)"
+#: How the report names the fields whose text it cuts to fit.
+FIELD_WORDS = {"label": "label", "name": "name", "details": "details", "make_model": "device text"}
+
+
+class Lenient(BaseModel):
+    """A part of the prototype's file, whose fields the prototype may have left out; fields
+    it added later are ignored."""
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class Circuit(Lenient):
+    """One of the file's circuits."""
+
+    id: str
+    current: str = ""
+    name: str = ""
+    details: str = ""
+    device: str = ""
+    prot: str = ""
+    phase: str = ""
+
+
+class RowLayout(Lenient):
+    """One rail of a panel, its label height in millimetres, and its cells."""
+
+    panel: str = ""
+    name: str = ""
+    h: float = RowFields.model_fields["label_height_mm"].default
+    cells: str = ""
+    print: bool = True
+
+
+class Config(Lenient):
+    """The file's layout and settings."""
+
+    rows: list[RowLayout] = []
+    mw: float = PanelFields.model_fields["module_width_mm"].default
+    details: bool = True
+    warn: bool = False
+    offX: float = 0  # noqa: N815 - the file's own name
+    offY: float = 0  # noqa: N815 - the file's own name
+    colors: dict[str, str] = {}
+
+
+class Prototype(Lenient):
+    """The whole file."""
+
+    circuits: list[Circuit] = []
+    cfg: Config = Config()
+
+
+def parse(text: str) -> Prototype:
+    """The file's data; ``prototype_unreadable`` when it is not the prototype's data file, with
+    where it is broken when that can be said."""
+    assignment = ASSIGNMENT.search(text)
+    if assignment is None:
+        raise Invalid("prototype_unreadable")
+    literal = text[assignment.end() :].rstrip()
+    literal = literal.removesuffix(";")
+    try:
+        data = json.loads(literal)
+    except json.JSONDecodeError as failure:
+        line = text[: assignment.end()].count("\n") + failure.lineno
+        raise Invalid("prototype_unreadable", at=("line", line)) from None
+    try:
+        return Prototype.model_validate(data)
+    except ValidationError as failure:
+        raise Invalid("prototype_unreadable", at=failure.errors()[0]["loc"]) from None
+
+
+def cells(text: str) -> list[tuple[str, int]]:
+    """A row's cells as (id, span), as the prototype reads them: a span of at least 1."""
+    parsed = []
+    for cell in (part.strip() for part in text.split(",")):
+        if not cell:
+            continue
+        spanned = SPAN.match(cell)
+        if spanned:
+            parsed.append((spanned.group(1).strip(), max(1, int(spanned.group(2)))))
+        else:
+            parsed.append((cell, 1))
+    return parsed
+
+
+def guess_kind(ident: str, device: str) -> str:
+    """The kind of device the circuit's id and device text suggest: an RCBO when the text says
+    so or names both a curve and a sensitivity; an RCD when its id or text says so or it has a
+    sensitivity without a curve; a surge protector, a meter or an isolator by name; otherwise a
+    breaker."""
+    text = device.casefold()
+    if "rcbo" in text:
+        return "rcbo"
+    if RCD_ID.match(ident.strip()) or re.search(r"\b(rcd|rccb)\b", text):
+        return "rcd"
+    if MILLIAMPS.search(device):
+        return "rcbo" if CURVE.search(device) else "rcd"
+    if re.search(r"\b(spd|surge)\b", text):
+        return "spd"
+    if "shelly" in text or "meter" in text:
+        return "meter"
+    if "switch" in text or "isolator" in text:
+        return "isolator"
+    return "breaker"
+
+
+def rating(device: str) -> str:
+    """The rating in the device text, as the prototype prints it: "B16", else "40 A"."""
+    curve = CURVE.search(device)
+    if curve:
+        return curve.group(1) + curve.group(2)
+    amps = AMPS.search(device)
+    return f"{amps.group(1)} A" if amps else ""
+
+
+def poles(device: str) -> int:
+    """The number of poles the device text gives, 1 when it gives none."""
+    found = POLES.search(device)
+    return int(found.group(1) or found.group(2)) if found else 1
+
+
+def usable(model: type[BaseModel], field: str, value: object) -> bool:
+    """Whether ``model`` takes ``value`` for ``field``, within the field's limits."""
+    try:
+        model.__pydantic_validator__.validate_assignment(model.model_construct(), field, value)
+    except ValidationError:
+        return False
+    return True
+
+
+def max_length(field: FieldInfo) -> int:
+    """The longest text ``field`` takes."""
+    return next(rule.max_length for rule in field.metadata if hasattr(rule, "max_length"))
+
+
+def rcd_number(text: str, pattern: re.Pattern[str]) -> int | None:
+    """The RCD number ``pattern`` finds in ``text``, or None."""
+    found = pattern.match(text.strip())
+    return int(found.group(1)) if found else None
+
+
+class Mapper:
+    """Builds the document for one file, noting in ``report`` what it cannot carry over."""
+
+    def __init__(self, data: Prototype, name: str) -> None:
+        self.data = data
+        self.name = name
+        self.report: list[str] = []
+        self.devices = 0
+        self.circuits: dict[str, Circuit] = {}
+        for circuit in data.circuits:
+            folded = circuit.id.strip().casefold()
+            if folded in self.circuits:
+                self.report.append(
+                    f"Circuit {circuit.id} appears twice; the second was not imported."
+                )
+            else:
+                self.circuits[folded] = circuit
+
+    def cut(self, whose: str, field: str, text: str, model: type[BaseModel] = DeviceFields) -> str:
+        """``text``, cut to what ``model``'s ``field`` takes, noting it when it was longer."""
+        limit = max_length(model.model_fields[field])
+        if len(text) <= limit:
+            return text
+        words = FIELD_WORDS.get(field, field)
+        self.report.append(f"{whose}: its {words} was cut to {limit} characters.")
+        return text[:limit]
+
+    def document(self) -> SiteDocument:
+        """The site document for the file."""
+        placed: dict[str, dict[str, Any]] = {}
+        panels: dict[str, list[dict[str, Any]]] = {}
+        named_rows = False
+        for index, layout in enumerate(self.data.cfg.rows, 1):
+            named_rows = named_rows or bool(layout.name.strip())
+            panels.setdefault(layout.panel.strip(), []).append(self.row(index, layout, placed))
+        if named_rows:
+            self.report.append(
+                "Rows have no names here; the names of the file's rows were not kept."
+            )
+        for folded, circuit in self.circuits.items():
+            if folded not in placed:
+                self.report.append(f"{circuit.id} is on no row, so it was not imported.")
+        self.supplies(placed)
+        self.settings(placed)
+        width = self.module_width()
+        document = {
+            "format": FORMAT,
+            "version": VERSION,
+            "site": {
+                "name": self.name,
+                "phase_names": list(DEFAULT_PHASE_NAMES),
+                "show_details": self.data.cfg.details,
+            },
+            "panels": [
+                {
+                    "name": self.cut(f"Panel {name}", "name", name, PanelFields)
+                    if name
+                    else "Panel",
+                    "module_width_mm": width,
+                    "rows": rows,
+                }
+                for name, rows in panels.items()
+            ],
+        }
+        self.unnumber(document)
+        try:
+            return SiteDocument.model_validate(document)
+        except ValidationError as failure:
+            raise Invalid("prototype_unreadable", at=failure.errors()[0]["loc"]) from None
+
+    def module_width(self) -> float:
+        """The module width the file gives, if it is one the API takes."""
+        width = self.data.cfg.mw
+        if usable(PanelFields, "module_width_mm", width):
+            return width
+        default = PanelFields.model_fields["module_width_mm"].default
+        self.report.append(f"The module width {width} mm is not usable; panels have {default} mm.")
+        return default
+
+    def row(self, index: int, layout: RowLayout, placed: dict[str, dict[str, Any]]) -> dict:
+        """One row of the document, with the devices its cells place, noting each cell that
+        names no circuit or one already placed."""
+        devices = []
+        position = 0
+        for ident, span in cells(layout.cells):
+            folded = ident.casefold()
+            circuit = self.circuits.get(folded)
+            if ident in GAPS:
+                pass
+            elif circuit is None:
+                self.report.append(
+                    f"Row {index}: {ident} is not one of the file's circuits; "
+                    "its place was left empty."
+                )
+            elif folded in placed:
+                self.report.append(
+                    f"Row {index}: {circuit.id} is placed twice; the second place was left empty."
+                )
+            else:
+                device = self.device(circuit, position, span)
+                placed[folded] = device
+                devices.append(device)
+            position += span
+        height = layout.h
+        if not usable(RowFields, "label_height_mm", height):
+            height = RowFields.model_fields["label_height_mm"].default
+            self.report.append(
+                f"Row {index}: the label height {layout.h} mm is not usable; it has {height} mm."
+            )
+        return {
+            "modules": max(position, 1),
+            "label_height_mm": height,
+            "print": layout.print,
+            "devices": devices,
+        }
+
+    def device(self, circuit: Circuit, position: int, span: int) -> dict[str, Any]:
+        """A circuit as a device at ``position``, its kind, rating, poles and sensitivity
+        guessed from its device text, and its phase from ``phase``."""
+        ident = circuit.id.strip()
+        text = circuit.device.strip()
+        kind = guess_kind(ident, text)
+        name = circuit.name.strip()
+        current = circuit.current.strip()
+        if not name and current.casefold() != NO_LABEL:
+            name = current[:1].upper() + current[1:]
+        elif current and current.casefold() not in {NO_LABEL, name.casefold()}:
+            self.report.append(f"{ident}: its old label text, “{current}”, was not kept.")
+        details = circuit.details.strip()
+        if details.casefold() == name.casefold():
+            details = ""
+        sensitivity = MILLIAMPS.search(text) if kind in {"rcd", "rcbo"} else None
+        self.devices += 1
+        return {
+            "key": f"d{self.devices}",
+            "position": position,
+            "span": span,
+            "kind": kind,
+            "poles": poles(text),
+            "rating": rating(text),
+            "sensitivity_ma": int(sensitivity.group(1)) if sensitivity else None,
+            "make_model": self.cut(ident, "make_model", text),
+            "label": self.cut(ident, "label", ident),
+            "name": self.cut(ident, "name", name),
+            "details": self.cut(ident, "details", details),
+            "phase": self.phase(ident, circuit.phase.strip()),
+            "_circuit": circuit,
+        }
+
+    def phase(self, ident: str, phase: str) -> str | None:
+        """The circuit's phase as one of the site's, or None, noting a phase it cannot place."""
+        for known in [*DEFAULT_PHASE_NAMES, THREE_PHASE]:
+            if phase.casefold() == known.casefold():
+                return known
+        if phase not in NOTHING:
+            self.report.append(
+                f"{ident}: its phase “{phase}” is not one of L1, L2, L3 or 3-phase; "
+                "it was left unset."
+            )
+        return None
+
+    def supplies(self, placed: dict[str, dict[str, Any]]) -> None:
+        """Feed each device from the RCD its ``prot`` names, noting any other protection it
+        names that is not its own."""
+        rcds = {}
+        for device in placed.values():
+            number = rcd_number(device["_circuit"].id, RCD_ID)
+            if number is not None:
+                rcds.setdefault(number, device)
+        for device in placed.values():
+            circuit: Circuit = device["_circuit"]
+            prot = re.sub(r"\(.*?\)", "", circuit.prot).strip()
+            number = rcd_number(prot, RCD_PROT)
+            supply = rcds.get(number) if number is not None else None
+            if supply is not None and supply is not device:
+                device["supply"] = supply["key"]
+            elif prot in NOTHING or (
+                prot.casefold().startswith("own") and device["kind"] == "rcbo"
+            ):
+                pass
+            else:
+                self.report.append(
+                    f"{circuit.id}: protected by “{circuit.prot}”, which is not another "
+                    "of the file's RCDs; set what it is fed from in the editor."
+                )
+
+    def settings(self, placed: dict[str, dict[str, Any]]) -> None:
+        """Carry the RCDs' colours over, the "Own RCD" colour to every RCBO, and note the
+        settings and colours that have no place here."""
+        by_number = {}
+        for device in placed.values():
+            number = rcd_number(device["_circuit"].id, RCD_ID)
+            if number is not None and device["kind"] == "rcd":
+                by_number[number] = device
+        for group, colour in self.data.cfg.colors.items():
+            number = rcd_number(group, RCD_ID)
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
+                self.report.append(
+                    f"The colour of {group}, “{colour}”, is not a colour as #rrggbb; "
+                    "it was not kept."
+                )
+            elif number is not None and number in by_number:
+                by_number[number]["colour"] = colour
+            elif group.strip().casefold() == "own rcd":
+                for device in placed.values():
+                    if device["kind"] == "rcbo":
+                        device["colour"] = colour
+            else:
+                self.report.append(f"The colour of {group} has no RCD to go on; it was not kept.")
+        if self.data.cfg.warn:
+            self.report.append(
+                "The warning sticker is not a setting here: panels get it when a power source "
+                "is connected behind them, so add the sources as supply equipment."
+            )
+        if self.data.cfg.offX or self.data.cfg.offY:
+            self.report.append("The printer offset was not kept; set it again when printing.")
+
+    def unnumber(self, document: dict[str, Any]) -> None:
+        """Drop each label the panel's numbering gives the device anyway, so it keeps its
+        number if the panel changes; and the working fields."""
+        panels, rows, devices = [], [], []
+        for p, panel in enumerate(document["panels"]):
+            panels.append(SimpleNamespace(id=p, position=p, numbering="sequential"))
+            for r, row in enumerate(panel["rows"]):
+                row_id = len(rows)
+                rows.append(
+                    SimpleNamespace(id=row_id, panel_id=p, position=r, modules=row["modules"])
+                )
+                for device in row["devices"]:
+                    item = SimpleNamespace(
+                        id=len(devices),
+                        row_id=row_id,
+                        position=device["position"],
+                        kind=device["kind"],
+                    )
+                    devices.append((device, item))
+        topology = Topology(DEFAULT_PHASE_NAMES, panels, rows, (item for _, item in devices), ())
+        for device, item in devices:
+            if topology.number(item.id) == device["label"]:
+                device["label"] = None
+            del device["_circuit"]
+
+
+def read_prototype(text: str, name: str) -> tuple[SiteDocument, list[str]]:
+    """The prototype's data file as a document for a site called ``name``, and the report of
+    what it could not carry over."""
+    mapper = Mapper(parse(text), name)
+    return mapper.document(), mapper.report

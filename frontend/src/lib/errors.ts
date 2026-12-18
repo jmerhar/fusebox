@@ -38,6 +38,7 @@ const BY_CODE: Record<string, string> = {
   field_not_for_kind: "That kind of device does not take some of those details.",
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
+  prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",
   invalid: "Some of that is not valid.",
 };
 

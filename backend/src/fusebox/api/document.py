@@ -90,6 +90,15 @@ class SiteDocument(Strict):
     nodes: list[NodeDocument] = Field(default_factory=list, max_length=500)
 
 
+class PrototypeIn(BaseModel):
+    """The prototype's data file, as text, and the name of the site to make from it."""
+
+    text: str = Field(max_length=2_000_000)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] = (
+        "Imported site"
+    )
+
+
 class ImportResult(BaseModel):
     """The site an import made, and what it could not carry over, one sentence each."""
 

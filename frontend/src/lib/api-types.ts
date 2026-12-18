@@ -488,6 +488,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/import/prototype": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Prototype
+         * @description Make a new site from the single-page prototype's data file, with a report of what it
+         *     could not carry over; 422 ``prototype_unreadable`` for a file that is not one.
+         */
+        post: operations["import_prototype_api_sites_import_prototype_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}": {
         parameters: {
             query?: never;
@@ -1264,6 +1285,19 @@ export interface components {
             current: string;
             /** New */
             new: string;
+        };
+        /**
+         * PrototypeIn
+         * @description The prototype's data file, as text, and the name of the site to make from it.
+         */
+        PrototypeIn: {
+            /**
+             * Name
+             * @default Imported site
+             */
+            name: string;
+            /** Text */
+            text: string;
         };
         /**
          * RowDocument
@@ -2512,6 +2546,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SiteDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_prototype_api_sites_import_prototype_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrototypeIn"];
             };
         };
         responses: {

@@ -1,0 +1,379 @@
+"""The single-page prototype's data file imported as a site: on a made-up cottage in the file's
+shape, every circuit placed where its cells say, the guesses made from the device text, the
+supply links its RCDs give, and the report of what could not be carried over."""
+
+import json
+from pathlib import Path
+
+import pytest
+from helpers import ok
+from test_exchange import counts
+
+from fusebox.api.prototype import cells, guess_kind, poles, rating
+
+#: The made-up cottage, in the shape of the prototype's data.js.
+COTTAGE = (Path(__file__).parent / "fixtures" / "example-cottage.js").read_text()
+
+
+def data_file(circuits: list[dict], rows: list[dict], **settings) -> str:
+    """A data file in the prototype's shape holding ``circuits`` and ``rows``."""
+    body = {"circuits": circuits, "cfg": {"rows": rows, **settings}}
+    return f"window.METERKAST_DATA = {json.dumps(body, indent=2)};\n"
+
+
+def circuit(ident: str, device: str = "Brightline MB-1 B16", **fields) -> dict:
+    """A circuit of the prototype's file."""
+    return {"id": ident, "device": device, **fields}
+
+
+async def import_file(client, text: str, **fields) -> dict:
+    """Import a data file and return the import's answer."""
+    body = {"text": text, **fields}
+    return await ok(client.post("/api/sites/import/prototype", json=body), 201)
+
+
+async def imported_site(client, text: str, **fields) -> tuple[dict, list[str]]:
+    """The whole site a data file imports as, and the import's report."""
+    answer = await import_file(client, text, **fields)
+    return await ok(client.get(f"/api/sites/{answer['site']['id']}")), answer["report"]
+
+
+def by_name(site: dict) -> dict[str, dict]:
+    """A site's devices by what their label says, each with ``where`` it is: its panel's name,
+    its row's index there, its position and its span."""
+    rows = {
+        row["id"]: (panel["name"], index)
+        for panel in site["panels"]
+        for index, row in enumerate(panel["rows"])
+    }
+    return {
+        device["display_label"]: {
+            **device,
+            "where": (*rows[device["row_id"]], device["position"], device["span"]),
+        }
+        for device in site["devices"]
+    }
+
+
+@pytest.fixture
+async def cottage(client, user) -> tuple[dict, list[str]]:
+    """The made-up cottage imported, and the import's report."""
+    return await imported_site(client, COTTAGE, name="Example Cottage")
+
+
+class TestCottage:
+    async def test_panels_and_rows_come_from_the_layout(self, cottage) -> None:
+        site, _ = cottage
+        assert site["name"] == "Example Cottage"
+        assert site["show_details"] is False
+        kitchen, shed = site["panels"]
+        assert (kitchen["name"], shed["name"]) == ("Kitchen", "Shed")
+        assert {panel["module_width_mm"] for panel in site["panels"]} == {18.0}
+        assert [
+            (row["modules"], row["label_height_mm"], row["print"])
+            for panel in site["panels"]
+            for row in panel["rows"]
+        ] == [(11, 50.0, True), (14, 40.0, False), (11, 30.0, True)]
+
+    async def test_every_circuit_is_placed_where_its_cells_say(self, cottage) -> None:
+        site, _ = cottage
+        devices = by_name(site)
+        assert {label: device["where"] for label, device in devices.items()} == {
+            "K1": ("Kitchen", 0, 0, 1),
+            "K2": ("Kitchen", 0, 1, 1),
+            "K3": ("Kitchen", 0, 2, 1),
+            "K4": ("Kitchen", 0, 3, 3),
+            "K5": ("Kitchen", 0, 7, 2),
+            "K6": ("Kitchen", 0, 9, 2),
+            "RCD 1": ("Kitchen", 1, 0, 2),
+            "RCD 2": ("Kitchen", 1, 2, 4),
+            "SW": ("Kitchen", 1, 7, 4),
+            "EM": ("Kitchen", 1, 11, 1),
+            "RCD 3": ("Shed", 0, 0, 4),
+            "1": ("Shed", 0, 4, 1),
+            "S1": ("Shed", 0, 5, 1),
+            "S2": ("Shed", 0, 6, 1),
+            "S3": ("Shed", 0, 7, 1),
+            "SPD": ("Shed", 0, 8, 2),
+            "PATH-LIGHTS-NORTH-SI": ("Shed", 0, 10, 1),
+        }
+
+    async def test_kinds_ratings_poles_and_sensitivities_are_guessed(self, cottage) -> None:
+        devices = by_name(cottage[0])
+        guessed = {
+            label: (device["kind"], device["rating"], device["poles"], device["sensitivity_ma"])
+            for label, device in devices.items()
+        }
+        assert guessed == {
+            "K1": ("breaker", "B20", 1, None),
+            "K2": ("breaker", "B16", 1, None),
+            "K3": ("breaker", "C10", 1, None),
+            "K4": ("breaker", "C20", 3, None),
+            "K5": ("rcbo", "B16", 1, 30),
+            "K6": ("rcbo", "C16", 1, 30),
+            "RCD 1": ("rcd", "40 A", 1, 30),
+            "RCD 2": ("rcd", "63 A", 4, 30),
+            "SW": ("isolator", "63 A", 4, None),
+            "EM": ("meter", "", 1, None),
+            "RCD 3": ("rcd", "40 A", 4, 300),
+            "1": ("breaker", "B6", 1, None),
+            "S1": ("breaker", "B16", 1, None),
+            "S2": ("breaker", "B6", 1, None),
+            "S3": ("breaker", "B10", 1, None),
+            "SPD": ("spd", "", 1, None),
+            "PATH-LIGHTS-NORTH-SI": ("breaker", "B6", 1, None),
+        }
+        assert devices["K4"]["make_model"] == "Brightline MB-3 C20 3-pole"
+        assert len(devices["S3"]["make_model"]) == 100
+
+    async def test_names_details_and_phases(self, cottage) -> None:
+        devices = by_name(cottage[0])
+        assert (devices["K1"]["name"], devices["K1"]["details"]) == ("Cooker", "")
+        assert (devices["K2"]["name"], devices["K2"]["details"]) == (
+            "Worktop sockets",
+            "Kettle and toaster",
+        )
+        assert devices["RCD 3"]["details"] == "Shed"
+        phases = {label: device["phase"] for label, device in devices.items()}
+        assert phases["K2"] == "L1"
+        assert phases["K4"] == "3-phase"
+        assert phases["K6"] is phases["EM"] is phases["S3"] is None
+
+    async def test_supply_links_follow_the_rcds_named(self, cottage) -> None:
+        devices = by_name(cottage[0])
+        ids = {device["id"]: label for label, device in devices.items()}
+        fed_from = {label: ids.get(device["supply_device_id"]) for label, device in devices.items()}
+        assert fed_from == {
+            "K1": "RCD 1",
+            "K2": "RCD 1",
+            "K3": "RCD 2",
+            "K4": "RCD 2",
+            "K5": None,
+            "K6": None,
+            "RCD 1": None,
+            "RCD 2": None,
+            "SW": None,
+            "EM": None,
+            "RCD 3": "RCD 2",
+            "1": "RCD 3",
+            "S1": "RCD 3",
+            "S2": None,
+            "S3": None,
+            "SPD": None,
+            "PATH-LIGHTS-NORTH-SI": "RCD 3",
+        }
+        # So the topology protects what the prototype's colour bands said.
+        assert devices["S1"]["protecting_device_id"] == devices["RCD 3"]["id"]
+        assert devices["K5"]["protecting_device_id"] == devices["K5"]["id"]
+
+    async def test_labels_the_numbering_gives_anyway_are_dropped(self, cottage) -> None:
+        devices = by_name(cottage[0])
+        labels = {label: device["label"] for label, device in devices.items()}
+        # The kitchen's RCDs are its RCD 1 and 2, and the shed's doorbell its first circuit.
+        assert labels["RCD 1"] is labels["RCD 2"] is labels["1"] is None
+        assert (devices["RCD 1"]["number"], devices["1"]["number"]) == ("RCD 1", "1")
+        # The shed's only RCD is its RCD 1 by the numbering, so its own label stays.
+        assert (labels["RCD 3"], devices["RCD 3"]["number"]) == ("RCD 3", "RCD 1")
+        assert (labels["K1"], labels["SW"], labels["S1"]) == ("K1", "SW", "S1")
+
+    async def test_colours_go_on_the_rcds_and_the_rcbos(self, cottage) -> None:
+        devices = by_name(cottage[0])
+        colours = {label: d["colour"] for label, d in devices.items() if d["colour"]}
+        assert colours == {
+            "RCD 1": "#D94F70",
+            "RCD 2": "#3a86ff",
+            "RCD 3": "#8ac926",
+            "K5": "#6a4c93",
+            "K6": "#6a4c93",
+        }
+        assert devices["K2"]["group_colour"] == "#D94F70"
+
+    async def test_the_report_names_everything_left_behind(self, cottage) -> None:
+        assert cottage[1] == [
+            "Circuit k1 appears twice; the second was not imported.",
+            "K3: its old label text, “hall lights”, was not kept.",
+            "K6: its phase “?” is not one of L1, L2, L3 or 3-phase; it was left unset.",
+            "Row 2: Q7 is not one of the file's circuits; its place was left empty.",
+            "Row 2: K1 is placed twice; the second place was left empty.",
+            "S3: its device text was cut to 100 characters.",
+            "PATH-LIGHTS-NORTH-SIDE: its label was cut to 20 characters.",
+            "Rows have no names here; the names of the file's rows were not kept.",
+            "X9 is on no row, so it was not imported.",
+            "S2: protected by “Main fuse”, which is not another of the file's RCDs; set what it "
+            "is fed from in the editor.",
+            "S3: protected by “RCD 9”, which is not another of the file's RCDs; set what it is "
+            "fed from in the editor.",
+            "The colour of No RCD has no RCD to go on; it was not kept.",
+            "The colour of Other, “grey”, is not a colour as #rrggbb; it was not kept.",
+            "The colour of RCD 7 has no RCD to go on; it was not kept.",
+            "The warning sticker is not a setting here: panels get it when a power source is "
+            "connected behind them, so add the sources as supply equipment.",
+            "The printer offset was not kept; set it again when printing.",
+        ]
+
+    async def test_the_import_exports_like_any_site(self, client, cottage) -> None:
+        site, _ = cottage
+        document = await ok(client.get(f"/api/sites/{site['id']}/export"))
+        again = await ok(client.post("/api/sites/import", json=document), 201)
+        assert await ok(client.get(f"/api/sites/{again['site']['id']}/export")) == document
+
+
+class TestSmallFiles:
+    async def test_a_plain_file_takes_the_defaults(self, client, user) -> None:
+        text = data_file([circuit("A1")], [{"cells": "A1"}])
+        site, report = await imported_site(client, text)
+        assert site["name"] == "Imported site"
+        assert [panel["name"] for panel in site["panels"]] == ["Panel"]
+        assert site["panels"][0]["module_width_mm"] == 17.5
+        assert site["panels"][0]["rows"][0]["label_height_mm"] == 57.0
+        assert site["show_details"] is True
+        assert report == []
+
+    async def test_unusable_widths_and_heights_take_the_defaults(self, client, user) -> None:
+        text = data_file(
+            [circuit("A1")], [{"panel": "P", "h": 0, "cells": "A1"}, {"panel": "P", "h": 301}], mw=0
+        )
+        site, report = await imported_site(client, text)
+        assert site["panels"][0]["module_width_mm"] == 17.5
+        assert [row["label_height_mm"] for row in site["panels"][0]["rows"]] == [57.0, 57.0]
+        # A row without cells still holds a module, as a rail does.
+        assert site["panels"][0]["rows"][1]["modules"] == 1
+        assert report == [
+            "Row 1: the label height 0.0 mm is not usable; it has 57.0 mm.",
+            "Row 2: the label height 301.0 mm is not usable; it has 57.0 mm.",
+            "The module width 0.0 mm is not usable; panels have 17.5 mm.",
+        ]
+
+    async def test_a_panel_name_too_long_is_cut(self, client, user) -> None:
+        long = "Workshop " * 15
+        site, report = await imported_site(client, data_file([], [{"panel": long}]))
+        assert site["panels"][0]["name"] == long[:100].strip()
+        assert report == [f"Panel {long.strip()}: its name was cut to 100 characters."]
+
+    async def test_rcds_fed_from_rcds_and_one_naming_itself(self, client, user) -> None:
+        text = data_file(
+            [
+                circuit("RCD 1", "Brightline RC-4 63 A 300 mA"),
+                circuit("RCD 2", "Brightline RC-2 40 A 30 mA", prot="rcd1"),
+                circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 3"),
+                circuit("A1", prot="Own"),
+            ],
+            [{"cells": "RCD 1*4, RCD 2*2, RCD 3*2, A1"}],
+        )
+        site, report = await imported_site(client, text)
+        rcd1, rcd2, rcd3, a1 = site["devices"]
+        assert rcd2["supply_device_id"] == rcd1["id"]
+        assert rcd3["supply_device_id"] is a1["supply_device_id"] is None
+        assert report == [
+            "RCD 3: protected by “RCD 3”, which is not another of the file's RCDs; set what it "
+            "is fed from in the editor.",
+            "A1: protected by “Own”, which is not another of the file's RCDs; set what it is fed "
+            "from in the editor.",
+        ]
+
+    async def test_a_label_that_would_be_its_number_under_the_rules_is_dropped(
+        self, client, user
+    ) -> None:
+        text = data_file(
+            [circuit("1"), circuit("3"), circuit("RCD 1", "Brightline RC-2 40 A 30 mA")],
+            [{"cells": "RCD 1*2, 1, _, 3"}],
+        )
+        site, _ = await imported_site(client, text)
+        assert [device["label"] for device in site["devices"]] == [None, None, "3"]
+
+
+class TestRefusals:
+    """A file that is not the prototype's data, or that does not fit, makes nothing."""
+
+    @pytest.fixture(autouse=True)
+    async def nothing_is_left_behind(self, app, user):
+        """Each test's refusals leave every table as it was."""
+        before = await counts(app)
+        yield
+        assert await counts(app) == before
+
+    async def refused(self, client, text: str, at: list | None) -> None:
+        """Assert ``text`` is refused as unreadable, broken ``at``."""
+        response = await client.post("/api/sites/import/prototype", json={"text": text})
+        assert response.status_code == 422, response.text
+        expected = {"detail": "prototype_unreadable"} | ({"at": at} if at is not None else {})
+        assert response.json() == expected
+
+    async def test_a_file_without_the_data(self, client) -> None:
+        await self.refused(client, "console.log('hello');", None)
+        await self.refused(client, '{"format": "fusebox-site"}', None)
+
+    async def test_data_that_is_not_json(self, client) -> None:
+        text = "// The data.\nwindow.METERKAST_DATA = {\n  circuits: []\n};\n"
+        await self.refused(client, text, ["line", 3])
+
+    async def test_data_of_another_shape(self, client) -> None:
+        await self.refused(client, "window.METERKAST_DATA = [];", [])
+        await self.refused(client, data_file([{"name": "No id"}], []), ["circuits", 0, "id"])
+        await self.refused(client, data_file([], "A1"), ["cfg", "rows"])
+
+    async def test_a_row_too_long_for_a_rail(self, client) -> None:
+        text = data_file([circuit("A1")], [{"cells": "A1*201"}])
+        await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+
+    async def test_the_javascript_is_never_run(self, client) -> None:
+        text = "window.METERKAST_DATA = (function () { return {circuits: []}; })();"
+        await self.refused(client, text, ["line", 1])
+
+
+@pytest.mark.parametrize(
+    ("ident", "device", "kind"),
+    [
+        ("A1", "Maker X B16", "breaker"),
+        ("A1", "", "breaker"),
+        ("A1", "Maker X B16 30 mA", "rcbo"),
+        ("A1", "Maker X 30 mA (RCBO)", "rcbo"),
+        ("RCD 4", "Maker X 40 A 30 mA", "rcd"),
+        ("rcd4", "", "rcd"),
+        ("A1", "Maker RCCB 40 A", "rcd"),
+        ("A1", "Maker residual RCD", "rcd"),
+        ("A1", "Maker X 40 A 30 mA", "rcd"),
+        ("A1", "Maker surge protector", "spd"),
+        ("A1", "Maker SPD T2", "spd"),
+        ("A1", "Shelly EM", "meter"),
+        ("A1", "Maker kWh meter", "meter"),
+        ("A1", "Maker 63 A 4-pole switch", "isolator"),
+        ("A1", "Maker isolator", "isolator"),
+    ],
+)
+def test_kinds_are_guessed_from_the_text(ident: str, device: str, kind: str) -> None:
+    assert guess_kind(ident, device) == kind
+
+
+@pytest.mark.parametrize(
+    ("device", "expected"),
+    [
+        ("Maker X B16", "B16"),
+        ("Maker X C 10", "C10"),
+        ("Maker X D32 3-pole", "D32"),
+        ("Maker X 40 A 30 mA", "40 A"),
+        ("Maker X 63A", "63 A"),
+        ("Maker XB16", ""),
+        ("Shelly EM", ""),
+    ],
+)
+def test_ratings_are_read_as_the_prototype_reads_them(device: str, expected: str) -> None:
+    assert rating(device) == expected
+
+
+@pytest.mark.parametrize(
+    ("device", "expected"),
+    [("Maker 2-pole", 2), ("Maker 4 pole", 4), ("Maker 3P", 3), ("Maker 5-pole", 1), ("Maker", 1)],
+)
+def test_poles_are_read_from_the_text(device: str, expected: int) -> None:
+    assert poles(device) == expected
+
+
+def test_cells_take_spans_and_gaps() -> None:
+    assert cells(" A1, B2 * 3 ,,_, -*2, C3*0 ") == [
+        ("A1", 1),
+        ("B2", 3),
+        ("_", 1),
+        ("-", 2),
+        ("C3", 1),
+    ]

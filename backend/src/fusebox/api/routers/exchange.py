@@ -1,12 +1,14 @@
-"""A whole site exported as a document, and imported from one as a new site."""
+"""A whole site exported as a document, and imported from one or from the prototype's data
+file, each import making a new site."""
 
 from fastapi import APIRouter, status
 
 from ...models import Site, StickerTemplate
 from ...state import load_site
 from ..deps import DbDep, PathId, UserDep, get_or_404
-from ..document import ImportResult, SiteDocument
+from ..document import ImportResult, PrototypeIn, SiteDocument
 from ..exchange import export_site, import_site
+from ..prototype import read_prototype
 from ..schemas import SiteOut
 
 router = APIRouter(tags=["exchange"])
@@ -30,3 +32,12 @@ async def import_document(body: SiteDocument, user: UserDep, db: DbDep) -> Impor
     rule refuses the whole document with its code and ``at``, where it is broken."""
     state = await import_site(db, user, body)
     return ImportResult(site=SiteOut.model_validate(state.site), report=[])
+
+
+@router.post("/sites/import/prototype", status_code=status.HTTP_201_CREATED)
+async def import_prototype(body: PrototypeIn, user: UserDep, db: DbDep) -> ImportResult:
+    """Make a new site from the single-page prototype's data file, with a report of what it
+    could not carry over; 422 ``prototype_unreadable`` for a file that is not one."""
+    document, report = read_prototype(body.text, body.name)
+    state = await import_site(db, user, document)
+    return ImportResult(site=SiteOut.model_validate(state.site), report=report)
