@@ -16,7 +16,22 @@ from helpers import Builder, ok, refused
 from test_topology import D, Farmhouse, Installation, N, dev, node
 from test_topology import farmhouse as farmhouse  # the fixture, shared
 
-from fusebox.diagram import BOX_HEIGHT, MARGIN, STACK, TOP, Diagram, Rect, layout
+from fusebox import diagram as diagram_module
+from fusebox.diagram import (
+    BOX_HEIGHT,
+    CHAR_WIDTH,
+    LABEL_CLEARANCE,
+    LABEL_FONT,
+    LABEL_LINE,
+    LABEL_OFFSET,
+    MARGIN,
+    STACK,
+    TOP,
+    Diagram,
+    Rect,
+    cells,
+    layout,
+)
 from fusebox.topology import Ref, Topology
 
 #: Every element of the farmhouse that is a node; everything else in its ids is a device.
@@ -95,6 +110,11 @@ def problems(topology: Topology, diagram: Diagram) -> list[str]:
     for a, b in combinations(labels, 2):
         if overlap(a, b):
             found.append("two labels overlap")
+    for label in labels:
+        if not (label.x >= 0 and label.x + label.width <= diagram.width):
+            found.append("a label is outside the drawing")
+        if not (label.y >= 0 and label.y + label.height <= diagram.height):
+            found.append("a label is outside the drawing")
     for edge in diagram.edges:
         for segment in pairwise(edge.points):
             found += [
@@ -161,12 +181,23 @@ def renumbered(site: Installation, seed: int) -> tuple[Installation, dict[Ref, R
     return moved, mapping
 
 
-def random_site(seed: int) -> Installation:
+#: Phase names as long as a site may give them, and wide ones.
+LONG_PHASES = ["Brown/Black/Grey", "Phase 1 brown", "ブラウン相"]
+
+
+def random_site(seed: int, phases: list[str] | None = None) -> Installation:
     """A made-up site grown at random from a grid connection: devices and nodes of every kind,
     fed from anything already there, some links crossing phases, and a few things connected to
-    nothing or to each other in a loop."""
+    nothing or to each other in a loop; its phases named ``phases`` (L1–L3 by default)."""
     rng = random.Random(seed)
     s = Installation()
+    if phases:
+        s.phase_names = list(phases)
+        names = dict(zip(["L1", "L2", "L3"], phases, strict=True))
+        rotated = {names[own]: names[supply] for own, supply in ROTATED.items()}
+        crossed = {names[own]: names[supply] for own, supply in CROSSED.items()}
+    else:
+        rotated, crossed = ROTATED, CROSSED
     rows = [s.row(s.panel(), 200) for _ in range(rng.randint(1, 3))]
     used = dict.fromkeys(rows, 0)
     grown: list[Ref] = [node(s.node("grid", name="Grid"))]
@@ -178,7 +209,7 @@ def random_site(seed: int) -> Installation:
             else {"supply_node_id": parent[1]}
         )
         if rng.random() < 0.08:
-            supply["supply_phase_map"] = rng.choice([ROTATED, CROSSED])
+            supply["supply_phase_map"] = rng.choice([rotated, crossed])
         if rng.random() < 0.3:
             kind = rng.choice(
                 [
@@ -350,6 +381,106 @@ def test_any_site_is_drawn_without_anything_on_top_of_anything_else(seed: int) -
 
     assert problems(t, diagram) == []
     assert diagram == layout(random_site(seed).topology())
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_long_phase_names_get_labels_that_overlap_nothing(seed: int) -> None:
+    t = random_site(seed, LONG_PHASES).topology()
+    diagram = layout(t)
+
+    assert problems(t, diagram) == []
+
+
+class TestTheCrossedPhasesLabel:
+    def test_it_is_as_wide_as_its_longest_pair_and_a_line_high_for_each(self) -> None:
+        s = Installation(phase_names=["Brown/Black/Grey", "Phase 1 brown", "Grey"])
+        row = s.row(s.panel())
+        grid = s.node("grid")
+        main = s.device(row, 0, "isolator", supply_node_id=grid)
+        swap = {"Brown/Black/Grey": "Phase 1 brown", "Phase 1 brown": "Brown/Black/Grey"}
+        fed = s.device(s.row(s.panel()), 0, "breaker", supply_device_id=main, supply_phase_map=swap)
+        diagram = layout(s.topology())
+        edge = next(edge for edge in diagram.edges if edge.child == dev(fed))
+        box = boxes(diagram)[dev(fed)]
+
+        assert edge.crossed == (
+            ("Brown/Black/Grey", "Phase 1 brown"),
+            ("Phase 1 brown", "Brown/Black/Grey"),
+        )
+        label = edge.label
+        assert label is not None
+        # "Brown/Black/Grey→Phase 1 brown" is 30 characters of the 10 px face, 6 px each.
+        assert label.width == 30 * LABEL_FONT * CHAR_WIDTH
+        assert label.height == 2 * LABEL_LINE
+        # Right-aligned beside the line into the box, centred in the lower half of the gap
+        # above the box, under the line it branches from.
+        assert label.x + label.width == box.x + box.width / 2 - LABEL_OFFSET
+        gap = box.y - (boxes(diagram)[dev(main)].y + BOX_HEIGHT)
+        assert label.y + label.height / 2 == box.y - gap / 4
+        assert label.x >= MARGIN
+        assert problems(s.topology(), diagram) == []
+
+    def test_a_wide_label_clears_the_leaves_hung_in_the_column_before(self) -> None:
+        s = Installation(phase_names=["Brown/Black/Grey", "Phase 1 brown", "Grey"])
+        row = s.row(s.panel())
+        grid = s.node("grid")
+        main = s.device(row, 0, "isolator", supply_node_id=grid)
+        rcd = s.device(row, 1, "rcd", supply_device_id=main)
+        for position in range(2, 6):
+            s.device(row, position, "breaker", supply_device_id=rcd)
+        # Two rows further down in the next column, a feed crossing two phases: its label stands
+        # in the gap the leaves hang through.
+        inner = s.device(
+            row, 7, "isolator", supply_device_id=s.device(row, 6, "isolator", supply_device_id=main)
+        )
+        swap = {"Brown/Black/Grey": "Phase 1 brown", "Phase 1 brown": "Brown/Black/Grey"}
+        fed = s.device(s.row(s.panel()), 0, "rcd", supply_device_id=inner, supply_phase_map=swap)
+        t = s.topology()
+        diagram = layout(t)
+        drawn = boxes(diagram)
+        leaves = [rect for box in diagram.boxes if box.placement == "stack" for rect in [box.rect]]
+        label = next(edge.label for edge in diagram.edges if edge.child == dev(fed))
+
+        assert label is not None and len(leaves) == 4
+        assert drawn[dev(fed)].x > drawn[dev(rcd)].x
+        assert label.x - max(leaf.x + leaf.width for leaf in leaves) == LABEL_CLEARANCE
+        assert drawn[dev(fed)].y == drawn[dev(rcd)].y + 2 * STACK * 2
+        assert any(
+            leaf.y < label.y + label.height and label.y < leaf.y + leaf.height for leaf in leaves
+        )
+        assert problems(t, diagram) == []
+
+    def test_wide_characters_take_two_cells_and_marks_none(self) -> None:
+        assert cells("L1→L2") == 5
+        assert cells("ブラウン") == 8
+        assert cells("Ŝ") == 1
+        assert cells("S\u0302") == 1
+        assert cells("\u2600\ufe0f") == 2
+
+    def test_a_rotation_takes_three_lines_without_moving_the_rows_apart(self) -> None:
+        s = Installation()
+        grid = s.node("grid")
+        rotated = s.node("switch", supply_node_id=grid, supply_phase_map=ROTATED)
+        diagram = layout(s.topology())
+        label = diagram.edges[0].label
+
+        assert label is not None and label.height == 3 * LABEL_LINE
+        assert boxes(diagram)[node(rotated)].y == TOP + 2 * STACK
+
+    def test_the_rows_move_apart_when_a_label_needs_more_room(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(diagram_module, "LABEL_LINE", 20.0)
+        s = Installation()
+        grid = s.node("grid")
+        rotated = s.node("switch", supply_node_id=grid, supply_phase_map=ROTATED)
+        below = s.node("switch", supply_node_id=rotated)
+        t = s.topology()
+        diagram = layout(t)
+
+        assert boxes(diagram)[node(rotated)].y == TOP + 3 * STACK
+        assert boxes(diagram)[node(below)].y == TOP + 6 * STACK
+        assert problems(t, diagram) == []
 
 
 @pytest.mark.parametrize("seed", range(20))

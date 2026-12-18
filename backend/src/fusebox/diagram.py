@@ -23,6 +23,8 @@ The layout is a tidy tree, top down from each grid connection:
 
 from __future__ import annotations
 
+import math
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -37,28 +39,31 @@ type EdgeKind = Literal["wire", "cable", "source"]
 #: A box's size.
 BOX_WIDTH = 184.0
 BOX_HEIGHT = 72.0
-#: The horizontal distance between two columns' centres.
+#: The horizontal distance between two columns' centres, at the least.
 SLOT = BOX_WIDTH + 40.0
 #: The vertical distance between two leaves hung in one column.
 STACK = BOX_HEIGHT + 8.0
-#: The vertical distance between two rows' tops: two leaves' worth, so every box's top lies on
-#: one grid of ``STACK`` and the drawing can be cut across between any two lines of it.
+#: The vertical distance between two rows' tops, at the least: two leaves' worth. It is always a
+#: whole number of ``STACK``, so every box's top lies on one grid of it and the drawing can be
+#: cut across between any two lines of it.
 ROW = 2 * STACK
-#: The space between two rows of boxes, where the lines between them run.
-GAP = ROW - BOX_HEIGHT
 #: How far a hung leaf sits right of its column, leaving room for the spine on its left.
 INDENT = 16.0
 #: Where the spine of hung leaves runs, right of the column's left edge.
 SPINE = 4.0
-#: The room a crossed feed's phase label takes beside its line.
-LABEL_WIDTH = BOX_WIDTH / 2 + 8.0
+#: The size of a crossed feed's phase label, the width of a character of the interface's
+#: monospaced face as a share of its size, and the distance between two lines of the label.
+LABEL_FONT = 10.0
+CHAR_WIDTH = 0.6
+LABEL_LINE = 1.2 * LABEL_FONT
+#: The room the left margin keeps for a phase label, at the least.
+LABEL_ROOM = BOX_WIDTH / 2 + 8.0
 #: The space between a phase label and the lines around it.
 LABEL_CLEARANCE = 4.0
 #: The space between a line and a phase label beside it.
 LABEL_OFFSET = 6.0
-#: The empty border around the drawing; the left one leaves room for a phase label.
+#: The empty border around the drawing; the left one also leaves room for a phase label.
 MARGIN = 32.0
-LEFT = MARGIN + LABEL_OFFSET + LABEL_WIDTH - BOX_WIDTH / 2
 TOP = MARGIN
 #: How far a backed-up region reaches past the boxes it shades.
 PAD = 8.0
@@ -74,6 +79,59 @@ NODE_ORDER = (
     "generator",
     "other",
 )
+
+
+def cells(text: str) -> int:
+    """How many character cells ``text`` takes in a monospaced face: two for a wide character
+    (East Asian wide or full-width, or one made an emoji by a variation selector), none for a
+    combining mark or a format character, one for anything else."""
+    count = 0
+    for index, char in enumerate(text):
+        if unicodedata.combining(char) or unicodedata.category(char) in {"Mn", "Me", "Cf"}:
+            continue
+        wide = unicodedata.east_asian_width(char) in {"W", "F"}
+        emoji = text[index + 1 : index + 2] == "\ufe0f"
+        count += 2 if wide or emoji else 1
+    return count
+
+
+def label_size(crossed: list[tuple[str, str]]) -> tuple[float, float]:
+    """The size of a crossed feed's phase label: a line for each pair, "supply→own", as wide as
+    the longest."""
+    widest = max(cells(f"{supply}→{own}") for own, supply in crossed)
+    return widest * LABEL_FONT * CHAR_WIDTH, len(crossed) * LABEL_LINE
+
+
+@dataclass(frozen=True)
+class Grid:
+    """The spacing of one diagram's columns and rows: wider columns for a wide phase label, and
+    rows further apart for a tall one, so a label overlaps nothing."""
+
+    left: float
+    slot: float
+    row: float
+
+    @property
+    def gap(self) -> float:
+        """The space between two rows of boxes, where the lines between them run."""
+        return self.row - BOX_HEIGHT
+
+    @classmethod
+    def around(cls, labels: list[tuple[float, float]]) -> Grid:
+        """The spacing that leaves room for labels of these sizes.
+
+        A label stands right-aligned beside the line into its box, under the line it branches
+        from, so it reaches left towards the column before: the columns stand far enough apart
+        for it to clear a leaf hung in that column, and the left margin far enough out for it to
+        clear the edge. It must fit between the two lines of clearance in the lower half of the
+        gap; rows move apart by whole leaves until it does.
+        """
+        width = max((size[0] for size in labels), default=0.0)
+        height = max((size[1] for size in labels), default=0.0)
+        reach = LABEL_OFFSET + max(width, LABEL_ROOM) - BOX_WIDTH / 2
+        slot = max(SLOT, LABEL_OFFSET + width + LABEL_CLEARANCE + INDENT + BOX_WIDTH / 2)
+        needed = BOX_HEIGHT + 2 * (height + 2 * LABEL_CLEARANCE)
+        return cls(MARGIN + reach, slot, max(ROW, math.ceil(needed / STACK) * STACK))
 
 
 @dataclass(frozen=True)
@@ -184,6 +242,16 @@ class _Layout:
     def __init__(self, topology: Topology) -> None:
         self.t = topology
         self.spots: dict[Ref, _Spot] = {}
+        self.grid = Grid.around([])
+
+    def labelled(self) -> list[Ref]:
+        """The placed elements whose line carries a phase label: those on a row of their own
+        whose link crosses phases (a hung leaf or a source beside its connection crosses none)."""
+        return [
+            ref
+            for ref, spot in self.spots.items()
+            if spot.placement == "tree" and self.t.crossed_phases(ref)
+        ]
 
     def order(self, refs: list[Ref]) -> list[Ref]:
         """Siblings in drawing order: nodes by kind, name and id, then devices as given (the
@@ -269,8 +337,8 @@ class _Layout:
     def rect(self, spot: _Spot) -> Rect:
         """The box an element at ``spot`` is drawn in: hung leaves and sources beside their
         connection stand indented in their column, one under the other."""
-        x = LEFT + spot.slot * SLOT
-        y = TOP + spot.depth * ROW
+        x = self.grid.left + spot.slot * self.grid.slot
+        y = TOP + spot.depth * self.grid.row
         if spot.placement == "tree":
             return Rect(x, y, BOX_WIDTH, BOX_HEIGHT)
         return Rect(x + INDENT, y + spot.index * STACK, BOX_WIDTH, BOX_HEIGHT)
@@ -290,9 +358,10 @@ def layout(topology: Topology) -> Diagram:
     cursor = 0.0
     for root in roots:
         cursor = run.place(root, cursor)
+    run.grid = Grid.around([label_size(topology.crossed_phases(ref)) for ref in run.labelled()])
 
     boxes = {ref: Box(ref, run.rect(spot), spot.placement) for ref, spot in run.spots.items()}
-    edges = [_edge(topology, boxes, ref) for ref in boxes if ref not in roots]
+    edges = [_edge(topology, run.grid, boxes, ref) for ref in boxes if ref not in roots]
     every: list[Ref] = [
         *(("device", device.id) for device in topology.rail_order()),
         *run.order([("node", ident) for ident in topology.nodes]),
@@ -312,8 +381,9 @@ def layout(topology: Topology) -> Diagram:
     )
 
 
-def _edge(topology: Topology, boxes: dict[Ref, Box], ref: Ref) -> Edge:
-    """The line from what ``ref`` is fed from to ``ref``."""
+def _edge(topology: Topology, grid: Grid, boxes: dict[Ref, Box], ref: Ref) -> Edge:
+    """The line from what ``ref`` is fed from to ``ref``, and its phase label, centred in the
+    lower half of the gap."""
     parent = topology.parent(ref)
     assert parent is not None  # only a root has no parent, and roots have no edge
     child, above = boxes[ref], boxes[parent].rect
@@ -327,7 +397,7 @@ def _edge(topology: Topology, boxes: dict[Ref, Box], ref: Ref) -> Edge:
         level = above.y + above.height / 2
         points = [(above.x + above.width, level), (spine, level), (spine, middle), (box.x, middle)]
     else:
-        bus = above.y + above.height + GAP / 2
+        bus = above.y + above.height + grid.gap / 2
         drop = above.x + above.width / 2
         points = [(drop, above.y + above.height), (drop, bus)]
         if child.placement == "stack":
@@ -335,11 +405,12 @@ def _edge(topology: Topology, boxes: dict[Ref, Box], ref: Ref) -> Edge:
         else:
             points += [(centre, bus), (centre, top)]
             if crossed:
+                width, height = label_size(list(crossed))
                 label = Rect(
-                    centre - LABEL_OFFSET - LABEL_WIDTH,
-                    bus + LABEL_CLEARANCE,
-                    LABEL_WIDTH,
-                    GAP / 2 - 2 * LABEL_CLEARANCE,
+                    centre - LABEL_OFFSET - width,
+                    bus + (grid.gap / 2 - height) / 2,
+                    width,
+                    height,
                 )
     kind: EdgeKind = "wire"
     if ref[0] == "node" and topology.nodes[ref[1]].kind in SOURCE_KINDS:

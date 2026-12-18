@@ -47,10 +47,10 @@ describe("Diagram", () => {
     ]);
     expect(edges[2]!.querySelector(".sheath")).toHaveAttribute("points", "138,264 138,352");
     expect(edges[0]!.querySelector(".sheath")).toBeNull();
-    const crossed = edges[2]!.querySelector(".crossed text")!;
-    expect(crossed.textContent).toBe("L3→L1 L1→L3");
-    expect(crossed).toHaveAttribute("x", "132");
-    expect(crossed).toHaveAttribute("text-anchor", "end");
+    const crossed = [...edges[2]!.querySelectorAll(".crossed text")];
+    expect(crossed.map((text) => text.textContent)).toEqual(["L3→L1", "L1→L3"]);
+    expect(crossed[0]).toHaveAttribute("x", "132");
+    expect(crossed[0]).toHaveAttribute("text-anchor", "end");
     expect(edges[2]!.querySelector(".crossed title")!.textContent).toContain("L3→L1 L1→L3");
     expect(drawing.querySelectorAll(".backed-up")).toHaveLength(2);
   });

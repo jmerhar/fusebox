@@ -133,19 +133,32 @@ group("describing the drawn elements", () => {
     expect(refKey({ type: "node", id: 4 })).toBe("node:4");
   });
 
-  it("puts a crossed feed's label on one line when it fits, else on two, right-aligned in its room", () => {
+  it("puts each pair of a crossed feed's label on a line of its own, whole, right-aligned in the room the layout sized for it", () => {
     const label = DIAGRAM.edges[0]!.label!;
-    const swap = crossedLines(DIAGRAM.edges[0]!, label);
-    expect(swap).toEqual([{ text: "L3→L1 L1→L3", x: label.x + label.width, y: label.y + label.height / 2 + FONT.label * 0.35, size: FONT.label }]);
-    const rotation = { ...DIAGRAM.edges[0]!, crossed: [{ own: "L1", supply: "L2" }, { own: "L2", supply: "L3" }, { own: "L3", supply: "L1" }] };
-    const lines = crossedLines(rotation, label);
-    expect(lines.map((line) => line.text)).toEqual(["L2→L1 L3→L2", "L1→L3"]);
-    for (const line of lines) {
-      expect(textWidth(line.text, line.size)).toBeLessThanOrEqual(label.width);
-      expect(line.y - line.size).toBeGreaterThanOrEqual(label.y);
-      expect(line.y + line.size * 0.3).toBeLessThanOrEqual(label.y + label.height);
+    const lines = crossedLines(DIAGRAM.edges[0]!, label);
+    expect(lines.map((line) => line.text)).toEqual(["L3→L1", "L1→L3"]);
+    const pitch = label.height / 2;
+    expect(lines).toEqual([
+      { text: "L3→L1", x: label.x + label.width, y: label.y + pitch - FONT.label * 0.25, size: FONT.label },
+      { text: "L1→L3", x: label.x + label.width, y: label.y + 2 * pitch - FONT.label * 0.25, size: FONT.label },
+    ]);
+    // Long phase names are never cut: the layout makes the room as wide as the longest pair.
+    const long = {
+      ...DIAGRAM.edges[0]!,
+      crossed: [
+        { own: "Phase 1 brown", supply: "Brown/Black/Grey" },
+        { own: "Brown/Black/Grey", supply: "Phase 1 brown" },
+        { own: "Grey", supply: "Grey 2" },
+      ],
+    };
+    const room = { x: 0, y: 100, width: 30 * FONT.label * CHAR_WIDTH, height: 36 };
+    const texts = crossedLines(long, room);
+    expect(texts.map((line) => line.text)).toEqual(["Brown/Black/Grey→Phase 1 brown", "Phase 1 brown→Brown/Black/Grey", "Grey 2→Grey"]);
+    for (const line of texts) {
+      expect(textWidth(line.text, line.size)).toBeLessThanOrEqual(room.width);
+      expect(line.y - line.size * 0.8).toBeGreaterThanOrEqual(room.y);
+      expect(line.y + line.size * 0.25).toBeLessThanOrEqual(room.y + room.height);
     }
-    expect(lines[1]!.y - lines[0]!.y).toBe(lines[0]!.size * 1.5);
   });
 
   it("names what is not connected, with its kind and panel", () => {

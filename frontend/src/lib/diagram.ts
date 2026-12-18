@@ -208,24 +208,17 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
 export const crossedText = (edge: DiagramEdge): string =>
   edge.crossed.map((pair) => `${pair.supply}→${pair.own}`).join(" ");
 
-/** A crossed feed's label in the room the layout keeps for it, right-aligned beside its line:
- * one line when it fits, else its pairs over two lines a size smaller. */
+/** A crossed feed's label in the room the layout sized for it: each pair, the supply's phase and
+ * the phase it arrives on, on a line of its own, right-aligned beside the line. The layout makes
+ * the room as wide as the longest pair and a line high for each, so nothing is cut. */
 export function crossedLines(edge: DiagramEdge, label: DiagramRect): { text: string; x: number; y: number; size: number }[] {
-  const right = label.x + label.width;
-  const middle = label.y + label.height / 2;
-  const whole = crossedText(edge);
-  if (textWidth(whole, FONT.label) <= label.width) {
-    return [{ text: whole, x: right, y: middle + FONT.label * 0.35, size: FONT.label }];
-  }
-  const size = FONT.label - 1;
-  const pitch = size * 1.5;
-  const pairs = edge.crossed.map((pair) => `${pair.supply}→${pair.own}`);
-  const half = Math.ceil(pairs.length / 2);
-  return [pairs.slice(0, half), pairs.slice(half)].map((row, index) => ({
-    text: fit(row.join(" "), label.width, size),
-    x: right,
-    y: middle + (index - 0.5) * pitch + size * 0.35,
-    size,
+  const pitch = label.height / edge.crossed.length;
+  return edge.crossed.map((pair, index) => ({
+    text: `${pair.supply}→${pair.own}`,
+    x: label.x + label.width,
+    // The baseline sits a descender's depth above the bottom of the pair's line.
+    y: label.y + (index + 1) * pitch - FONT.label * 0.25,
+    size: FONT.label,
   }));
 }
 

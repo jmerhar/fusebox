@@ -138,7 +138,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the same in-memory sites (including properties that must hold for any site: nothing drawn
   over anything else, each element once, shading over exactly what is backed up), and gives
   the same drawing for the same model whatever order its records were made in. The interface
-  fits the text into the boxes it is given, in a monospaced face so the fit is exact.
+  fits the text into the boxes it is given, in a monospaced face so the fit is exact. A crossed
+  feed's phase label is the exception: the layout sizes it from the phase names (one pair to a
+  line, in cells of the same face, `diagram.cells`), and spaces the columns and rows of that
+  diagram so it clears everything, so the interface never cuts it.
 - **The diagram's lightning mark is not a safety indicator.** It marks the topology's second
   source: an element on a power source's path to the grid, or fed from where one connects, and
   its legend says exactly that. Anything else can be live too, so a site with any power source

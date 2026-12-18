@@ -155,10 +155,10 @@ export const DIAGRAM: Diagram = {
         }
       ],
       label: {
-        x: 32,
-        y: 312,
-        width: 100,
-        height: 36
+        x: 102,
+        y: 318,
+        width: 30,
+        height: 24
       }
     },
     {
