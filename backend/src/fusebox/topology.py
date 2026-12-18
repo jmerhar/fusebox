@@ -438,7 +438,8 @@ class Topology:
         exports through the main switch while the grid is on; and when ``ref`` is supplied by a
         backup unit on that path, which keeps everything it supplies live from the source with
         the grid side off. Something fed from a point on the path, away from it, is not: its
-        own feed isolates it.
+        own feed isolates it. A grid connection, where the path ends, is the grid's side and
+        never has one behind it.
         """
         return list(self._sources.get(ref, ()))
 
@@ -449,7 +450,8 @@ class Topology:
         found: dict[Ref, list[int]] = {}
         for entry, node_id in self._source_entries():
             for ref in self._behind_of(entry):
-                found.setdefault(ref, []).append(node_id)
+                if ref[0] == "device" or self.nodes[ref[1]].kind != "grid":
+                    found.setdefault(ref, []).append(node_id)
         return found
 
     def _source_entries(self) -> list[tuple[Ref, int]]:

@@ -285,10 +285,12 @@ class TestTheFarmhouse:
             assert t.second_source(dev(ident)), ident
         assert t.second_source(node(f.backup))
         # The sources feed back towards the grid through the backup unit, which does not cut
-        # that path: the main switch, the meter and the grid connection have them behind them.
+        # that path: the main switch and the meter have them behind them. The grid connection,
+        # where the path ends, is the grid's, not a board's.
         assert t.second_source(dev(f.main))
         assert t.second_source(node(f.meter))
-        assert t.second_source(node(f.grid))
+        assert not t.second_source(node(f.grid))
+        assert t.sources(node(f.grid)) == []
         # The surge protector hangs off the main switch, on neither side of the path.
         assert not t.second_source(dev(f.spd))
         assert (t.needs_warning(f.hall), t.needs_warning(f.utility), t.needs_warning(f.annex)) == (
@@ -347,6 +349,18 @@ class TestTheFarmhouse:
         ]
 
 
+def test_a_source_connected_into_the_grid_connection_marks_what_it_feeds_but_not_it() -> None:
+    s = Installation()
+    row = s.row(s.panel())
+    grid = s.node("grid")
+    main = s.device(row, 0, "isolator", span=2, supply_node_id=grid)
+    battery = s.node("battery", supply_node_id=grid)
+    t = s.topology()
+
+    assert t.sources(dev(main)) == [battery]
+    assert not t.second_source(node(grid))
+
+
 def test_a_source_in_a_sub_panel_feeds_back_through_every_board_to_the_grid() -> None:
     s = Installation()
     main, garage = s.panel(), s.panel()
@@ -364,7 +378,7 @@ def test_a_source_in_a_sub_panel_feeds_back_through_every_board_to_the_grid() ->
 
     for ident in (pv, garage_main, feed, rcd, switch):
         assert t.second_source(dev(ident)), ident
-    assert t.second_source(node(grid))
+    assert not t.second_source(node(grid))
     # A circuit beside the path, with no source behind it, and a source connected into nothing.
     assert not t.second_source(dev(sibling))
     assert not t.second_source(node(generator))
@@ -593,13 +607,14 @@ class TestTheChain:
 
         for ref in refs:
             # A source is behind its connection point, what that is fed through and what is fed
-            # through it.
+            # through it, apart from a grid connection.
             expected = [
                 ident
                 for entry, ident in entries
                 if entry == ref or entry in t.upstream(ref) or ref in t.upstream(entry)
             ]
-            assert t.sources(ref) == expected, ref
+            grid = ref[0] == "node" and t.nodes[ref[1]].kind == "grid"
+            assert t.sources(ref) == ([] if grid else expected), ref
 
     def test_an_rcbo_on_a_cycle_does_not_protect_itself(self) -> None:
         s = Installation()

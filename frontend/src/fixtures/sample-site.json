@@ -326,7 +326,7 @@
    "group": null,
    "group_colour": null,
    "backed_up": false,
-   "second_source": true
+   "second_source": false
   },
   "node:31": {
    "protecting_device_id": null,

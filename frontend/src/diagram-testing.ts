@@ -37,7 +37,7 @@ export const DIAGRAM_SITE: SiteDetail = {
     device({ id: 23, row_id: 11, position: 0, kind: "breaker", name: "Spare", number: "3", display_label: "3" }),
   ],
   nodes: [
-    supplyNode({ id: 30, kind: "grid", name: "Grid", second_source: true }),
+    supplyNode({ id: 30, kind: "grid", name: "Grid" }),
     supplyNode({ id: 31, kind: "backup_unit", name: "Backup box", supply_node_id: 30, second_source: true }),
     supplyNode({ id: 32, kind: "battery", supply_node_id: 31, backed_up: true, second_source: true }),
     supplyNode({ id: 33, kind: "generator" }),
