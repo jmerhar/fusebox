@@ -44,6 +44,7 @@ make install    # the backend's virtualenv and the frontend's packages
 make dev        # the stack with hot reload: the API on :8000, the interface on :5173
 make check      # lint, the API contract, both suites and their coverage gates
 make openapi    # after changing the API: the schema and the interface's types
+make fixtures   # after changing the diagram's layout or a derived value: the interface's fixtures
 make lockfile   # after changing frontend/package.json: its lockfile, regenerated in Docker
 make help       # everything else
 ```
@@ -55,7 +56,7 @@ app ships as one container image.
 
 | Path | What it holds |
 |---|---|
-| `backend/src/fusebox/` | settings, models, the API's routes; `topology.py` derives everything that follows from a site's supply graph |
+| `backend/src/fusebox/` | settings, models, the API's routes; `topology.py` derives everything that follows from a site's supply graph, and `diagram.py` lays out the wiring diagram from it |
 | `backend/alembic/` | migrations, run by the container before it serves |
 | `backend/tests/` | pytest, against a throwaway database per test |
 | `frontend/src/` | the interface: `App.svelte`, `pages/`, `components/` (the editor's parts), `lib/` |

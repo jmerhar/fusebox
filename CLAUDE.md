@@ -304,6 +304,22 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **Print waits for the change being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once that save is answered, and not at all when it
   is refused.
+- **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
+  it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
+  0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
+  at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree whose
+  parents stand between their children's columns can leave no clean cut down it, and is then
+  cut at the page's full width), and leaves out pages with nothing on them. What is not
+  connected prints on a page of its own; with nothing drawn and nothing unconnected, the page
+  offers no printing. Under the drawing each page keeps room for its caption, warning and
+  legend (`printFooter`, more on a narrow page, measured with the longest names), and the
+  drawing never shrinks into it, so it prints at the plan's scale. The printed pages exist only
+  while the browser prints (from `beforeprint` to `afterprint`, which Chrome's printToPDF fires
+  too, and from Print), and each draws only what reaches into its part (`crop`), so a large
+  site keeps one drawing in the page.
+- **The print view and the diagram each set `@page`** with a stylesheet they add to the head
+  while they are open and remove when they close, and scope their print rules with
+  `body:has(.print-view)` and `body:has(.diagram-page)`, so neither changes how the other prints.
 - **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
   `settingsIn()` for a form's starting point, both carrying every setting, so a page that
   changes some keeps the others (the settings form keeps the print view's, and the reverse); a
@@ -318,20 +334,6 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the result with the models, and checks the seed, so a model change without a migration
   (`make revision M="..."`) fails there. Until the first deployment, the initial migration is
   regenerated instead of adding new ones.
-- **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
-  it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
-  0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
-  at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree whose
-  parents stand between their children's columns can leave no clean cut down it, and is then
-  cut at the page's full width), and leaves out pages with nothing on them. What is not
-  connected prints on a page of its own; with nothing drawn and nothing unconnected, the page
-  offers no printing. Under the drawing each page keeps room for its caption, warning and
-  legend (`printFooter`, more on a narrow page, measured with the longest names), and the
-  drawing never shrinks into it, so it prints at the plan's scale. The printed pages exist only
-  while the browser prints (from `beforeprint`
-  to `afterprint`, which Chrome's printToPDF fires too, and from Print), and each draws only
-  what reaches into its part (`crop`), so a large site keeps one drawing in the page. The page sets
-  `@page` with a stylesheet it adds to the head while it is open.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
   never a plain `npm install`; `make lint` and CI check it.
