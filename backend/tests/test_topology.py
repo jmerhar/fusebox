@@ -439,6 +439,63 @@ def test_a_backup_unit_keeps_a_panel_live_only_with_a_source_in_it_or_behind_it(
     assert all(t.needs_warning(p) for p in panels)
 
 
+def test_a_backup_unit_keeps_everything_it_supplies_live_from_a_source_behind_it() -> None:
+    """Grid → main switch → backup unit → an RCD in each of two panels; a battery connected
+    into a breaker behind the second panel's RCD. A third panel is fed from the main switch
+    alone, ahead of the backup unit."""
+    s = Installation()
+    hall, kitchen, garage = s.panel(), s.panel(), s.panel()
+    grid = s.node("grid")
+    main = s.device(s.row(hall), 0, "isolator", span=2, supply_node_id=grid)
+    backup = s.node("backup_unit", supply_device_id=main)
+    rcds, circuits = [], []
+    for panel in (hall, kitchen):
+        row = s.row(panel)
+        rcds.append(s.device(row, 2, "rcd", span=2, supply_node_id=backup))
+        circuits.append(s.device(row, 4, "breaker", supply_device_id=rcds[-1]))
+    battery = s.node("battery", supply_device_id=circuits[1])
+    beside = s.device(s.row(garage), 0, "breaker", supply_device_id=main)
+    t = s.topology()
+
+    # With the grid side off, the backup unit keeps the hall's circuits live from the battery
+    # in the kitchen, though they are on no path of the battery's.
+    for ident in (*rcds, *circuits, main):
+        assert t.sources(dev(ident)) == [battery], ident
+    assert t.sources(node(backup)) == [battery]
+    assert [panel_derived(t, p) for p in (hall, kitchen)] == [
+        {
+            "needs_warning": True,
+            "warning_sources": [battery],
+            "backed_up": True,
+            "backup_sourced": True,
+        }
+    ] * 2
+    # The garage hangs off the main switch beside the backup unit: the grid side, off.
+    assert (t.sources(dev(beside)), t.warning_sources(garage)) == ([], [])
+
+
+def test_a_panel_fed_from_a_bus_a_source_feeds_back_into_is_not_behind_it() -> None:
+    """Grid → main switch → two breakers: an inverter connected into one, a sub-panel fed from
+    the other. With the sub-panel's feed off, nothing in it is live, so it carries no
+    warning; the main panel, on the inverter's path, does."""
+    s = Installation()
+    main_panel, sub_panel = s.panel(), s.panel()
+    row = s.row(main_panel)
+    grid = s.node("grid")
+    main = s.device(row, 0, "isolator", span=2, supply_node_id=grid)
+    pv = s.device(row, 2, "breaker", supply_device_id=main)
+    feed = s.device(row, 3, "breaker", supply_device_id=main)
+    sub_row = s.row(sub_panel)
+    sub_main = s.device(sub_row, 0, "isolator", span=2, supply_device_id=feed)
+    circuit = s.device(sub_row, 2, "breaker", supply_device_id=sub_main)
+    inverter = s.node("inverter", supply_device_id=pv)
+    t = s.topology()
+
+    assert [t.sources(dev(ident)) for ident in (main, pv)] == [[inverter]] * 2
+    assert [t.second_source(dev(ident)) for ident in (feed, sub_main, circuit)] == [False] * 3
+    assert (t.warning_sources(main_panel), t.warning_sources(sub_panel)) == ([inverter], [])
+
+
 class TestTheChain:
     def test_follows_devices_and_nodes_nearest_first(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse

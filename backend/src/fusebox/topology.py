@@ -431,9 +431,12 @@ class Topology:
         in the site's order of nodes.
 
         A source is behind ``ref`` when it is connected into ``ref`` or anything in its
-        upstream chain, and when ``ref`` lies on the source's path back towards the grid: its
+        upstream chain; when ``ref`` lies on the source's path back towards the grid: its
         connection point and everything upstream of that, through any backup unit, which
-        exports through the main switch while the grid is on.
+        exports through the main switch while the grid is on; and when ``ref`` is supplied by a
+        backup unit on that path, which keeps everything it supplies live from the source with
+        the grid side off. Something fed from a point on the path, away from it, is not: its
+        own feed isolates it.
         """
         return list(self._sources.get(ref, ()))
 
@@ -458,10 +461,16 @@ class Topology:
         return self._entries
 
     def _behind_of(self, entry: Ref) -> set[Ref]:
-        """What a source connected into ``entry`` is behind: ``entry``, everything upstream of it
-        and everything fed through it. Gathered once for each connection point."""
+        """What a source connected into ``entry`` is behind: ``entry``, everything upstream of it,
+        everything fed through it, and everything fed through a backup unit among those
+        upstream of it or ``entry`` itself. Gathered once for each connection point."""
         if entry not in self._behind:
-            self._behind[entry] = {entry, *self.downstream(entry), *self.upstream(entry)}
+            path = [entry, *self.upstream(entry)]
+            behind = {*path, *self.downstream(entry)}
+            for ref in path:
+                if ref[0] == "node" and self.nodes[ref[1]].kind == "backup_unit":
+                    behind.update(self.downstream(ref))
+            self._behind[entry] = behind
         return self._behind[entry]
 
     @cached_property
