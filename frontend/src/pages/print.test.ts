@@ -326,12 +326,48 @@ describe("Print while a change is saved", () => {
     await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: typed } });
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     const button = screen.getByRole("button", { name: "Saving, then printing…" });
-    expect(button).toBeDisabled();
+    // Marked unavailable, not disabled, so it keeps the focus; a second press is ignored.
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeEnabled();
+    await fireEvent.click(button);
     expect(printPage).not.toHaveBeenCalled();
     printPage.mockImplementation(() => expect(document.querySelector(".how")).toHaveTextContent(typed));
     answer.settle({ ...WITH_SOURCES, isolation_instructions: typed, revision: 5 });
     await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
-    expect(screen.getByRole("button", { name: "Print" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Print" })).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("keeps each control usable and focused while its change is saved, and saves the next after it", async () => {
+    const answer = deferred<unknown>();
+    let puts = 0;
+    const { calls } = await open({
+      "PUT /sites/3": () => (++puts === 1 ? answer.promise : { ...WITH_SOURCES, nudge_x_mm: 3, nudge_y_mm: 2, revision: 6 }),
+      "PUT /rows/11": () => new Promise(() => {}),
+    });
+    const right = screen.getByLabelText<HTMLInputElement>("Printer nudge right (mm)");
+    right.focus();
+    await fireEvent.change(right, { target: { value: "3" } });
+    expect(right).toBeEnabled();
+    expect(document.activeElement).toBe(right);
+
+    // A second change waits its turn, then goes from what the first left.
+    const down = screen.getByLabelText<HTMLInputElement>("Printer nudge down (mm)");
+    down.focus();
+    await fireEvent.change(down, { target: { value: "2" } });
+    expect(document.activeElement).toBe(down);
+    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+    for (const label of ["Sticker template", /^Isolation instructions/, "Hall · Row 2"]) {
+      expect(screen.getByLabelText(label)).toBeEnabled();
+    }
+    answer.settle({ ...WITH_SOURCES, nudge_x_mm: 3, revision: 5 });
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(2));
+    expect(calls.at(-1)!.body).toMatchObject({ nudge_x_mm: 3, nudge_y_mm: 2, revision: 5 });
+
+    const box = screen.getByLabelText<HTMLInputElement>("Hall · Row 2");
+    box.focus();
+    await fireEvent.click(box);
+    expect(box).toBeEnabled();
+    expect(document.activeElement).toBe(box);
   });
 
   it("prints nothing when the change is refused, and prints at once with nothing to save", async () => {
@@ -341,7 +377,7 @@ describe("Print while a change is saved", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     answer.settle(refuse(422, "invalid"));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Print" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Print" })).toHaveAttribute("aria-disabled", "false"));
     expect(printPage).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     expect(printPage).toHaveBeenCalledOnce();

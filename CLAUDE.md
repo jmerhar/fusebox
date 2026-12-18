@@ -75,6 +75,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    DoorMap, TemplateForm (a new sticker template)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
+  src/lib/turns.svelte.ts  Turns: writes run one at a time, each after the one before, which
+                   the editor's changes and the print view's take
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
                    control's value, then shows it as stored, or as it was when refused
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
@@ -296,10 +298,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   while a move is on its way, and one that would go past an end by its turn is left out. A change whose fetch after it fails is still made, and
   answers as made; the page then says the site could not be fetched, and holds every change
   back without sending it (`SiteEditor.stale`) until "Fetch it again" succeeds.
-- **The editor never lets the keyboard's focus fall to the top of the page.** A button that
-  starts a change is marked `aria-disabled` while it cannot be used, never `disabled` (which
-  drops the focus of a button disabled under it), and its handler ignores a press while
-  marked. Every selection, from the drawing, the table, the supply list or the inspector,
+- **The editor and the print view never let the keyboard's focus fall to the top of the
+  page.** A button that starts a change is marked `aria-disabled` while it cannot be used,
+  never `disabled` (which drops the focus of a control disabled under it), and its handler
+  ignores a press while marked; a form control stays usable while a change is on its way, and
+  its change waits its turn (`Turns`). Every selection, from the drawing, the table, the supply list or the inspector,
   hands the focus to the inspector's heading and brings the inspector into view
   (`SiteEditor.select`, `handoffs`); "Add a device" hands it to the new device's form, and a
   removal to the inspector. A link can open the editor with a record selected the same way:
@@ -321,9 +324,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   below 60 × 25 mm (`WARNING_MIN_MM`): a smaller label lists it with them. The warning sticker's
   words come from the panel's `warning_sources` and `backup_sourced`; the isolation instructions
   are the site's own text, and nothing writes a safety procedure for the owner.
-- **Print waits for the change being saved**: a control saves when it loses focus, which
-  pressing Print does, so the button prints once that save is answered, and not at all when it
-  is refused.
+- **Print waits for the changes being saved**: a control saves when it loses focus, which
+  pressing Print does, so the button prints once the last of them is answered, and not at all
+  when it is refused. The print view's changes take turns (`Turns`), each built from the site
+  as the one before left it, so its controls stay usable while one is saved.
 - **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
   it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
   0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages

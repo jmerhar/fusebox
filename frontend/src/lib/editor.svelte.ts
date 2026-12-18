@@ -22,6 +22,7 @@ import {
 import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
 import { describe } from "./changes";
 import { errorMessage } from "./errors";
+import { Turns } from "./turns.svelte";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
 export type Selection =
@@ -61,10 +62,8 @@ export class SiteEditor {
   selection = $state<Selection>(null);
   /** Why the last action failed, as a sentence; empty when it did not. */
   error = $state("");
-  /** How many changes, or fetches after a failed one, are waiting their turn or on their way. */
-  private pending = $state(0);
-  /** The last task started, which the next waits for (`turn`). */
-  private queue: Promise<void> = Promise.resolve();
+  /** The changes, and fetches after a failed one, waiting their turn or on their way. */
+  private readonly turns = new Turns();
   /** What the last undo reverted, in words; empty after any other action. */
   notice = $state("");
   /**
@@ -88,7 +87,7 @@ export class SiteEditor {
 
   /** Whether a change is waiting its turn or on its way to the API. */
   get busy(): boolean {
-    return this.pending > 0;
+    return this.turns.busy;
   }
 
   /**
@@ -126,28 +125,8 @@ export class SiteEditor {
    * fetched, the inspector takes the focus from the button that asked.
    */
   async retry(): Promise<void> {
-    await this.turn(() => this.reload());
+    await this.turns.run(() => this.reload());
     if (this.stale === "") this.handoff("heading");
-  }
-
-  /**
-   * Run `task` once the tasks before it are done. Each waits for the one before it to finish,
-   * site fetched again, so each builds its body from what the one before left: two fields
-   * changed in quick succession both stick, and answers cannot arrive out of order.
-   */
-  private async turn<T>(task: () => Promise<T>): Promise<T> {
-    // With nothing before it, a task starts at once rather than a turn of the event loop later.
-    const before = this.pending > 0 ? this.queue : null;
-    this.pending++;
-    let finished!: () => void;
-    this.queue = new Promise((resolve) => (finished = resolve));
-    if (before) await before;
-    try {
-      return await task();
-    } finally {
-      this.pending--;
-      finished();
-    }
   }
 
   /**
@@ -163,7 +142,7 @@ export class SiteEditor {
     // Cleared as the change is queued, so a refusal of the change before it stays in view.
     this.error = "";
     this.notice = "";
-    return this.turn(async () => {
+    return this.turns.run(async () => {
       if (this.stale) return undefined;
       let answer: T;
       try {

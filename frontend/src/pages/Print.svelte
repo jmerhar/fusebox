@@ -17,6 +17,7 @@
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
   import { calibration, layout } from "../lib/print/sheets";
   import { settings } from "../lib/settings";
+  import { Turns } from "../lib/turns.svelte";
 
   let {
     api,
@@ -49,10 +50,14 @@
   let templates = $state<Template[]>([]);
   let error = $state("");
   let view = $state<View>("stickers");
-  let busy = $state(false);
-  /** The change being saved, answering whether it was made; null when none is. */
+  /**
+   * The changes being saved, one at a time, each built from the site as the one before left
+   * it; the controls stay usable, and keep the focus, while they are on their way.
+   */
+  const turns = new Turns();
+  /** The last change asked for, answering whether it was made; null once it is done. */
   let saving: Promise<boolean> | null = null;
-  /** Whether Print waits for a change to be saved before printing. */
+  /** Whether Print waits for the changes being saved; it is marked unavailable meanwhile. */
   let waiting = $state(false);
   /**
    * How many characters the isolation instructions field holds: what the site holds whenever it
@@ -88,12 +93,12 @@
   }
 
   /**
-   * Run a change to the site and answer whether it was made; say why it failed if it did, and
-   * reload the site when someone else changed it meanwhile, or the record changed is gone.
+   * Run a change to the site once the changes before it are done, and answer whether it was
+   * made; say why it failed if it did, and reload the site when someone else changed it
+   * meanwhile, or the record changed is gone.
    */
   function change(run: () => Promise<void>): Promise<boolean> {
-    const made = (async () => {
-      busy = true;
+    const made = turns.run(async () => {
       try {
         await run();
         error = "";
@@ -104,10 +109,8 @@
           site = await api.site(id).catch(() => site);
         }
         return false;
-      } finally {
-        busy = false;
       }
-    })();
+    });
     saving = made;
     void made.then(() => {
       if (saving === made) saving = null;
@@ -116,11 +119,12 @@
   }
 
   /**
-   * Print once the change being saved is saved, so the page holds it: a control's change is
-   * saved when it loses focus, which pressing Print does. A change that is refused prints
-   * nothing, and its message says why.
+   * Print once the changes being saved are saved, so the page holds them: a control's change is
+   * saved when it loses focus, which pressing Print does. When the last of them is refused it
+   * prints nothing, and its message says why. A press while it waits is ignored.
    */
   async function printSaved(): Promise<void> {
+    if (waiting) return;
     if (saving) {
       waiting = true;
       const saved = await saving;
@@ -132,7 +136,7 @@
     printPage();
   }
 
-  /** Save some of the site's settings, keeping the rest. */
+  /** Save some of the site's settings, keeping the rest as the site holds them when its turn comes. */
   const save = (changes: Partial<SiteUpdate>) =>
     change(async () => {
       site = { ...site!, ...(await api.updateSite(id, settings(site!, changes))) };
@@ -150,12 +154,14 @@
   const printed = (id: number) => site?.panels.flatMap((panel) => panel.rows).find((each) => each.id === id)?.print;
 
   /**
-   * Print a row's labels or leave them out, then reload the site, whose revision has moved on;
-   * a refused change ticks or unticks the box to what the site holds.
+   * Print a row's labels or leave them out, as its box now says, then reload the site, whose
+   * revision has moved on; a refused change ticks or unticks the box to what the site holds.
    */
   async function toggle(box: HTMLInputElement, row: Row): Promise<void> {
+    const print = box.checked;
     const saved = await change(async () => {
-      await api.updateRow(row.id, { ...rowBody(row), print: !row.print }, site!.revision);
+      const current = site!.panels.flatMap((panel) => panel.rows).find((each) => each.id === row.id) ?? row;
+      await api.updateRow(row.id, { ...rowBody(current), print }, site!.revision);
       site = await api.site(id);
     });
     if (!saved) box.checked = printed(row.id) ?? row.print;
@@ -216,7 +222,6 @@
             Sticker template
             <select
               value={template?.id}
-              disabled={busy}
               onchange={(event) =>
                 void saveFrom(
                   event.currentTarget,
@@ -235,7 +240,6 @@
               min="-20"
               max="20"
               value={site.nudge_x_mm}
-              disabled={busy}
               onchange={(event) =>
                 void saveFrom(event.currentTarget, { nudge_x_mm: nudge(event.currentTarget) }, (s) => s.nudge_x_mm)}
             />
@@ -248,7 +252,6 @@
               min="-20"
               max="20"
               value={site.nudge_y_mm}
-              disabled={busy}
               onchange={(event) =>
                 void saveFrom(event.currentTarget, { nudge_y_mm: nudge(event.currentTarget) }, (s) => s.nudge_y_mm)}
             />
@@ -263,7 +266,7 @@
           {#each site.panels as panel (panel.id)}
             {#each panel.rows as row, index (row.id)}
               <label class="check">
-                <input type="checkbox" checked={row.print} disabled={busy} onchange={(event) => void toggle(event.currentTarget, row)} />
+                <input type="checkbox" checked={row.print} onchange={(event) => void toggle(event.currentTarget, row)} />
                 {panel.name} · Row {index + 1}
               </label>
             {/each}
@@ -277,7 +280,6 @@
         <textarea
           rows="3"
           value={site.isolation_instructions}
-          disabled={busy}
           maxlength={MAX_INSTRUCTIONS}
           aria-describedby="instructions-hint"
           placeholder="How to make this installation safe to work on, in your own words"
@@ -310,7 +312,8 @@
         </p>
       {/if}
       <p>
-        <button type="button" onclick={() => void printSaved()} aria-busy={waiting} disabled={waiting}>
+        <!-- Marked unavailable rather than disabled, so it keeps the focus while it waits. -->
+        <button type="button" onclick={() => void printSaved()} aria-busy={waiting} aria-disabled={waiting}>
           {waiting ? "Saving, then printing…" : "Print"}
         </button>
       </p>
