@@ -416,6 +416,20 @@ class TestRoundTrip:
         response = await client.post(f"/api/sites/{site_id}/undo", params=query)
         assert (response.status_code, response.json()["detail"]) == (409, "nothing_to_undo")
 
+    async def test_every_change_of_an_import_carries_its_summary(self, client, rich) -> None:
+        document = await export(client, rich.site_id)
+        imported = await import_document(client, document)
+        url = f"/api/sites/{imported['site']['id']}/changes"
+
+        summary = {"source": "document", "panels": 2, "devices": 10, "nodes": 6}
+        # However the changes are paged, each page holds the summary of the batch.
+        first = await ok(client.get(url, params={"limit": 5}))
+        rest = await ok(client.get(url, params={"limit": 200, "before": first[-1]["id"]}))
+        assert {str(change["summary"]) for change in first + rest} == {str(summary)}
+        # A change made apart from an import carries none.
+        rich_changes = await rich.changes()
+        assert {change["summary"] for change in rich_changes} == {None}
+
     async def test_a_template_on_the_server_is_reused_and_one_that_is_not_added(
         self, client, rich, app
     ) -> None:

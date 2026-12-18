@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from "vitest";
 import { SITE_DETAIL, change } from "../testing";
 import type { Change } from "./api";
-import { batches, describe, said } from "./changes";
+import { batches, batchText, describe, said } from "./changes";
 
 group("describe", () => {
   it("says what was added, removed or changed, naming the fields changed once each", () => {
@@ -64,5 +64,22 @@ group("batches", () => {
     const list = [change({ id: 3, batch: "b2" }), change({ id: 2, batch: "b2" }), change({ id: 1, batch: "b1" })];
     expect(batches(list).map((batch) => batch.map((each) => each.id))).toEqual([[3, 2], [1]]);
     expect(batches([])).toEqual([]);
+  });
+});
+
+group("batchText", () => {
+  it("sums an import up in one line, however many records it made", () => {
+    const made = (summary: Change["summary"]) => [
+      change({ id: 3, batch: "i", entity: "device", action: "create", after: { name: "Lamp" }, summary }),
+      change({ id: 2, batch: "i", entity: "panel", action: "create", after: { name: "Hall" }, summary }),
+    ];
+    expect(batchText(made({ source: "document", panels: 2, devices: 48, nodes: 7 }))).toBe(
+      "Imported 2 panels, 48 devices and 7 pieces of supply equipment",
+    );
+    expect(batchText(made({ source: "prototype", panels: 1, devices: 1, nodes: 1 }))).toBe(
+      "Imported from the earlier label maker: 1 panel, 1 device and 1 piece of supply equipment",
+    );
+    expect(batchText(made({ source: "document", panels: 0, devices: 0, nodes: 0 }))).toBe("Imported an empty site");
+    expect(batchText(made(null))).toBe("Added Lamp; Added the panel Hall");
   });
 });

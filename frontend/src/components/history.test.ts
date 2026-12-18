@@ -89,6 +89,22 @@ describe("Change history", () => {
     await waitFor(() => expect(calls.filter((call) => call.path === "/sites/3/changes").length).toBe(before + 1));
   });
 
+  it("shows an import as one entry summing it up", async () => {
+    const summary = { source: "prototype" as const, panels: 2, devices: 17, nodes: 0 };
+    const imported = [
+      change({ id: 12, batch: "i", entity: "device", action: "create", after: { name: "Lamp" }, summary }),
+      change({ id: 11, batch: "i", entity: "panel", action: "create", after: { name: "Hall" }, summary }),
+      change({ id: 10, batch: "i", entity: "site", action: "create", after: { name: "Farmhouse" }, summary }),
+    ];
+    await open(() => ({ "GET /sites/3/changes": imported }));
+    const history = screen.getByText("Change history").closest("details")!;
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    const items = await within(history).findAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0]!.textContent).toMatch(/^Imported from the earlier label maker: 2 panels and 17 devices/);
+  });
+
   it("fetches older changes a page at a time", async () => {
     const page = Array.from({ length: 50 }, (_, index) =>
       change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),

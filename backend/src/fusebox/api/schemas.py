@@ -432,6 +432,16 @@ class TemplateOut(Out):
     gap_y_mm: float
 
 
+class ImportSummary(BaseModel):
+    """What an import made: where it came from (an exported document, or the earlier label
+    maker's data file) and how many panels, devices and pieces of supply equipment."""
+
+    source: Literal["document", "prototype"]
+    panels: int
+    devices: int
+    nodes: int
+
+
 class ChangeOut(Out):
     """One recorded change: the record as stored before and after it, None where it did not
     exist."""
@@ -450,6 +460,9 @@ class ChangeOut(Out):
     before: dict[str, Any] | None
     after: dict[str, Any] | None
     undone: bool
+    #: What the whole batch did, the same on each of its changes, which the history shows in
+    #: place of them; None for a batch that is not summed up (all but an import).
+    summary: ImportSummary | None = None
 
 
 # The wiring diagram (``diagram.py`` lays it out).

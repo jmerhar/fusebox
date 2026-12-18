@@ -186,6 +186,18 @@ class TestCottage:
         assert (labels["1"], devices["1"]["number"]) == ("1", "7")
         assert (labels["K1"], labels["SW"], labels["S1"]) == ("K1", "SW", "S1")
 
+    async def test_the_import_is_summed_up_as_from_the_earlier_label_maker(
+        self, client, cottage
+    ) -> None:
+        site, _ = cottage
+        changes = await ok(client.get(f"/api/sites/{site['id']}/changes"))
+        assert changes[0]["summary"] == {
+            "source": "prototype",
+            "panels": 2,
+            "devices": 17,
+            "nodes": 0,
+        }
+
     async def test_every_panel_goes_in_one_cupboard(self, cottage) -> None:
         site, _ = cottage
         assert [panel["cupboard"] for panel in site["panels"]] == ["Meter cupboard"] * 2

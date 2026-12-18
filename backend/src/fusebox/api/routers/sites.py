@@ -9,7 +9,7 @@ from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
 from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep, get_or_404, take_turn
 from ..editing import apply, check_revision, first_template, load, lock, lock_template
-from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
+from ..schemas import MAX_INT, ChangeOut, ImportSummary, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
 router = APIRouter(tags=["sites"], route_class=SessionFirst)
@@ -105,11 +105,8 @@ async def list_changes(
     )
     if before is not None:
         statement = statement.where(Change.id < before)
-    rows = await db.execute(statement)
-    return [
-        ChangeOut.model_validate(change).model_copy(update={"user_name": name})
-        for change, name in rows
-    ]
+    rows = (await db.execute(statement)).all()
+    return await _answers(db, [(change, name) for change, name in rows])
 
 
 @router.post("/sites/{site_id}/undo")
@@ -128,9 +125,32 @@ async def undo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[Ch
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_undo") from None
     user_ids = {change.user_id for change in changes if change.user_id is not None}
     names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(user_ids)))).all())
+    return await _answers(db, [(change, names.get(change.user_id)) for change in changes])
+
+
+async def _answers(db: DbDep, changes: list[tuple[Change, str | None]]) -> list[ChangeOut]:
+    """Changes as answered, each with who made it and its batch's summary, which only the
+    batch's first change holds, so a page of a batch's later changes carries it too."""
+    batches = {change.batch for change, _ in changes}
+    summaries = dict(
+        (
+            await db.execute(
+                select(Change.batch, Change.summary).where(
+                    Change.batch.in_(batches), Change.summary.is_not(None)
+                )
+            )
+        ).all()
+    )
     return [
-        ChangeOut.model_validate(change).model_copy(update={"user_name": names.get(change.user_id)})
-        for change in changes
+        ChangeOut.model_validate(change).model_copy(
+            update={
+                "user_name": name,
+                "summary": ImportSummary.model_validate(summaries[change.batch])
+                if change.batch in summaries
+                else None,
+            }
+        )
+        for change, name in changes
     ]
 
 

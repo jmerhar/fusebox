@@ -69,6 +69,16 @@
             "title": "Site Id",
             "type": "integer"
           },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "undone": {
             "title": "Undone",
             "type": "boolean"
@@ -1168,6 +1178,39 @@
           "report"
         ],
         "title": "ImportResult",
+        "type": "object"
+      },
+      "ImportSummary": {
+        "description": "What an import made: where it came from (an exported document, or the earlier label\nmaker's data file) and how many panels, devices and pieces of supply equipment.",
+        "properties": {
+          "devices": {
+            "title": "Devices",
+            "type": "integer"
+          },
+          "nodes": {
+            "title": "Nodes",
+            "type": "integer"
+          },
+          "panels": {
+            "title": "Panels",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "document",
+              "prototype"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "panels",
+          "devices",
+          "nodes"
+        ],
+        "title": "ImportSummary",
         "type": "object"
       },
       "LoginIn": {

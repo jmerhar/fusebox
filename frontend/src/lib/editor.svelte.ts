@@ -20,7 +20,7 @@ import {
   type SupplyNode,
 } from "./api";
 import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
-import { describe, said } from "./changes";
+import { batchText } from "./changes";
 import { DEFAULTS } from "./limits";
 import { errorMessage } from "./errors";
 import { ChangeRunner } from "./runner.svelte";
@@ -191,7 +191,7 @@ export class SiteEditor {
   async undo(): Promise<void> {
     await this.run(
       () => this.api.undo(this.id, this.revision),
-      (changes) => `Undone: ${said(changes).map((change) => describe(change, this.site ?? undefined)).join("; ")}.`,
+      (changes) => `Undone: ${batchText(changes, this.site ?? undefined)}.`,
     );
   }
 

@@ -105,6 +105,33 @@ export function said(batch: Change[]): Change[] {
   return cause ? batch.filter((change) => !shifted(change)) : batch;
 }
 
+/** How many of something, in words: "1 panel", "48 devices". */
+const count = (amount: number, one: string, many: string) => `${amount} ${amount === 1 ? one : many}`;
+
+/** What an import made, in a sentence's list: "2 panels, 48 devices and 7 pieces of supply equipment". */
+function made(summary: NonNullable<Change["summary"]>): string {
+  const parts = [
+    summary.panels ? count(summary.panels, "panel", "panels") : "",
+    summary.devices ? count(summary.devices, "device", "devices") : "",
+    summary.nodes ? count(summary.nodes, "piece of supply equipment", "pieces of supply equipment") : "",
+  ].filter(Boolean);
+  if (parts.length === 0) return "an empty site";
+  return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/**
+ * A batch in words: an import summed up in one line, which every change of its batch carries
+ * ("Imported 48 devices and 7 pieces of supply equipment"); any other batch as its changes worth
+ * saying, each named by what `site` holds now where its record does not.
+ */
+export function batchText(batch: Change[], site?: SiteDetail): string {
+  const summary = batch[0]?.summary;
+  if (summary) return summary.source === "prototype" ? `Imported from the earlier label maker: ${made(summary)}` : `Imported ${made(summary)}`;
+  return said(batch)
+    .map((change) => describe(change, site))
+    .join("; ");
+}
+
 /** Changes, newest first, grouped by the batch each belongs to, in the same order. */
 export function batches(changes: Change[]): Change[][] {
   const groups: Change[][] = [];

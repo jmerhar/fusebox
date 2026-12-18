@@ -8,6 +8,7 @@ anywhere refuses the whole document with the rule's code and where it is broken.
 """
 
 from collections.abc import Callable, Iterable, Sequence
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -165,8 +166,14 @@ async def find_template(db: AsyncSession, template: TemplateDocument | None) -> 
     return added.id
 
 
-async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> SiteState:
-    """Make a new site from ``document``, recorded as one batch, and return it loaded whole.
+async def import_site(
+    db: AsyncSession,
+    user: User,
+    document: SiteDocument,
+    source: Literal["document", "prototype"] = "document",
+) -> SiteState:
+    """Make a new site from ``document``, recorded as one batch summed up by where it came from
+    (``source``) and what it made, and return it loaded whole.
 
     Every record is made before any is checked, so the checks see the whole site as the
     document describes it; a broken rule raises ``Invalid`` with where it is broken, and the
@@ -246,5 +253,13 @@ async def import_site(db: AsyncSession, user: User, document: SiteDocument) -> S
     for entity, records in recorded:
         for record in records:
             recorder.created(entity, record)
+    recorder.summarise(
+        {
+            "source": source,
+            "panels": len(state.panels),
+            "devices": len(state.devices),
+            "nodes": len(state.nodes),
+        }
+    )
     await db.flush()
     return state

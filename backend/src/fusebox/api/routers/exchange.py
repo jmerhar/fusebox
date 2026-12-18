@@ -42,7 +42,7 @@ async def import_prototype(body: PrototypeIn, user: UserDep, db: DbDep) -> Impor
     one. A refusal's ``at`` is where in the file, in its own terms."""
     reading = read_prototype(body.text, body.name)
     try:
-        state = await import_site(db, user, reading.document)
+        state = await import_site(db, user, reading.document, "prototype")
     except Invalid as failure:
         raise Invalid(failure.code, at=reading.where(failure.at)) from None
     return ImportResult(site=SiteOut.model_validate(state.site), report=reading.report)

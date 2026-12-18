@@ -813,6 +813,7 @@ export interface components {
             id: number;
             /** Site Id */
             site_id: number;
+            summary?: components["schemas"]["ImportSummary"] | null;
             /** Undone */
             undone: boolean;
             /** User Id */
@@ -1172,6 +1173,24 @@ export interface components {
             /** Report */
             report: string[];
             site: components["schemas"]["SiteOut"];
+        };
+        /**
+         * ImportSummary
+         * @description What an import made: where it came from (an exported document, or the earlier label
+         *     maker's data file) and how many panels, devices and pieces of supply equipment.
+         */
+        ImportSummary: {
+            /** Devices */
+            devices: number;
+            /** Nodes */
+            nodes: number;
+            /** Panels */
+            panels: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "document" | "prototype";
         };
         /** LoginIn */
         LoginIn: {

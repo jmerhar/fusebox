@@ -54,6 +54,7 @@ class Recorder:
         self.site = site
         self.batch = uuid.uuid4().hex
         self.counted = False
+        self.first: Change | None = None
 
     def created(self, entity: str, record: Base) -> None:
         """Record that ``record`` was made; it must have its id."""
@@ -69,6 +70,12 @@ class Recorder:
         """Record that ``record`` is about to be deleted."""
         self._add(entity, record, "delete", snapshot(record), None)
 
+    def summarise(self, summary: dict[str, Any]) -> None:
+        """Say what the whole batch did, on its first change, which the history shows in place
+        of its changes; the batch must have one."""
+        assert self.first is not None
+        self.first.summary = summary
+
     def _add(
         self,
         entity: str,
@@ -82,18 +89,18 @@ class Recorder:
         if not self.counted:
             self.site.revision += 1
             self.counted = True
-        self.db.add(
-            Change(
-                site_id=self.site.id,
-                user_id=self.user_id,
-                batch=self.batch,
-                entity=entity,
-                entity_id=record.id,  # type: ignore[attr-defined]
-                action=action,
-                before=before,
-                after=after,
-            )
+        change = Change(
+            site_id=self.site.id,
+            user_id=self.user_id,
+            batch=self.batch,
+            entity=entity,
+            entity_id=record.id,  # type: ignore[attr-defined]
+            action=action,
+            before=before,
+            after=after,
         )
+        self.first = self.first or change
+        self.db.add(change)
 
 
 async def undo(db: AsyncSession, site: Site) -> list[Change]:
