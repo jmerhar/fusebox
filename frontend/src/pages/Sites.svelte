@@ -96,9 +96,13 @@
     await change(() => api.deleteSite(site.id));
   }
 
-  /** The name a site's export is saved under: its name in lower case, its words joined by hyphens. */
+  /**
+   * The name a site's export is saved under: its name in lower case without accents, its words
+   * joined by hyphens.
+   */
   function fileName(site: Site): string {
-    const words = site.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const plain = site.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+    const words = plain.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return `${words || "site"}.fusebox.json`;
   }
 

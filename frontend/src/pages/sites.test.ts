@@ -143,20 +143,27 @@ describe("Sites", () => {
     it("saves a site's export under its name", async () => {
       const download = vi.fn();
       const { api } = fakeApi({
-        "GET /sites": [SITE, { ...SITE, id: 4, name: "Ånd · 2!" }, { ...SITE, id: 5, name: "???" }],
+        "GET /sites": [
+          SITE,
+          { ...SITE, id: 4, name: "Ånd · 2!" },
+          { ...SITE, id: 5, name: "???" },
+          { ...SITE, id: 6, name: "Hiša ﬁve" },
+        ],
         "GET /sites/3/export": DOCUMENT,
         "GET /sites/4/export": DOCUMENT,
         "GET /sites/5/export": DOCUMENT,
+        "GET /sites/6/export": DOCUMENT,
       });
       render(Sites, { api, download });
       const buttons = await screen.findAllByRole("button", { name: "Export" });
       for (const button of buttons) await fireEvent.click(button);
 
-      await waitFor(() => expect(download).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(download).toHaveBeenCalledTimes(4));
       expect(download.mock.calls.map(([name]) => name)).toEqual([
         "farmhouse.fusebox.json",
-        "nd-2.fusebox.json",
+        "and-2.fusebox.json",
         "site.fusebox.json",
+        "hisa-five.fusebox.json",
       ]);
       expect(JSON.parse(download.mock.calls[0]![1])).toEqual(DOCUMENT);
     });
