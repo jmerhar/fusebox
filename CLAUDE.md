@@ -67,10 +67,11 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id> (with
-                   ?select=device:<id> to open it with that selected), #/sites/<id>/print,
+                   ?select=device:<id> to open it with that selected), #/sites/<id>/print
+                   (with ?view=test, ?view=map&cupboard=<name> or ?view=map&maps=all),
                    #/sites/<id>/diagram, #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Print.svelte (sticker sheets, test print, door map, the sticker
+                   editor), Print.svelte (sticker sheets, test print, a door map per cupboard, the sticker
                    templates), Diagram.svelte (the wiring diagram: zoom, drag and arrow keys,
                    legend, a text version of the supply tree, the unconnected list, and its
                    print pages), Account.svelte (the account's name, password, passkeys and
@@ -80,7 +81,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
                    equipment), SupplySelect.svelte ("fed from", edged in the colour of the
-                   device's own label band) and PhaseMap.svelte (three selects kept a
+                   device's own label band) and PhaseMap.svelte (behind a disclosure, three selects kept a
                    permutation by lib/phases.ts), SiteSettings.svelte and History.svelte
                    (lib/changes.ts words each change), NotFound.svelte (an unknown address or a
                    missing site); print/ the print view's: StickerSheet, StickerLabel,
@@ -96,7 +97,9 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/drawing.ts  the drawing's geometry in millimetres, each label's face and its band's
                    ink (`inkOn`); fit.ts shrinks a label's text until it fits, as the printed
                    labels will (`fit` for a box of lines, `fitLine` for one line by its width);
-                   labels.ts names devices by label across panels (what an RCD protects)
+                   labels.ts groups panels into cupboards and names devices by label
+                   across them (what an RCD protects, `siteLabel` for a whole site's lists,
+                   `clashes` for a label two devices of one cupboard show)
   src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, the
                    warning sticker's size, shelf packing from a starting label, pieces off the
                    paper, where the test print's calibration bar goes), warning.ts (each
@@ -164,12 +167,21 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   source (a source connected into its chain, itself included, or itself on a source's path back
   to the grid: the connection point and everything upstream of it, through backup units, or
   supplied by a backup unit on that path, which keeps its island live from the source with the
-  grid side off; something fed from a point on the path, away from it, is not), and which
-  sources those are; a panel's warning, the sources it names and whether anything in it is
-  backed up, or behind a backup unit that has a source connected into it or into anything it
-  feeds (which keeps the panel live with the grid supply off); the numbering; and the graph's
-  shape (what each element feeds, whether a link is a feed between places, which phases it
-  crosses). If the interface or a new endpoint needs one of these, it asks the topology.
+  grid side off; something fed from a point on the path, away from it, is not; a grid
+  connection never), and which sources those are; a panel's warning, the sources it names and
+  whether anything in it is backed up, or behind a backup unit that has a source connected into
+  it or into anything it feeds (which keeps the panel live with the grid supply off); the
+  numbering (below); and the graph's shape (what each element feeds, whether a link is a feed
+  between places, which phases it crosses). If the interface or a new endpoint needs one of
+  these, it asks the topology.
+- **A cupboard is the panels with the same `cupboard` name** (a panel with none is a cupboard of
+  its own, called by the panel's name), and **every number in a cupboard is its own**, so its
+  door map names each device unambiguously. The numbering (`Topology.number`) runs across a
+  cupboard's panels in the site's panel order, then rows, then rails: breakers and RCBOs count
+  on, each panel's scheme (`sequential` or `module`, its module positions offset) starting after
+  the highest number given in the cupboard before it, and RCDs continue "RCD n"; other kinds go
+  by their name. Numbers repeat across cupboards. A label typed by hand can still repeat one,
+  which the editor and the print view warn of (`labels.clashes`).
 - **The wiring diagram is laid out on the server, in `diagram.py`,** and the interface only
   draws it. The layout reads every fact about the model from the topology and adds geometry
   alone, so it stays beside the one place that derives the model, is tested with pytest against
@@ -186,7 +198,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the interface never cuts it. The two counters answer alike for the shared list in
   `fixtures/text-cells.json`, which `make fixtures` writes and `text-cells.test.ts` checks.
 - **The diagram's lightning mark is not a safety indicator.** It marks the topology's second
-  source: an element on a power source's path to the grid, fed from where one connects, or
+  source: an element on a power source's path to the grid connection (never the grid
+  connection itself, which is the grid's side), fed from where one connects, or
   supplied by a backup unit on that path, and its legend says exactly that. Anything else can
   be live too, so a site with any power source (`power_sources` on the diagram) carries a note on
   screen and on every printed page that parts of it can be live with the grid switched off.
@@ -296,10 +309,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `test_exchange.py` fails on a stored column the document does not carry. Export, import and
   export give the same document, for a site with a template.
 - **An import makes a new site in one batch** (its creation, so undo has nothing to take apart),
+  summed up on its first change (`Change.summary`: where it came from, how many panels, devices
+  and nodes), which the changes listing gives every change of the batch, so the history shows
+  the import as one entry however it is paged;
   every record made before any is checked, then each checked with `validation.py` as the other
   writes are and refused with `at`; the transaction rolls back, leaving nothing. The prototype's
   `data.js` is read as JSON after `window.METERKAST_DATA =` (never run) and mapped to a
-  `SiteDocument` that imports the same way; what it cannot map goes in the answer's `report`,
+  `SiteDocument` that imports the same way, its panels all in one cupboard ("Meter cupboard",
+  as the prototype made one door map for them); what it cannot map goes in the answer's `report`,
   among it a link that would close a loop of RCDs. Its refusals give `at` in the file's terms
   (a line, a path into its data, `["row", n]` with `"circuit", id` after it, or
   `["panel", name]`), never a path into the document the person never sees.
@@ -346,9 +363,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The interface shows the derived values the API answers with, never its own.** The drawing,
   inspector and table read protection, groups, colours, phases, numbering and warnings from
   the site's detail; geometry (where a label sits, which modules are free) and wording are the
-  interface's own. A label is unique only within its panel, so wherever labels of several
-  panels are listed together (what an RCD protects, the door map's legend and table) those of
-  another panel follow its name, through `lib/labels.ts`.
+  interface's own. A label is unique only within its cupboard, so wherever labels of several
+  cupboards are listed together (what an RCD protects, a door map's legend and table) those of
+  another cupboard follow its name, and wherever the whole site's devices are named away from
+  their place (the circuit table's number, supply and protection, the supply selects, the
+  inspector, the supply equipment list, the history) a label another cupboard shows too takes
+  its cupboard's name ("Studio · RCD 1"), all through `lib/labels.ts`.
 - **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), the print
   view's sticker template changes included, one policy for all: changes take turns; a refusal
   is said until the next change is asked for (and, in the editor, until something else is
@@ -413,7 +433,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   can start at a later label of the first sheet, for one partly used, which is not saved. The
   warning sticker's words come from the panel's `warning_sources` and `backup_sourced`; the
   isolation instructions are the site's own text, and nothing writes a safety procedure for
-  the owner. The door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
+  the owner. Each cupboard has a door map of its own, for its own door: one cupboard's prints
+  (the first unless another is chosen), or each cupboard's, each from a new page. A door map
+  prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once the last of them is answered, and not at all
   when it is refused. The print view's changes take turns (`ChangeRunner`), each built from the

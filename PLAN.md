@@ -19,8 +19,10 @@ storage.
   characters that differ in more than case, none of them "3-phase"), its default sticker
   template, its display settings, its printer nudge and the isolation instructions its owner
   writes.
-- **Panel:** a board in the site, in order: its module width in millimetres (17.5 by default)
-  and how it numbers its circuits.
+- **Panel:** a board in the site, in order: its module width in millimetres (17.5 by default),
+  how it numbers its circuits, and the cupboard it is in. Panels in the same cupboard (a meter
+  cupboard holding two enclosures side by side) are numbered together and share a door map; a
+  panel in no named cupboard is a cupboard of its own.
 - **Row:** a DIN rail in a panel, in order: its number of modules, the height of the label zone
   under it, and whether it is printed.
 - **Device:** something on a row, at a module position, so many modules wide. A kind (breaker,
@@ -58,11 +60,15 @@ storage.
   panel with a second power source behind it gets the warning sticker and a line on the door map
   without being told (NEN 1010 and IEC 60364-7-712 want it at the origin and at every board on
   the way).
-- **Numbering:** each panel numbers its circuits (breakers and RCBOs) on its own, either in
-  order along its rails or by module position, which is how many enclosures and installers'
-  tables number them. RCDs are numbered apart in each panel (RCD 1, RCD 2…), and every other kind
-  goes by its name. A device's label can always be typed by hand, and wherever more than one
-  panel has devices, the door map names the panel with the number ("Studio · 12").
+- **Numbering:** every breaker, RCBO and RCD in one cupboard has a number of its own, so the door
+  map on that cupboard's door names each one unambiguously. Circuits (breakers and RCBOs) count
+  on across the cupboard's panels in order, each panel either in order along its rails or by
+  module position (which is how many enclosures and installers' tables number them), starting
+  after the highest number the cupboard gave before it; RCDs count on the same way (RCD 1,
+  RCD 2…), and every other kind goes by its name. Numbers repeat in other cupboards. A device's
+  label can always be typed by hand, and the editor warns when two devices of one cupboard
+  show the same one. Wherever a label could mean devices of more than one cupboard, it follows
+  the cupboard's name ("Studio · 12").
 - **Sticker template:** a sheet size and its grid of labels. Avery L7168 (A4, two labels of
   199.6 × 143.5 mm) to start, and any other sheet entered by its dimensions. A site made or
   imported without one takes the first template (the lowest id, Avery L7168 while it exists).
@@ -89,9 +95,9 @@ cannot disagree.
   bulk.
 - Rows and devices edited in place: add, remove, resize, move along the rail.
 - Printing: choose a template and the rows to print, see the sheets, then print the stickers,
-  the plain-paper test print or the door map from the browser's print view at 100%. Each piece is
-  captioned with where it goes; a printer nudge corrects a printer's offset. Sticker templates
-  are added, changed and deleted there too.
+  the plain-paper test print or a cupboard's door map from the browser's print view at 100%.
+  Each piece is captioned with where it goes; a printer nudge corrects a printer's offset.
+  Sticker templates are added, changed and deleted there too.
 - Import and export of a site as JSON, and import of the earlier label maker's `data.js`.
 
 Printing stays in the browser, as in the earlier label maker: the text fitting relies on the

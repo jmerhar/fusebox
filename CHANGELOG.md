@@ -19,10 +19,15 @@
   A device's place on its rail is kept apart from what it is fed from, and from those supply
   links the app works out which RCD or RCBO protects each circuit and its label colour, each
   circuit's phase in the grid connection's terms through feeds wired with crossed phases, what
-  is backed up, what has a second power source behind it, and each panel's numbering. A power
-  source marks as having a second source behind it what it feeds, its path back to the grid,
-  and everything a backup unit on that path supplies, which the unit keeps live from the source
-  with the grid side off.
+  is backed up, what has a second power source behind it, and the numbering. A power source
+  marks as having a second source behind it what it feeds, its path back to the grid
+  connection (not the connection itself), and everything a backup unit on that path supplies,
+  which the unit keeps live from the source with the grid side off.
+- **Cupboards:** panels given the same cupboard name (a meter cupboard holding two enclosures)
+  number their circuits and RCDs in one run, each panel's numbering starting after the highest
+  number before it, so every number in a cupboard is its own; a panel in no named cupboard
+  numbers on its own. Each cupboard gets a door map of its own, and the editor and the print
+  view warn of a label two devices of one cupboard show.
 - **The rules a site keeps**, each refused with a sentence saying what is wrong: no device
   overlaps another or leaves its row; supply links form no loop and stay within the site; a
   device's phase suits its poles ("3-phase" for three or four, a single phase for one or two)
@@ -42,7 +47,7 @@
   details, rating, poles, phase, make and model, RCD and surge protector fields, its place (moved
   a module at a time, resized, or moved to another row) and its removal; a device added at a free
   module; a row's modules, label height, printing and place, and its deletion; a panel's name,
-  module width, numbering and place, a new row, and its deletion; and new panels. Panels within a
+  module width, numbering, cupboard and place, a new row, and its deletion; and new panels. Panels within a
   site and rows within a panel move as one change, which one undo reverts. A refused change is
   explained and the field put back. Each change says what it did, including which labels it
   renumbered, so their stickers can be printed again; deleting a device or supply equipment that
@@ -54,21 +59,25 @@
   three.
 - **Supplies:** what each device or piece of supply equipment is fed from (for a power source,
   what it is connected into), chosen from the site's devices, surge protectors aside, and its
-  supply equipment; the phase map of a feed wired with crossed phases; and the supply equipment
-  listed, added, edited and removed.
+  supply equipment; the phase map of a feed wired with crossed phases, behind a disclosure open
+  only for a feed whose phases cross; and the supply equipment listed, added, edited and
+  removed. A label another cupboard shows too is named with its cupboard ("Studio · RCD 1")
+  wherever the site's devices are listed together.
 - **Undo and history:** undo on the site's page, saying what it reverted; the change history,
-  each batch with who made it and when, older ones a page at a time; and the site's settings
+  each batch with who made it and when, older ones a page at a time, and an import as one entry
+  saying what it made; and the site's settings
   (name, phase names, what labels show, default sticker template), each saved as it changes.
 - **Export and import:** a whole site exported as a JSON file and imported as a new site,
-  supply links, crossed phase maps and its sticker template included. A file breaking any rule
+  supply links, crossed phase maps, panels' cupboards and its sticker template included. A file breaking any rule
   is refused, saying where by panel, row and device, and nothing is made; a file from a newer
   version of Fusebox, or a JSON file that is not a Fusebox export, is refused before it is sent.
 - **Import of a `data.js`** from the author's earlier single-page label maker: panels and rails
   from its layout, each circuit where its cells put it, kinds, ratings, poles and surge protector
   types read from the device text, and supply links from the RCDs named. What could not be
   carried over is listed to set in the editor, among it RCDs, RCBOs and switches with no supply,
-  a circuit on another phase than its RCD's, and a phase its poles do not suit. A file it cannot
-  read is refused, saying where in the file's own terms.
+  a circuit on another phase than its RCD's, and a phase its poles do not suit. Its panels go in
+  one cupboard, "Meter cupboard", as it made one door map for them. A file it cannot read is
+  refused, saying where in the file's own terms.
 - **Printing**, from the site's print view at 100%:
   - sticker sheets: the label strips of the rows chosen, cut at device boundaries into as few
     pieces as fit the template's labels, packed onto its sheets from any label of a partly used
@@ -79,10 +88,13 @@
     need;
   - a plain-paper test print with the labels' outlines and a 100 mm bar, and a printer nudge,
     kept for each site, to correct a printer's offset;
-  - a door map on A4 or Letter: every panel drawn small with each row to scale, the RCD groups,
-    a table of every device with the phase its label prints, and tips;
-  - every caption, number and foot shrunk to fit, and a piece listed instead of printed when its
-    text cannot be fitted legibly, when it is too large for the template's labels, or when the
+  - a door map for each cupboard on A4 or Letter, one cupboard's or every one's, each from a
+    new page and opened directly from the site's page: its panels drawn small with each row to
+    scale, its RCD groups, a table of its devices with the phase its label prints, and tips; a
+    label from another cupboard follows that cupboard's name;
+  - every caption, number and foot shrunk to fit, a label's band and foot kept at least 5 and
+    3.5 mm tall on a short row, and a piece listed instead of printed when its text cannot be
+    fitted legibly, when it is too large for the template's labels, or when the
     nudge takes it off the paper or into the printer's margin;
   - sticker templates added, changed and deleted, starting with Avery L7168, which a new or
     imported site without one takes as its default; a template a site uses cannot be deleted.

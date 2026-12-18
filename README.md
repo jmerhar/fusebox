@@ -183,7 +183,9 @@ is the way back.
    export, or a `data.js` from the author's earlier single-page label maker.
 2. **Panels and rows.** In the site, add a panel for each board (*New panel*) and set its module
    width (17.5 mm by default), then select it and add its rows (*Add a row*), one per DIN rail,
-   with the number of modules each holds.
+   with the number of modules each holds. Give panels that sit in one cupboard the same
+   *Cupboard* name: their circuits and RCDs are numbered in one run, so every number in the
+   cupboard is its own, and they share a door map.
 3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
    the device there: its kind, width in modules, poles, rating, phase and name. The inspector
    beside the drawing edits whatever is selected, and the circuit table edits every device at
@@ -199,9 +201,10 @@ is the way back.
    sticker sheets the same way. Each piece is captioned with where it goes. A panel with a power
    source behind it also gets a warning sticker, which prints the isolation instructions you
    write in the print view.
-7. **The door map and the wiring diagram.** *Door map* prints every panel, its RCD groups and a
-   table of every device for the inside of the door. *Wiring diagram* on the site's page shows
-   the single-line diagram, which prints on A4, A3 or Letter.
+7. **The door map and the wiring diagram.** *Door map* on the site's page prints a cupboard's
+   panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
+   choose the cupboard there, or print every cupboard's, each on its own page. *Wiring diagram*
+   shows the single-line diagram, which prints on A4, A3 or Letter.
 8. **Keep an export.** *Export* on the Sites page saves a site as a JSON file you can import
    again, here or on another server.
 
