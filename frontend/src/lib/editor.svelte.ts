@@ -16,9 +16,11 @@ import {
   type Row,
   type RowIn,
   type SiteDetail,
+  type SiteIn,
   type SupplyNode,
 } from "./api";
 import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
+import { describe } from "./changes";
 import { errorMessage } from "./errors";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
@@ -42,6 +44,8 @@ export class SiteEditor {
   error = $state("");
   /** Whether a change is on its way to the API. */
   busy = $state(false);
+  /** What the last undo reverted, in words; empty after any other action. */
+  notice = $state("");
 
   /**
    * @param ask asks the person to confirm a deletion that takes more than one record with it,
@@ -79,6 +83,7 @@ export class SiteEditor {
   async run<T>(change: () => Promise<T>): Promise<T | undefined> {
     this.busy = true;
     this.error = "";
+    this.notice = "";
     try {
       const answer = await change();
       await this.reload();
@@ -92,6 +97,20 @@ export class SiteEditor {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Revert the site's newest batch of changes, and say what it reverted. */
+  async undo(): Promise<void> {
+    const changes = await this.run(() => this.api.undo(this.id));
+    if (changes) this.notice = `Undone: ${changes.map(describe).join("; ")}.`;
+  }
+
+  /**
+   * Change the site's settings from the revision the editor holds; the API refuses them with
+   * `site_changed` if the site moved on, and `run` then fetches it again.
+   */
+  saveSettings(settings: SiteIn): Promise<unknown> {
+    return this.run(() => this.api.updateSite(this.id, { ...settings, revision: this.site!.revision }));
   }
 
   /** Add a panel after the others, and select it. */

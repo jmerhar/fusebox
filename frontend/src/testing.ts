@@ -2,7 +2,7 @@
 
 import type { Authenticator } from "@jmerhar/jigkit/passkeys";
 import { vi } from "vitest";
-import { Api, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
+import { Api, type Change, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
 
 /** An answer: a body for 200, or a status with a body (a code for a refusal), or a function. */
 export type Answer = unknown | { status: number; body?: unknown } | ((body: unknown) => unknown);
@@ -15,7 +15,10 @@ export const ME: Me = { id: 1, name: "Ana", login: "ana" };
 /** An Api whose requests are answered from `answers`, keyed "METHOD /path", and recorded. */
 export function fakeApi(answers: Record<string, Answer>) {
   const calls: { method: string; path: string; body: unknown }[] = [];
+  /** Every request's URL in full, with its query. */
+  const urls: string[] = [];
   const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    urls.push(String(url));
     const path = String(url).replace(/^\/api/, "").split("?")[0]!;
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
@@ -29,7 +32,7 @@ export function fakeApi(answers: Record<string, Answer>) {
         : { status: 200, body: answer };
     return new Response(payload === undefined ? null : JSON.stringify(payload), { status });
   });
-  return { api: new Api("/api", fetcher as unknown as typeof fetch), calls };
+  return { api: new Api("/api", fetcher as unknown as typeof fetch), calls, urls };
 }
 
 /** An authenticator that answers at once, with the given abilities. */
@@ -143,3 +146,22 @@ export const SITE_DETAIL: SiteDetail = {
     { id: 31, site_id: 3, kind: "backup_unit", name: "Box", details: "", supply_device_id: null, supply_node_id: 30, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: true },
   ],
 };
+
+/** A recorded change: `fields` on top of Ana's update to a device. */
+export function change(fields: Partial<Change>): Change {
+  return {
+    id: 1,
+    site_id: 3,
+    user_id: 1,
+    user_name: "Ana",
+    batch: "b1",
+    at: "2026-12-18T14:05:00Z",
+    entity: "device",
+    entity_id: 21,
+    action: "update",
+    before: null,
+    after: null,
+    undone: false,
+    ...fields,
+  };
+}

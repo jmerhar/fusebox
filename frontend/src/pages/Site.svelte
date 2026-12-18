@@ -1,13 +1,16 @@
 <!--
   The site editor: the panels drawn to scale beside an inspector that edits what is selected,
-  adding panels, the table of every circuit, and the site's supply equipment.
+  adding panels, the table of every circuit, the site's supply equipment, its settings and its
+  history, with undo.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
   import CircuitTable from "../components/CircuitTable.svelte";
   import Drawing from "../components/Drawing.svelte";
+  import History from "../components/History.svelte";
   import Inspector from "../components/Inspector.svelte";
   import Nodes from "../components/Nodes.svelte";
+  import SiteSettings from "../components/SiteSettings.svelte";
   import type { Api } from "../lib/api";
   import { SiteEditor } from "../lib/editor.svelte";
 
@@ -33,9 +36,13 @@
 
 <p><a href="#/">All sites</a></p>
 {#if editor.error}<p role="alert" class="alert bad editor-alert">{editor.error}</p>{/if}
+<p role="status" class="editor-alert" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
 {#if editor.site}
   {@const site = editor.site}
-  <h1>{site.name}</h1>
+  <div class="site-head">
+    <h1>{site.name}</h1>
+    <button type="button" class="secondary" disabled={editor.busy} onclick={() => editor.undo()}>Undo</button>
+  </div>
   <p class="muted">Phases {site.phase_names.join(", ")}</p>
   <div class="editor">
     <div class="board">
@@ -49,4 +56,6 @@
   </div>
   <CircuitTable {editor} />
   <Nodes {editor} />
+  <SiteSettings {editor} />
+  <History {editor} />
 {/if}

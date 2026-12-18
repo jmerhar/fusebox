@@ -1,0 +1,88 @@
+/**
+ * A site's history in words: each recorded change as "Added …", "Changed … (name, rating)" or
+ * "Removed …", from the record as stored before and after it, and the changes grouped into
+ * the batches undo reverts together.
+ */
+
+import type { Change } from "./api";
+import { DEVICE_KINDS, NODE_KINDS } from "./words";
+
+/** What each stored field is called in a change's description. */
+const FIELDS: Record<string, string> = {
+  name: "name",
+  position: "place",
+  span: "width",
+  row_id: "row",
+  kind: "kind",
+  poles: "poles",
+  rating: "rating",
+  sensitivity_ma: "sensitivity",
+  rcd_type: "RCD type",
+  make_model: "make and model",
+  label: "label",
+  details: "details",
+  phase: "phase",
+  colour: "colour",
+  spd_type: "surge protector type",
+  spd_config: "configuration",
+  spd_signalling: "signalling contact",
+  supply_device_id: "supply",
+  supply_node_id: "supply",
+  supply_phase_map: "phase map",
+  modules: "modules",
+  label_height_mm: "label height",
+  print: "printing",
+  module_width_mm: "module width",
+  numbering: "numbering",
+  phase_names: "phase names",
+  show_details: "details on labels",
+  show_phase: "phase on labels",
+  show_rating: "rating on labels",
+  default_template_id: "sticker template",
+};
+
+type Stored = { [key: string]: unknown };
+
+/** What a change was made to, by its record as stored before the change (after, for an addition). */
+function subject(change: Change): string {
+  const record = (change.before ?? change.after) as Stored;
+  const text = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : "");
+  switch (change.entity) {
+    case "site":
+      return "the site's settings";
+    case "panel":
+      return `the panel ${text("name")}`;
+    case "row":
+      return `a row of ${String(record.modules)} modules`;
+    case "device":
+      return text("name") || text("label") || DEVICE_KINDS[text("kind") as keyof typeof DEVICE_KINDS] || "a device";
+    case "node":
+      return text("name") || NODE_KINDS[text("kind") as keyof typeof NODE_KINDS] || "supply equipment";
+  }
+}
+
+/** The names of the fields a change changed, each once, in the record's order. */
+function changedFields(change: Change): string[] {
+  const before = (change.before ?? {}) as Stored;
+  const after = (change.after ?? {}) as Stored;
+  const keys = Object.keys(after).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+  return [...new Set(keys.map((key) => FIELDS[key] ?? key.replaceAll("_", " ")))];
+}
+
+/** One change in words. */
+export function describe(change: Change): string {
+  if (change.action === "create") return `Added ${subject(change)}`;
+  if (change.action === "delete") return `Removed ${subject(change)}`;
+  return `Changed ${subject(change)} (${changedFields(change).join(", ")})`;
+}
+
+/** Changes, newest first, grouped by the batch each belongs to, in the same order. */
+export function batches(changes: Change[]): Change[][] {
+  const groups: Change[][] = [];
+  for (const change of changes) {
+    const last = groups.at(-1);
+    if (last && last[0]!.batch === change.batch) last.push(change);
+    else groups.push([change]);
+  }
+  return groups;
+}

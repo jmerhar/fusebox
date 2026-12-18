@@ -56,11 +56,36 @@
   margin-top: 1rem;
 }
 
+.site-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.site-head h1 {
+  margin-bottom: 0.5rem;
+}
+
+details.card > summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.history li.undone .what > span {
+  text-decoration: line-through;
+}
+
 /* A refusal stays in view under the app bar while the page scrolls to what was being edited. */
 .editor-alert {
   position: sticky;
   top: 4rem;
   z-index: 5;
+}
+
+.editor-alert:empty {
+  margin: 0;
 }
 
 @media (min-width: 64rem) {

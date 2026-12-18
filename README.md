@@ -8,7 +8,8 @@ installation, all from one model of it.
 
 **Fusebox is in early development.** What exists so far: logins, passkeys and an account page;
 the model of an installation and its API; a Sites page that lists sites; and the editor, which
-draws a site's panels to scale with their labels and edits panels, rows and devices. Printing
+draws a site's panels to scale with their labels and edits panels, rows, devices, their
+supplies and the supply equipment, with a circuit table, undo and the change history. Printing
 comes next;
 [PLAN.md](PLAN.md) describes what it will do and the milestones on the way.
 

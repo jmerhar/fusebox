@@ -61,6 +61,12 @@ export class Api extends ApiClient {
   /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
   updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
+  /** A site's changes, newest first, a page at a time: the next page is those before the last one's id. */
+  changes = (siteId: number, before?: number) =>
+    this.request<Change[]>("GET", `/sites/${siteId}/changes${before === undefined ? "" : `?before=${before}`}`);
+  /** Revert the site's newest batch of changes not yet undone; answers its changes, marked undone. */
+  undo = (siteId: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo`);
+  templates = () => this.request<Template[]>("GET", "/templates");
 
   createPanel = (siteId: number, body: PanelIn) => this.request<Panel>("POST", `/sites/${siteId}/panels`, body);
   updatePanel = (id: number, body: PanelIn) => this.request<Panel>("PUT", `/panels/${id}`, body);

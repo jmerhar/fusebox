@@ -18,7 +18,7 @@ async function open(
   render(Site, { api: fake.api, id: 3, confirmDelete });
   await screen.findByRole("heading", { name: "Farmhouse" });
   const writes = () => fake.calls.filter((call) => call.method !== "GET");
-  const fetches = () => fake.calls.filter((call) => call.method === "GET").length;
+  const fetches = () => fake.calls.filter((call) => call.method === "GET" && call.path === "/sites/3").length;
   return { ...fake, state, writes, fetches, confirmDelete };
 }
 

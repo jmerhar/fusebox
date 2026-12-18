@@ -1,0 +1,177 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { describe, expect, it } from "vitest";
+import type { SiteDetail } from "../lib/api";
+import Site from "../pages/Site.svelte";
+import { type Answer, SITE_DETAIL, change, fakeApi, refuse } from "../testing";
+
+/** The Site page over a fake API whose site a write's answer can change. */
+async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({})) {
+  const state = { site: SITE_DETAIL };
+  const fake = fakeApi({ "GET /sites/3": () => state.site, "GET /templates": [{ id: 1, name: "Avery L7168" }], ...answers(state) });
+  render(Site, { api: fake.api, id: 3 });
+  await screen.findByRole("heading", { name: "Farmhouse" });
+  const writes = () => fake.calls.filter((call) => call.method !== "GET");
+  return { ...fake, state, writes };
+}
+
+const KITCHEN = { name: "Kitchen", label: null, kind: "breaker", rating: "B16" };
+const CHANGES = [
+  change({ id: 9, batch: "b3", before: KITCHEN, after: { ...KITCHEN, name: "Cooker", rating: "B20" } }),
+  change({ id: 8, batch: "b3", entity: "panel", action: "create", after: { name: "Loft" } }),
+  change({ id: 7, batch: "b2", user_name: null, action: "delete", before: KITCHEN, undone: true }),
+];
+
+describe("Undo", () => {
+  it("reverts the newest batch, says what it reverted, and fetches the site again", async () => {
+    const { writes, calls } = await open(() => ({ "POST /sites/3/undo": CHANGES.slice(0, 2) }));
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Undone: Changed Kitchen (name, rating); Added the panel Loft."));
+    expect(screen.getByRole("status")).toHaveClass("alert", "ok");
+    expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
+
+    // The next action clears the notice.
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+    expect(screen.getByRole("status")).not.toHaveClass("alert");
+  });
+
+  it("says when there is nothing left to undo", async () => {
+    await open(() => ({ "POST /sites/3/undo": refuse(409, "nothing_to_undo") }));
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("There is nothing left to undo.");
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+});
+
+describe("Change history", () => {
+  it("lists each batch with who made it and when once opened, and fetches it again after a change", async () => {
+    const { calls } = await open(() => ({ "GET /sites/3/changes": CHANGES, "POST /sites/3/undo": [] }));
+    expect(calls.some((call) => call.path === "/sites/3/changes")).toBe(false);
+
+    const history = screen.getByText("Change history").closest("details")!;
+    await fireEvent.click(within(history).getByText("Change history"));
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    const items = await within(history).findAllByRole("listitem");
+    expect(items.map((item) => item.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      expect.stringMatching(/^Changed Kitchen \(name, rating\); Added the panel Loft Ana, \d{1,2} Dec 2026, \d\d:\d\d$/),
+      expect.stringMatching(/^Removed Kitchen Someone whose account is gone, .* Undone$/),
+    ]);
+    expect(items[1]).toHaveClass("undone");
+    expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
+
+    const before = calls.filter((call) => call.path === "/sites/3/changes").length;
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.filter((call) => call.path === "/sites/3/changes").length).toBe(before + 1));
+  });
+
+  it("fetches older changes a page at a time", async () => {
+    const page = Array.from({ length: 50 }, (_, index) =>
+      change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),
+    );
+    const older = [change({ id: 50, batch: "b50", entity: "site", before: { name: "A" }, after: { name: "B" } })];
+    const { urls } = await open(() => ({
+      "GET /sites/3/changes": () => (urls.some((url) => url.includes("before=")) ? older : page),
+    }));
+    const history = screen.getByText("Change history").closest("details")!;
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    await within(history).findAllByRole("listitem");
+    await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
+    expect(urls.at(-1)).toBe("/api/sites/3/changes?before=51");
+    await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
+    expect(within(history).getAllByRole("listitem").at(-1)).toHaveTextContent("Changed the site's settings (name)");
+    expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
+  });
+
+  it("says why the history could not be fetched", async () => {
+    await open(() => ({ "GET /sites/3/changes": refuse(404, "not_found") }));
+    const history = screen.getByText("Change history").closest("details")!;
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    expect(await within(history).findByRole("alert")).toHaveTextContent("That is no longer here.");
+  });
+});
+
+describe("Site settings", () => {
+  it("saves the name, phase names, what labels show and the template, from the revision read", async () => {
+    const { writes } = await open((state) => ({
+      "PUT /sites/3": (body: unknown) => {
+        state.site = { ...state.site, ...(body as object), revision: 5 };
+        return state.site;
+      },
+    }));
+    const settings = screen.getByText("Site settings").closest("details")!;
+    const field = (name: string) => within(settings).getByLabelText(name) as HTMLInputElement;
+    expect(field("Name").value).toBe("Farmhouse");
+    expect([field("Phase 1").value, field("Phase 2").value, field("Phase 3").value]).toEqual(["L1", "L2", "L3"]);
+    expect(field("Details").checked).toBe(true);
+    await waitFor(() => expect(within(field("Sticker template")).getAllByRole("option")).toHaveLength(2));
+    expect((field("Sticker template") as unknown as HTMLSelectElement).selectedOptions[0]).toHaveTextContent("Avery L7168");
+
+    await fireEvent.input(field("Name"), { target: { value: "Old farm" } });
+    await fireEvent.input(field("Phase 3"), { target: { value: "L3b" } });
+    await fireEvent.click(field("Rating"));
+    const template = field("Sticker template") as unknown as HTMLSelectElement;
+    template.selectedIndex = 0;
+    await fireEvent.change(template);
+    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+
+    expect(writes()).toEqual([
+      {
+        method: "PUT",
+        path: "/sites/3",
+        body: {
+          name: "Old farm",
+          phase_names: ["L1", "L2", "L3b"],
+          show_details: true,
+          show_phase: true,
+          show_rating: false,
+          default_template_id: null,
+          revision: 4,
+        },
+      },
+    ]);
+    expect(await screen.findByRole("heading", { name: "Old farm" })).toBeInTheDocument();
+    expect(screen.getByText("Phases L1, L2, L3b")).toBeInTheDocument();
+  });
+
+  it("fetches the site again when someone changed it meanwhile, says so, and starts over from it", async () => {
+    let changedMeanwhile = true;
+    const { writes, calls } = await open((state) => ({
+      "PUT /sites/3": (body: unknown) => {
+        if (changedMeanwhile) {
+          changedMeanwhile = false;
+          state.site = { ...state.site, name: "Renamed elsewhere", revision: 7 };
+          return refuse(409, "site_changed");
+        }
+        state.site = { ...state.site, ...(body as object), revision: 8 };
+        return state.site;
+      },
+    }));
+    const settings = screen.getByText("Site settings").closest("details")!;
+    const name = within(settings).getByLabelText("Name") as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: "Mine" } });
+    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
+    );
+    expect(calls.filter((call) => call.path === "/sites/3" && call.method === "GET")).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: "Renamed elsewhere" })).toBeInTheDocument();
+    await waitFor(() => expect(name.value).toBe("Renamed elsewhere"));
+
+    await fireEvent.input(name, { target: { value: "Mine" } });
+    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    expect(writes()[1]!.body).toMatchObject({ name: "Mine", revision: 7 });
+    expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
+  });
+
+  it("says why the templates could not be fetched", async () => {
+    await open(() => ({ "GET /templates": refuse(401, "not_authenticated") }));
+    const settings = screen.getByText("Site settings").closest("details")!;
+    expect(await within(settings).findByRole("alert")).toHaveTextContent("You are not logged in; log in again.");
+  });
+});

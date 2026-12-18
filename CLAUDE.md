@@ -51,7 +51,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
                    equipment), SupplySelect.svelte ("fed from", edged in the group's colour)
-                   and PhaseMap.svelte (three selects kept a permutation by lib/phases.ts)
+                   and PhaseMap.svelte (three selects kept a permutation by lib/phases.ts),
+                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
@@ -153,7 +154,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. `PUT /sites/{id}` sends the revision it read and is refused with
   409 `site_changed` when it differs, so a client holding old settings cannot rename phases
-  back; the Sites page reloads its list on that refusal. The revision is not part of a
+  back; the Sites page reloads its list on that refusal, and the editor fetches the site again
+  and starts its settings form over from it. The revision is not part of a
   snapshot (`history.MAINTAINED`), so undo never winds it back.
 - **The supply foreign keys form a cycle** (device → node → device, and device → device).
   `SupplyMixin.supply_device_id`, which both devices and nodes take, is `use_alter`, which keeps
@@ -217,5 +219,5 @@ make release V=X.Y.Z             # then push main and the tag
   before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
   or it cannot tell the map from its inverse.
 - Interface tests drive the real client over `fakeApi` (`src/testing.ts`), answering by method
-  and path. jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
+  and path (`urls` keeps each request's query). jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
   and `fit` is tested with faked measurements.
