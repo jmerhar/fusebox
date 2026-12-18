@@ -5,7 +5,8 @@
  *
  * Every piece is captioned with where it goes, and the caption is printed above it on the same
  * label. A piece too large for the template's labels even on its own (a row's labels taller than
- * a label, or a device wider than one) is left out and listed apart, so the page can say so.
+ * a label, a device wider than one, or a warning sticker on a label smaller than
+ * `WARNING_MIN_MM`) is left out and listed apart, so the page can say so.
  */
 
 import type { Device, Panel, Row, SiteDetail, Template } from "../api";
@@ -18,8 +19,13 @@ export const GAP_MM = 3;
 export const SHELF_GAP_MM = 1.5;
 /** The height of the caption above every piece. */
 export const CAPTION_MM = 3.4;
-/** The size of a warning sticker on a label large enough for it; smaller labels get less. */
+/**
+ * The size of a warning sticker on a label large enough for it; smaller labels get less, down
+ * to `WARNING_MIN_MM`.
+ */
 export const WARNING_MM = { width: 110, height: 40 };
+/** The smallest a warning sticker is printed, so it can be read; a smaller label cannot take one. */
+export const WARNING_MIN_MM = { width: 60, height: 25 };
 /** Slack for sizes that add up to a label's edge, against floating-point rounding. */
 const SLACK_MM = 0.01;
 
@@ -178,9 +184,14 @@ export function pieces(site: SiteDetail, template: Template): Piece[] {
   return result;
 }
 
-/** Whether a piece, caption included, fits on one of the template's labels at all. */
+/**
+ * Whether a piece, caption included, fits on one of the template's labels at all; a warning
+ * sticker shrunk below `WARNING_MIN_MM` to fit does not.
+ */
 export function fits(piece: Piece, template: Template): boolean {
   const space = room(template);
+  const small = piece.width < WARNING_MIN_MM.width - SLACK_MM || piece.height < WARNING_MIN_MM.height - SLACK_MM;
+  if (piece.kind === "warning" && small) return false;
   return (
     piece.height > 0 &&
     piece.width <= space.width + SLACK_MM &&

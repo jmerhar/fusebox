@@ -14,6 +14,7 @@ import {
   slots,
   split,
   type StripPiece,
+  WARNING_MIN_MM,
   WARNING_MM,
 } from "./sheets";
 import { L7168, LETTER } from "./testing";
@@ -201,8 +202,8 @@ describe("pieces", () => {
     expect(warnings[0]!.caption).toBe("Warning sticker · Panel 1, beside its main switch or on its door");
     const narrow = pieces(site, LETTER).find((p) => p.kind === "warning")!;
     expect([narrow.width, narrow.height]).toEqual([66 - 2 * INSET_MM, WARNING_MM.height]);
-    const low = pieces(site, { ...LETTER, label_height_mm: 30 }).find((p) => p.kind === "warning")!;
-    expect(low.height).toBeCloseTo(30 - 2 * INSET_MM - CAPTION_MM);
+    const low = pieces(site, { ...LETTER, label_height_mm: 34 }).find((p) => p.kind === "warning")!;
+    expect(low.height).toBeCloseTo(34 - 2 * INSET_MM - CAPTION_MM);
     expect(pieces(siteOf([[{ modules: 4, spans: [1] }]]), L7168).some((p) => p.kind === "warning")).toBe(false);
   });
 });
@@ -351,6 +352,28 @@ describe("pack and layout", () => {
     const { pages, tooLarge } = layout(site, { ...LETTER, label_height_mm: 7 });
     expect(tooLarge.map((p) => p.kind)).toEqual(["strip", "warning"]);
     expect(pages).toEqual([]);
+  });
+
+  it("prints a warning sticker no smaller than WARNING_MIN_MM, and lists it as too large below that", () => {
+    const site = siteOf([[{ modules: 1, height: 2, spans: [1] }]], { warning: [0] });
+    const placed = (template: typeof LETTER) =>
+      layout(site, template).pages.flatMap((page) => page.stickers.flatMap((s) => s.items.map((i) => i.piece)));
+    const smallest = {
+      ...LETTER,
+      label_width_mm: WARNING_MIN_MM.width + 2 * INSET_MM,
+      label_height_mm: WARNING_MIN_MM.height + CAPTION_MM + 2 * INSET_MM,
+    };
+    expect(placed(smallest).find((p) => p.kind === "warning")).toMatchObject(WARNING_MIN_MM);
+    for (const tooSmall of [
+      { ...smallest, label_width_mm: smallest.label_width_mm - 0.5 },
+      { ...smallest, label_height_mm: smallest.label_height_mm - 0.5 },
+      // A sheet of 25.4 × 10 mm address labels, seven across.
+      { ...LETTER, label_width_mm: 25.4, label_height_mm: 10, columns: 7, rows: 27, margin_top_mm: 4, gap_y_mm: 0 },
+    ]) {
+      const { tooLarge } = layout(site, tooSmall);
+      expect(tooLarge.map((p) => p.caption)).toEqual(["Warning sticker · Panel 1, beside its main switch or on its door"]);
+      expect(placed(tooSmall).some((p) => p.kind === "warning")).toBe(false);
+    }
   });
 
   it("prints nothing for a site with nothing to print", () => {

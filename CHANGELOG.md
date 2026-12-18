@@ -52,7 +52,7 @@
 - Printing, from a site's print view at 100%: the label strips of the rows chosen, cut at device
   boundaries into as few pieces as fit the chosen template's labels, as even as the devices allow,
   packed onto its sheets and each captioned with where it goes; a plain-paper test print with the
-  labels' outlines and a 100 mm bar, and a printer nudge kept per site; a warning sticker for each
-  panel with a second power source behind it, naming the sources and the isolation instructions
-  the owner writes; and a door map with every panel drawn small, the RCD groups, the table of
-  every device and tips.
+  labels' outlines and a 100 mm bar, and a printer nudge kept per site; a warning sticker, at
+  least 60 × 25 mm, for each panel with a second power source behind it, naming the sources and
+  the isolation instructions the owner writes; and a door map with every panel drawn small, the
+  RCD groups, the table of every device and tips.
