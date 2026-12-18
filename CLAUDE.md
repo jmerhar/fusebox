@@ -4,16 +4,20 @@
 
 A self-hosted app that documents an electrical installation's distribution boards and prints
 what goes on them: a sticker strip under every rail, colour-banded by the RCD that protects each
-circuit, a circuit map for the door, and a single-line wiring diagram. One container: a FastAPI
-backend over SQLite that also serves a Svelte interface. [PLAN.md](PLAN.md) is the product and
-its milestones.
+circuit, warning stickers for boards with a second power source, a door map for the inside of
+the door, and a single-line wiring diagram. One container: a FastAPI backend over SQLite that
+also serves a Svelte interface. [PLAN.md](PLAN.md) is the product and its milestones;
+[README.md](README.md) is how to run and use it.
+
+"The prototype" in the code and below is the author's earlier single-page label maker, whose
+`data.js` the app imports (`api/prototype.py`).
 
 ## Layout
 
 ```
 backend/src/fusebox/
   config.py        settings from the environment, on jigkit's AppSettings
-  auth.py          passwords, sessions and the login throttle on jigkit.auth; the write header
+  auth.py          passwords and sessions on jigkit.auth; the write header
   models.py        the tables on jigkit's Base: users, sessions, passkeys; sticker templates;
                    sites, panels, rows, devices, supply nodes, and the change history
   topology.py      everything derived from a site's layout and supply graph, pure: the upstream
@@ -31,9 +35,10 @@ backend/src/fusebox/
                    handlers, the body limits (BodyLimit), the public host check (HostCheck),
                    HEAD answered as GET, and jigkit's health route, write guard, security
                    headers and SPA serving
-    deps.py        Services (built once per process), the request dependencies, SessionFirst
-                   (a route that reads no body without a session), take_turn (a write's turn
-                   in the process), not_found and get_or_404
+    deps.py        Services (built once per process: the engine, the login throttle, the
+                   passkey ceremonies, the setup lock, the write turn), the request
+                   dependencies, SessionFirst (a route that reads no body without a session),
+                   take_turn (a write's turn in the process), not_found and get_or_404
     schemas.py     every request and response model; the interface's types come from these.
                    SiteFields, PanelFields, RowFields, DeviceFields and NodeFields are a record's
                    own fields, shared by its request model and its exported form
@@ -66,20 +71,21 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    #/sites/<id>/diagram, #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
                    editor), Print.svelte (sticker sheets, test print, door map, the sticker
-                   templates), Diagram.svelte
-                   (the wiring diagram: zoom, drag and arrow keys, legend, a text version of the
-                   supply tree, the unconnected list, and its print pages), Account.svelte
+                   templates), Diagram.svelte (the wiring diagram: zoom, drag and arrow keys,
+                   legend, a text version of the supply tree, the unconnected list, and its
+                   print pages), Account.svelte (the account's name, password, passkeys and
+                   sessions, and the theme)
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
                    equipment), SupplySelect.svelte ("fed from", edged in the colour of the
                    device's own label band) and PhaseMap.svelte (three selects kept a
-                   permutation by lib/phases.ts),
-                   SiteSettings.svelte and History.svelte (lib/changes.ts words each change),
-                   NotFound.svelte (an unknown address or a missing site);
-                   print/ the print view's: StickerSheet, StickerLabel, WarningSticker,
-                   DoorMap, TemplateForm (a new sticker template, or a change to one)
+                   permutation by lib/phases.ts), SiteSettings.svelte and History.svelte
+                   (lib/changes.ts words each change), NotFound.svelte (an unknown address or a
+                   missing site); print/ the print view's: StickerSheet, StickerLabel,
+                   WarningSticker, DoorMap, TemplateForm (a new sticker template, or a change
+                   to one)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/turns.svelte.ts  Turns: writes run one at a time, each after the one before
@@ -125,21 +131,24 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 
 ## The model
 
-- **A site** is one installation, shared by everyone who can log in (no owners, no roles). It
-  names its three phases (L1–L3 by default; distinct in any case) and holds panels, supply nodes
-  and its history. It also keeps the printer nudge and the isolation instructions its owner
-  writes, which the warning stickers and the door map print as written; the app never makes up a
-  safety procedure. A site made or imported without a default sticker template takes the one
-  with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists, and the
-  lowest left when it is deleted while being taken), and the print view falls back to the same
-  for a site that has none.
+- **There is one account**, made at first run (`routers/setup.py`); there are no invitations,
+  roles or owners.
+- **A site** is one installation. It names its three phases (L1–L3 by default; up to 20
+  characters each, differing in more than case, none of them "3-phase") and holds panels, supply
+  nodes and its history. It also keeps the printer nudge and the isolation instructions the
+  person writes, which the warning stickers and the door map print as written; the app never
+  makes up a safety procedure. A site made or imported without a default sticker template takes
+  the one with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists,
+  and the lowest left when it is deleted while being taken), and the print view falls back to
+  the same for a site that has none.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a
   breaker in one panel can be fed from an RCD in another.
-- **Nodes** are supply equipment outside the panels: grid, meter, backup unit, switch, and the
-  sources (inverter, microinverters, battery, generator), whose supply link means what they are
-  connected *into*.
+- **Nodes** are supply equipment outside the panels: grid, meter, backup unit, switch, other,
+  and the sources (inverter, microinverters, battery, generator), whose supply link means what
+  they are connected *into*. Devices are breakers, RCDs, RCBOs, SPDs, isolators, meters,
+  terminal blocks and other (`schemas.DeviceKind`, `NodeKind`).
 - **A phase map** sits on a supply link and maps each of the site's phase names, as the fed side
   prints them, to the supply's phase. A sub-panel wired with two phases crossed is described as
   it is.
@@ -207,8 +216,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   checks; `editing.load` and `load_holding` do both, and undo calls `lock` and
   `check_revision`. A second write waits for the first to commit and validates against what it
   left, so two writes that are each valid alone cannot together leave a cycle or an overlap,
-  and of undos sent together from one revision, one reverts. A new write to a site loads through these, never through `get_or_404` and a load
-  of its own, and they compare the revision it carries under the lock (below); creating a site
+  and of undos sent together from one revision, one reverts. A new write to a site loads
+  through these, never through `get_or_404` and a load of its own, and they compare the
+  revision it carries under the lock (below); creating a site
   takes no site's lock (only a template's, below), and reads take none. A write that relies on a
   sticker template existing (a site naming it as its default, an imported one included, or a new
   or imported site taking the first) or on no site using it (deleting it) reads it through
@@ -260,13 +270,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   (`MAX_DEVICES`, `MAX_NODES`, `MAX_PANELS`, `MAX_ROWS` in `errors.ts`) to `validation`'s.
 - **Every change to a site goes through `history.Recorder`, in the same transaction.** A change
   holds the record's stored columns before and after (`snapshot`, without the ORM-maintained
-  timestamps and the site's revision), not its derived values, so undo can put them back exactly. An update that
-  changes nothing records nothing.
+  timestamps and the site's revision), not its derived values, so undo can put them back
+  exactly. An update that changes nothing records nothing.
 - **One request is one batch, and undo reverts a whole batch, newest first.** The recording
-  order is what makes that work: `editing.remove` cuts the supply of whatever survives first,
-  then deletes devices deepest in the supply graph first, then rows, then the panel. Reverted
-  in reverse, the panel comes back before its rows, a device before what it feeds, and the cut
-  links last. Keep that order when adding a cascading write.
+  order is what makes that work. Deleting a panel records the other panels' new places, then
+  `editing.remove` cuts the supply of whatever survives and deletes the devices, deepest in the
+  supply graph first, then the panel's rows go, then the panel; deleting a row is the same
+  without the panel. Reverted in reverse, the panel comes back before its rows, a device before
+  what it feeds, and the cut links last. Keep that order when adding a cascading write.
 - **Undo records nothing new**: it marks the batch undone. It stops at the site's own creation
   (`nothing_to_undo`); deleting a site deletes its history and cannot be undone. There is no
   redo. A template deleted since a site change is left unset when that change is undone.
@@ -302,8 +313,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   (`editing.renumber`). The others' moves are recorded in the same batch, before the record's
   own change, so one undo puts every position back. `PUT /sites/{id}/panels/order` and
   `PUT /panels/{id}/rows/order` take every id in the new order and renumber them from 0 in one
-  batch, which undo reverts whole; the editor reorders through them. Sorting still breaks a
-  tie on the id (`editing.place`, `Topology.rail_order`), so every order is total.
+  batch, which undo reverts whole; the editor reorders through them. Sorting breaks a tie
+  on the id (`editing.place`, `Topology.rail_order`), so every order is total.
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. Every write to a site or its records sends the revision it read:
   `PUT /sites/{id}` in its body, and every create, update, delete and order of its panels, rows,
@@ -339,12 +350,13 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   panels are listed together (what an RCD protects, the door map's legend and table) those of
   another panel follow its name, through `lib/labels.ts`.
 - **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), the print
-  view's sticker template changes included, one policy for all: changes take turns; a refusal is said until the next change is asked for (and, in the
-  editor, until something else is selected); one that means the copy is out of date (a 404,
-  `site_changed` or `bad_order`) fetches it again, and one refused with `site_changed` can then be
-  applied again ("Apply my change again"), built from the site as fetched; a change made fetches
-  what the page shows again unless its answer is all that changed; and a fetch that fails holds
-  every change back, unsent, until "Fetch it again" succeeds.
+  view's sticker template changes included, one policy for all: changes take turns; a refusal
+  is said until the next change is asked for (and, in the editor, until something else is
+  selected); one that means the copy is out of date (a 404, `site_changed` or `bad_order`)
+  fetches it again, and one refused with `site_changed` can then be applied again ("Apply my
+  change again"), built from the site as fetched; a change made fetches what the page shows
+  again unless its answer is all that changed; and a fetch that fails holds every change back,
+  unsent, until "Fetch it again" succeeds.
 - **An edit is saved the moment its control changes**, site settings included, as the record's
   whole body with the change on top (`bodies.ts`, `settings.ts`; a PUT replaces), and the editor
   then fetches the whole site, since a change can move derived values anywhere in it. A refused
@@ -359,15 +371,17 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   stick. A change relative to where a record stands (a move, a new supply keeping the phase
   map, a swap of phases) is a function of the record when its turn comes (`Change`), never of
   the record as it was when the control changed; moving a panel or row can be pressed again
-  while a move is on its way, and one that would go past an end by its turn is left out. A change whose fetch after it fails is still made, and
-  answers as made; the page then says the site could not be fetched, and holds every change
-  back without sending it (`SiteEditor.stale`) until "Fetch it again" succeeds.
+  while a move is on its way, and one that would go past an end by its turn is left out. A
+  change whose fetch after it fails is still made, and answers as made; the page then says the
+  site could not be fetched, and holds every change back without sending it
+  (`SiteEditor.stale`) until "Fetch it again" succeeds.
 - **The editor and the print view never let the keyboard's focus fall to the top of the
   page.** A button that starts a change is marked `aria-disabled` while it cannot be used,
   never `disabled` (which drops the focus of a control disabled under it), and its handler
   ignores a press while marked; a form control stays usable while a change is on its way, and
-  its change waits its turn (`ChangeRunner`). Every selection, from the drawing, the table, the supply list or the inspector,
-  hands the focus to the inspector's heading and brings the inspector into view
+  its change waits its turn (`ChangeRunner`). Every selection, from the drawing, the table, the
+  supply list or the inspector, hands the focus to the inspector's heading and brings the
+  inspector into view
   (`SiteEditor.select`, `handoffs`); "Add a device" hands it to the new device's form, and a
   removal to the inspector; Escape in the inspector hands it back to what is selected in the
   drawing. The Sites page does the same: Rename focuses its field, Save and Cancel hand the focus
@@ -380,8 +394,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead). What must keep a size in CSS pixels at any zoom (the focus ring, the
-  panel and row titles' 24 px) divides by `--zoom`, which the drawing sets beside `zoom`. A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
-  name and "No rows yet."; a longer name is cut short with an ellipsis.
+  panel and row titles' 24 px) divides by `--zoom`, which the drawing sets beside `zoom`. A
+  plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its name and "No rows
+  yet."; a longer name is cut short with an ellipsis.
 - **Printing stays in the browser.** The print view draws every sheet at true size in
   millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open (the door map
   takes a `MAP_MARGIN_MM` margin instead, kept on every page it runs onto, and splits no panel,
@@ -438,10 +453,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `make contract` and CI fail otherwise. Fields with a default come out required in the
   generated types, so a client method that sends a partial body says so in its own type
   (`createSite`).
+- **Migrations only go forward, and 0001 is frozen.** A model change takes a new migration from
+  `make revision M="what changed"`, checked by hand before it is committed. Never edit or
+  regenerate a migration once it is on `main`: the `edge` image has run it on real databases,
+  which keep its result.
 - **The tests build their schema with `create_all`, not the migrations,** and seed the L7168
   template as the migration does. `test_migrations.py` runs `alembic upgrade head` and compares
-  the result with the models, and checks the seed, so a model change without a migration
-  (`make revision M="..."`) fails there. 0001 is frozen: every schema change is a new migration.
+  the result with the models, and checks the seed, so a model change without a migration fails
+  there.
   `test_entrypoint.py` runs the entrypoint, which refuses to start on a schema that differs
   from the models after the migrations.
 - **No real installation enters the repository.** Fixtures use made-up names.
@@ -451,15 +470,18 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 ## Commands
 
 ```bash
-make install        # backend/.venv and frontend/node_modules
+make install        # backend/.venv (with uv) and frontend/node_modules
 make dev            # API :8000 + Vite :5173 with hot reload
-make test           # both suites; ARGS=... passes through to pytest or vitest
-make coverage       # both suites with coverage and the combined summary
-make lint           # shellcheck, ruff, lockfile, versions, compose files, ESLint
+make test           # both suites
+make test-backend ARGS="-k undo"   # pytest, with its arguments
+make test-frontend ARGS="drawing"  # ESLint, svelte-check, then vitest with its arguments
+make coverage       # both suites with coverage, the combined summary and the gates
+make lint           # ShellCheck, ruff, lockfile, versions, compose files, devtools, Python, ESLint
 make openapi        # after changing the API: the schema and the interface's types
 make fixtures       # after changing the layout or a derived value: the interface's fixtures
-make contract       # the committed schema and generated types are current
-make check          # all of the above: gate a commit on this
+make contract       # make openapi, then fail if the committed schema or types changed
+make check          # lint, contract and coverage: gate a commit on this
+make migrate        # apply the migrations to the development database in data/
 make revision M="what changed"   # generate a migration from the models
 make release V=X.Y.Z             # then push main and the tag
 ```
