@@ -6,9 +6,10 @@ rail, colour-banded by the residual-current device (RCD) that protects each circ
 circuit map for the inside of the door, and a single-line wiring diagram of the whole
 installation, all from one model of it.
 
-**Fusebox is in early development.** What exists so far is the scaffold: logins, passkeys, an
-account page, and a sample notes page that the model will replace. [PLAN.md](PLAN.md) describes
-what it will do and the milestones on the way.
+**Fusebox is in early development.** What exists so far: logins, passkeys and an account page;
+the model of an installation and its API; and a Sites page that lists sites and shows a
+read-only outline of each. The editor and printing come next; [PLAN.md](PLAN.md) describes what
+it will do and the milestones on the way.
 
 ## Running it
 

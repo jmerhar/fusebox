@@ -56,7 +56,7 @@ async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
 
 ServicesDep = Annotated[Services, Depends(get_services)]
 # Function scope commits before the response is sent, so a client that acts on a response (the
-# session cookie from a login, the id of a new note) finds what it describes already stored.
+# session cookie from a login, the id of a new site) finds what it describes already stored.
 DbDep = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 

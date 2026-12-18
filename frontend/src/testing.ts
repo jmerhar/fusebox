@@ -2,7 +2,7 @@
 
 import type { Authenticator } from "@jmerhar/jigkit/passkeys";
 import { vi } from "vitest";
-import { Api, type Me } from "./lib/api";
+import { Api, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
 
 /** An answer: a body for 200, or a status with a body (a code for a refusal), or a function. */
 export type Answer = unknown | { status: number; body?: unknown } | ((body: unknown) => unknown);
@@ -44,3 +44,81 @@ export function fakeAuthenticator(overrides: Partial<Authenticator> = {}): Authe
     ...overrides,
   };
 }
+
+/** A site as the list shows it. */
+export const SITE: Site = {
+  id: 3,
+  name: "Farmhouse",
+  phase_names: ["L1", "L2", "L3"],
+  show_details: true,
+  show_phase: true,
+  show_rating: true,
+  default_template_id: 1,
+  created_at: "2026-10-18T14:05:00Z",
+  updated_at: "2026-10-18T14:05:00Z",
+};
+
+/** A device with its derived values; `fields` on top. */
+export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | "position" | "kind">): Device {
+  return {
+    site_id: 3,
+    span: 1,
+    poles: 1,
+    rating: "",
+    sensitivity_ma: null,
+    rcd_type: null,
+    make_model: "",
+    label: null,
+    name: "",
+    details: "",
+    phase: null,
+    colour: null,
+    spd_type: null,
+    spd_config: null,
+    spd_signalling: false,
+    supply_device_id: null,
+    supply_node_id: null,
+    supply_phase_map: null,
+    protecting_device_id: null,
+    group: "none",
+    group_colour: null,
+    backed_up: false,
+    second_source: false,
+    number: null,
+    display_label: fields.name ?? "",
+    printed_phase: null,
+    site_phase: null,
+    protects: [],
+    ...fields,
+  };
+}
+
+/** A small made-up site: a panel with an RCD and two circuits, an empty panel, and the grid. */
+export const SITE_DETAIL: SiteDetail = {
+  ...SITE,
+  panels: [
+    {
+      id: 1,
+      site_id: 3,
+      name: "Hall",
+      position: 0,
+      module_width_mm: 17.5,
+      numbering: "sequential",
+      needs_warning: true,
+      rows: [
+        { id: 10, panel_id: 1, position: 0, modules: 12, label_height_mm: 57, print: true },
+        { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 57, print: true },
+      ],
+    },
+    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", needs_warning: false, rows: [] },
+  ],
+  devices: [
+    device({ id: 20, row_id: 10, position: 0, kind: "rcd", span: 2, rating: "40 A", number: "RCD 1", display_label: "RCD 1", group: 20, group_colour: "#e8a33d", site_phase: "3-phase" }),
+    device({ id: 21, row_id: 10, position: 2, kind: "breaker", name: "Kitchen", rating: "B16", number: "1", display_label: "1", group: 20, group_colour: "#e8a33d", site_phase: "L3" }),
+    device({ id: 22, row_id: 10, position: 3, kind: "breaker", name: "Hob", label: "Hob", display_label: "Hob", group: 20, group_colour: "#e8a33d" }),
+  ],
+  nodes: [
+    { id: 30, site_id: 3, kind: "grid", name: "", details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null, protecting_device_id: null, group: "none", group_colour: null, backed_up: false, second_source: false },
+    { id: 31, site_id: 3, kind: "backup_unit", name: "Box", details: "", supply_device_id: null, supply_node_id: 30, supply_phase_map: null, protecting_device_id: null, group: "none", group_colour: null, backed_up: false, second_source: true },
+  ],
+};

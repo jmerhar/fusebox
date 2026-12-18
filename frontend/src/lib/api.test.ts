@@ -17,10 +17,11 @@ describe("Api", () => {
     await api.removePasskey(3);
     await api.passkeyLoginOptions();
     await api.passkeyLogIn({ id: "c" });
-    await api.notes();
-    await api.createNote({ title: "t", body: "" });
-    await api.updateNote(4, { title: "t", body: "" });
-    await api.deleteNote(4);
+    await api.sites();
+    await api.site(4);
+    await api.createSite({ name: "Farm" });
+    await api.updateSite(4, { name: "Farm", show_details: true, show_phase: true, show_rating: true });
+    await api.deleteSite(4);
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       "GET /setup",
@@ -36,10 +37,11 @@ describe("Api", () => {
       "DELETE /auth/passkeys/3",
       "POST /auth/passkey-login/options",
       "POST /auth/passkey-login",
-      "GET /notes",
-      "POST /notes",
-      "PUT /notes/4",
-      "DELETE /notes/4",
+      "GET /sites",
+      "GET /sites/4",
+      "POST /sites",
+      "PUT /sites/4",
+      "DELETE /sites/4",
     ]);
     expect(calls[6]!.body).toEqual({ current: "old", new: "new" });
   });

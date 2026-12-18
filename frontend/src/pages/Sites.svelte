@@ -1,0 +1,111 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Api, Site, SiteIn } from "../lib/api";
+  import { errorMessage } from "../lib/errors";
+  import { moment } from "../lib/format";
+
+  let { api, confirmDelete = (question: string) => confirm(question) }: {
+    api: Api;
+    confirmDelete?: (question: string) => boolean;
+  } = $props();
+
+  let sites = $state<Site[]>([]);
+  let loaded = $state(false);
+  let error = $state("");
+  /** The name of the site being added. */
+  let name = $state("");
+  /** The site being renamed, and the name it is getting. */
+  let renaming = $state<number | null>(null);
+  let newName = $state("");
+  let busy = $state(false);
+
+  /** A site's settings as the API takes them back, with a new name. */
+  function renamed(site: Site, to: string): SiteIn {
+    const { phase_names, show_details, show_phase, show_rating, default_template_id } = site;
+    return { name: to, phase_names, show_details, show_phase, show_rating, default_template_id };
+  }
+
+  async function load(): Promise<void> {
+    try {
+      sites = await api.sites();
+    } catch (failure) {
+      error = errorMessage(failure);
+    } finally {
+      loaded = true;
+    }
+  }
+
+  /** Run a change, then show the list as it now stands, or say why the change failed. */
+  async function change(action: () => Promise<unknown>): Promise<void> {
+    busy = true;
+    error = "";
+    try {
+      await action();
+      await load();
+    } catch (failure) {
+      error = errorMessage(failure);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function add(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    await change(async () => {
+      await api.createSite({ name });
+      name = "";
+    });
+  }
+
+  function startRenaming(site: Site): void {
+    renaming = site.id;
+    newName = site.name;
+    error = "";
+  }
+
+  async function rename(event: SubmitEvent, site: Site): Promise<void> {
+    event.preventDefault();
+    await change(async () => {
+      await api.updateSite(site.id, renamed(site, newName));
+      renaming = null;
+    });
+  }
+
+  async function remove(site: Site): Promise<void> {
+    if (!confirmDelete(`Delete ${site.name} with everything in it and its history? This cannot be undone.`)) return;
+    await change(() => api.deleteSite(site.id));
+  }
+
+  onMount(load);
+</script>
+
+<h1>Sites</h1>
+{#if error}<p role="alert">{error}</p>{/if}
+<form class="card add" onsubmit={add}>
+  <label>New site<input bind:value={name} required maxlength="200" placeholder="Name" /></label>
+  <button type="submit" disabled={busy}>Add</button>
+</form>
+<ul class="list">
+  {#each sites as site (site.id)}
+    <li>
+      {#if renaming === site.id}
+        <form class="what" onsubmit={(event) => rename(event, site)}>
+          <label>Name<input bind:value={newName} required maxlength="200" /></label>
+          <div class="actions">
+            <button type="submit" disabled={busy}>Save</button>
+            <button type="button" class="secondary" onclick={() => (renaming = null)}>Cancel</button>
+          </div>
+        </form>
+      {:else}
+        <span class="what">
+          <a href="#/sites/{site.id}"><strong>{site.name}</strong></a>
+          <small>Changed {moment(site.updated_at)}</small>
+        </span>
+        <button type="button" class="link" onclick={() => startRenaming(site)}>Rename</button>
+        <button type="button" class="link" onclick={() => remove(site)}>Delete</button>
+      {/if}
+    </li>
+  {:else}
+    {#if loaded}<li class="muted">No sites yet: add the installation you want to document.</li>{/if}
+  {/each}
+</ul>

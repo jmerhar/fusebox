@@ -20,7 +20,7 @@ from ..auth import WRITE_HEADER_VALUE
 from ..config import Settings, get_settings
 from ..validation import Invalid
 from .deps import build_services, get_session
-from .routers import account, auth, devices, notes, panels, passkeys, setup, sites, templates
+from .routers import account, auth, devices, panels, passkeys, setup, sites, templates
 
 API_PREFIX = "/api"
 #: The app's name and description for its manifest, in English: the interface's language.
@@ -62,7 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Each route that acts on an account asks for the session itself (SessionDep or UserDep);
     # setup and the two logins are the only routes open without one.
-    for module in (setup, auth, passkeys, account, notes):
+    for module in (setup, auth, passkeys, account):
         app.include_router(module.router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names
     # the user; tests/test_access.py sweeps the schema for any route that answers without one.

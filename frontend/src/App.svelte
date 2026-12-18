@@ -4,10 +4,10 @@
   import { browserAuthenticator, type Authenticator } from "@jmerhar/jigkit/passkeys";
   import CircleUser from "@lucide/svelte/icons/circle-user";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import HousePlug from "@lucide/svelte/icons/house-plug";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
-  import StickyNote from "@lucide/svelte/icons/sticky-note";
   import Sun from "@lucide/svelte/icons/sun";
   import User from "@lucide/svelte/icons/user";
   import { onMount } from "svelte";
@@ -17,16 +17,22 @@
   import { preferences } from "./lib/preferences.svelte";
   import { chooseTheme, type Theme } from "./lib/theme";
   import Account from "./pages/Account.svelte";
-  import Notes from "./pages/Notes.svelte";
+  import Site from "./pages/Site.svelte";
+  import Sites from "./pages/Sites.svelte";
 
   let { api = new Api(), authenticator = browserAuthenticator }: { api?: Api; authenticator?: Authenticator } =
     $props();
 
   /** What the app is showing. */
   let stage = $state<"loading" | "setup" | "login" | "ready" | "error">("loading");
-  /** The page shown, from the address: #/account, or the notes. */
-  const pageOf = (hash: string) => (hash === "#/account" ? "account" : "notes");
-  let page = $state<"notes" | "account">(pageOf(location.hash));
+  type Page = { name: "sites" } | { name: "site"; id: number } | { name: "account" };
+  /** The page shown, from the address: #/account, #/sites/<id>, or the list of sites. */
+  function pageOf(hash: string): Page {
+    if (hash === "#/account") return { name: "account" };
+    const site = /^#\/sites\/(\d+)$/.exec(hash);
+    return site ? { name: "site", id: Number(site[1]) } : { name: "sites" };
+  }
+  let page = $state<Page>(pageOf(location.hash));
   let me = $state<Me | null>(null);
   let problem = $state("");
   let offerPasskey = $state(false);
@@ -140,11 +146,11 @@
   <AppNav
     brand="Fusebox"
     home="#/"
-    pages={[{ label: "Notes", href: "#/", icon: StickyNote, current: page === "notes" }]}
+    pages={[{ label: "Sites", href: "#/", icon: HousePlug, current: page.name !== "account" }]}
     account={{
       name: me.name,
       icon: CircleUser,
-      items: [{ label: "Account", href: "#/account", icon: User, current: page === "account" }],
+      items: [{ label: "Account", href: "#/account", icon: User, current: page.name === "account" }],
       switches,
       logOut: { label: "Log out", icon: LogOut, onclick: () => void logOut() },
     }}
@@ -165,8 +171,10 @@
       {authenticator}
       {errorMessage}
     />
-    {#if page === "notes"}
-      <Notes {api} />
+    {#if page.name === "sites"}
+      <Sites {api} />
+    {:else if page.name === "site"}
+      {#key page.id}<Site {api} id={page.id} />{/key}
     {:else}
       <Account {api} {authenticator} bind:me={me} />
     {/if}

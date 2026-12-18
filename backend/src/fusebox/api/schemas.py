@@ -75,19 +75,6 @@ class PasskeyLogin(BaseModel):
     credential: dict[str, Any]
 
 
-class NoteIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    body: str = Field("", max_length=20_000)
-
-
-class NoteOut(Out):
-    id: int
-    title: str
-    body: str
-    created_at: datetime
-    updated_at: datetime
-
-
 # Sites, their panels, rows, devices and supply nodes.
 
 #: The kinds of device a row holds.

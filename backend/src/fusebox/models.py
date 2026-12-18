@@ -29,7 +29,6 @@ __all__ = [
     "Change",
     "Device",
     "Node",
-    "Note",
     "Panel",
     "Passkey",
     "Row",
@@ -82,17 +81,6 @@ class Passkey(PasskeyMixin, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
 
     user: Mapped[User] = relationship(lazy="joined")
-
-
-class Note(TimestampMixin, Base):
-    """A note someone keeps: the application's own data, where a new app starts adding its own."""
-
-    __tablename__ = "note"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
-    title: Mapped[str] = mapped_column(String(200))
-    body: Mapped[str] = mapped_column(Text, default="")
 
 
 class StickerTemplate(Base):

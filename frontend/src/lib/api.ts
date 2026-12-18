@@ -10,10 +10,15 @@ export { ApiError } from "@jmerhar/jigkit/api";
 
 type Schemas = components["schemas"];
 export type Me = Schemas["Me"];
-export type Note = Schemas["NoteOut"];
-export type NoteIn = Schemas["NoteIn"];
 export type Passkey = Schemas["PasskeyOut"];
 export type SessionOut = Schemas["SessionOut"];
+export type Site = Schemas["SiteOut"];
+export type SiteIn = Schemas["SiteIn"];
+export type SiteDetail = Schemas["SiteDetail"];
+export type Panel = Schemas["PanelDetail"];
+export type Row = Schemas["RowOut"];
+export type Device = Schemas["DeviceDetail"];
+export type SupplyNode = Schemas["NodeDetail"];
 
 /** The header every write carries; the API refuses a write without it. */
 export const WRITE_HEADER = writeHeader("fusebox");
@@ -42,8 +47,10 @@ export class Api extends ApiClient {
   passkeyLoginOptions = () => this.request<Record<string, unknown>>("POST", "/auth/passkey-login/options");
   passkeyLogIn = (credential: unknown) => this.request<Me>("POST", "/auth/passkey-login", { credential });
 
-  notes = () => this.request<Note[]>("GET", "/notes");
-  createNote = (body: NoteIn) => this.request<Note>("POST", "/notes", body);
-  updateNote = (id: number, body: NoteIn) => this.request<Note>("PUT", `/notes/${id}`, body);
-  deleteNote = (id: number) => this.request<void>("DELETE", `/notes/${id}`);
+  sites = () => this.request<Site[]>("GET", "/sites");
+  site = (id: number) => this.request<SiteDetail>("GET", `/sites/${id}`);
+  /** A new site: its name, and any settings that are not to take the API's defaults. */
+  createSite = (body: Pick<SiteIn, "name"> & Partial<SiteIn>) => this.request<Site>("POST", "/sites", body);
+  updateSite = (id: number, body: SiteIn) => this.request<Site>("PUT", `/sites/${id}`, body);
+  deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
 }
