@@ -560,6 +560,14 @@ details.card > summary h2 {
   flex: 1 1 5rem;
 }
 
+.phase-map > summary {
+  cursor: pointer;
+}
+
+.phase-map > fieldset {
+  margin-top: 0.5rem;
+}
+
 /* On a narrow screen each device's cells stack, each under its heading. */
 @media (max-width: 40rem) {
   table.stack,

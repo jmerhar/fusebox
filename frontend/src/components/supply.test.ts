@@ -167,15 +167,27 @@ describe("Phase map", () => {
     }));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
+    // Closed while the feed's phases do not cross; opening it moves the focus nowhere.
+    const disclosure = within(inspector()).getByText("Phases cross on this feed").closest("details")!;
+    expect(disclosure.open).toBe(false);
+    const focused = document.activeElement;
+    await fireEvent.click(within(disclosure).getByText("Phases cross on this feed"));
+    disclosure.open = true;
+    await fireEvent(disclosure, new Event("toggle"));
+    expect(document.activeElement).toBe(focused);
     const map = within(inspector()).getByRole("group", { name: "Phases from the supply" });
     const select = (own: string) => within(map).getByLabelText(`${own} from`) as HTMLSelectElement;
     expect([select("L1").value, select("L2").value, select("L3").value]).toEqual(["L1", "L2", "L3"]);
 
+    select("L1").focus();
     await fireEvent.change(select("L1"), { target: { value: "L2" } });
     await settle();
     expect(writes()[0]!.body).toMatchObject({ supply_phase_map: { L1: "L2", L2: "L1", L3: "L3" }, supply_device_id: 20 });
     await waitFor(() => expect(select("L2").value).toBe("L1"));
-    expect(within(inspector()).getByRole("group", { name: "Phases from the supply Crossed" })).toBeInTheDocument();
+    expect(within(disclosure).getByText("Crossed")).toBeInTheDocument();
+    // The save kept the disclosure, and the focus in it.
+    expect(within(inspector()).getByText("Phases cross on this feed").closest("details")).toBe(disclosure);
+    expect(document.activeElement).toBe(select("L1"));
 
     // A rotation, which is not its own inverse.
     await fireEvent.change(select("L2"), { target: { value: "L3" } });
@@ -198,7 +210,20 @@ describe("Phase map", () => {
     await fireEvent.change(select("L2"), { target: { value: "L2" } });
     await settle();
     expect(writes()[4]!.body).toMatchObject({ supply_phase_map: null });
-    await waitFor(() => expect(within(inspector()).getByRole("group", { name: "Phases from the supply" })).toBeInTheDocument());
+    // Uncrossed again, it says so and stays open while it is in use.
+    await waitFor(() => expect(within(disclosure).queryByText("Crossed")).not.toBeInTheDocument());
+    expect(disclosure.open).toBe(true);
+  });
+
+  it("is open from the start on a feed whose phases cross, its summary saying so", async () => {
+    const crossed = { ...SITE_DETAIL, devices: SITE_DETAIL.devices.map((d) => (d.id === 21 ? { ...d, supply_phase_map: { L1: "L3", L2: "L2", L3: "L1" } } : d)) };
+    await open(() => ({}), crossed);
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    const disclosure = within(inspector()).getByText("Phases cross on this feed").closest("details")!;
+    expect(disclosure.open).toBe(true);
+    expect(within(disclosure.querySelector("summary")!).getByText("Crossed")).toBeInTheDocument();
+    expect((within(disclosure).getByLabelText("L1 from") as HTMLSelectElement).value).toBe("L3");
   });
 
   it("builds each change from the map and supply as the change before left them", async () => {
