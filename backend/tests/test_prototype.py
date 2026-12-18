@@ -175,12 +175,20 @@ class TestCottage:
     async def test_labels_the_numbering_gives_anyway_are_dropped(self, cottage) -> None:
         devices = by_name(cottage[0])
         labels = {label: device["label"] for label, device in devices.items()}
-        # The scullery's RCDs are its RCD 1 and 2, and the boathouse's doorbell its first circuit.
-        assert labels["RCD 1"] is labels["RCD 2"] is labels["1"] is None
-        assert (devices["RCD 1"]["number"], devices["1"]["number"]) == ("RCD 1", "1")
-        # The boathouse's only RCD is its RCD 1 by the numbering, so its own label stays.
-        assert (labels["RCD 3"], devices["RCD 3"]["number"]) == ("RCD 3", "RCD 1")
+        # Both panels are one cupboard, numbering on from the scullery into the boathouse: its
+        # RCD is the cupboard's RCD 3, and its doorbell the seventh circuit, after K1-K6.
+        assert labels["RCD 1"] is labels["RCD 2"] is labels["RCD 3"] is None
+        assert [devices[label]["number"] for label in ("RCD 1", "RCD 2", "RCD 3")] == [
+            "RCD 1",
+            "RCD 2",
+            "RCD 3",
+        ]
+        assert (labels["1"], devices["1"]["number"]) == ("1", "7")
         assert (labels["K1"], labels["SW"], labels["S1"]) == ("K1", "SW", "S1")
+
+    async def test_every_panel_goes_in_one_cupboard(self, cottage) -> None:
+        site, _ = cottage
+        assert [panel["cupboard"] for panel in site["panels"]] == ["Meter cupboard"] * 2
 
     async def test_colours_go_on_the_rcds_and_the_rcbos(self, cottage) -> None:
         devices = by_name(cottage[0])

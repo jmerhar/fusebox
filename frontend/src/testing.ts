@@ -119,6 +119,7 @@ export const SITE_DETAIL: SiteDetail = {
       position: 0,
       module_width_mm: 17.5,
       numbering: "sequential",
+      cupboard: "",
       needs_warning: true,
       warning_sources: [35],
       backed_up: true,
@@ -128,7 +129,7 @@ export const SITE_DETAIL: SiteDetail = {
         { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
       ],
     },
-    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] },
+    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", cupboard: "", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] },
   ],
   devices: [
     device({

@@ -37,3 +37,31 @@ def test_the_migrations_seed_the_avery_l7168_template(data_dir: Path) -> None:
         engine.dispose()
 
     assert [dict(row) for row in rows] == [{"id": 1, **L7168}]
+
+
+def test_a_panel_already_there_becomes_a_cupboard_of_its_own(data_dir: Path) -> None:
+    PROJECT.alembic(data_dir, "upgrade", "0001")
+    engine = sa.create_engine(PROJECT.sync_url(data_dir))
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text(
+                    "INSERT INTO site (id, name, phase_names, show_details, show_phase,"
+                    " show_rating, isolation_instructions, nudge_x_mm, nudge_y_mm, revision,"
+                    ' created_at, updated_at) VALUES (1, \'Cottage\', \'["L1", "L2", "L3"]\','
+                    " 1, 1, 1, '', 0, 0, 0, '2026-01-01', '2026-01-01')"
+                )
+            )
+            connection.execute(
+                sa.text(
+                    "INSERT INTO panel (id, site_id, name, position, module_width_mm, numbering)"
+                    " VALUES (1, 1, 'Hall', 0, 17.5, 'sequential')"
+                )
+            )
+        PROJECT.alembic(data_dir, "upgrade", "head")
+        with engine.connect() as connection:
+            panels = connection.execute(sa.text("SELECT name, cupboard FROM panel")).all()
+    finally:
+        engine.dispose()
+
+    assert [tuple(panel) for panel in panels] == [("Hall", "")]

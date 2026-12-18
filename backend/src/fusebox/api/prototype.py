@@ -7,11 +7,12 @@ circuits (``id``, ``current``, ``name``, ``details``, ``device``, ``prot``, ``ph
 layout (``cfg.rows``, each a panel's rail with its label height ``h`` and its ``cells``: circuit
 ids left to right, ``*n`` for a span of n modules and ``_`` or ``-`` for an empty module).
 
-Panels come from the rows' distinct ``panel`` values, in order; a row's modules are the sum of
+Panels come from the rows' distinct ``panel`` values, in order, all in one cupboard
+(``CUPBOARD``), since the prototype made one door map for them; a row's modules are the sum of
 its cells' spans. A device's kind, rating, poles and sensitivity are guessed from its device
 text (an RCD has two poles when it gives none, as a single-phase one does), its phase taken
 from ``phase``, and its supply from ``prot`` when that names one of the file's RCDs ("RCD 2").
-Its label is the circuit's id unless the panel's numbering gives it the same. Anything else is
+Its label is the circuit's id unless the cupboard's numbering gives it the same. Anything else is
 left for the owner to set in the editor, and said in the report.
 
 A file that cannot make a site is refused with where in the file, in its own terms: a line of
@@ -43,6 +44,8 @@ ASSIGNMENT = re.compile(r"window\.METERKAST_DATA\s*=\s*")
 DIGITS = 6
 #: The span given to a cell whose span has more than ``DIGITS`` digits: wider than any rail.
 BEYOND_ANY_RAIL = 10**DIGITS
+#: The cupboard every panel of the file is put in.
+CUPBOARD = "Meter cupboard"
 #: The cells that leave a module empty.
 GAPS = frozenset({"_", "-"})
 #: An RCD's id in the prototype, "RCD 2", and the same at the start of ``prot``.
@@ -294,6 +297,7 @@ class Mapper:
                     if name
                     else "Panel",
                     "module_width_mm": width,
+                    "cupboard": CUPBOARD,
                     "rows": rows,
                 }
                 for name, rows in panels.items()
@@ -566,14 +570,16 @@ class Mapper:
                 )
 
     def unnumber(self, document: dict[str, Any]) -> None:
-        """Drop each label the panel's numbering gives the device anyway, so it keeps its
-        number if the panel changes; and the working fields."""
+        """Drop each label the cupboard's numbering gives the device anyway, so it keeps its
+        number if the cupboard changes; and the working fields."""
         for panel in document["panels"]:
             for row in panel["rows"]:
                 del row["_row"], row["_panel"]
         panels, rows, devices = [], [], []
         for p, panel in enumerate(document["panels"]):
-            panels.append(SimpleNamespace(id=p, position=p, numbering="sequential"))
+            panels.append(
+                SimpleNamespace(id=p, position=p, numbering="sequential", cupboard=CUPBOARD)
+            )
             for r, row in enumerate(panel["rows"]):
                 row_id = len(rows)
                 rows.append(

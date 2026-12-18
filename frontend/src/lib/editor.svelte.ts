@@ -208,7 +208,7 @@ export class SiteEditor {
 
   /** Add a panel after the others, and select it. */
   async addPanel(name: string): Promise<boolean> {
-    const body: PanelIn = { name, position: null, module_width_mm: DEFAULTS.moduleWidth, numbering: "sequential" };
+    const body: PanelIn = { name, position: null, module_width_mm: DEFAULTS.moduleWidth, numbering: "sequential", cupboard: "" };
     const panel = await this.run(() => this.api.createPanel(this.id, body, this.revision), (made) => `Added the panel ${made.name}.`);
     if (panel) this.selectNew({ kind: "panel", id: panel.id });
     return panel !== undefined;

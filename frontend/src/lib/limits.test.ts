@@ -23,6 +23,7 @@ describe("LIMITS", () => {
       [LIMITS.site.name, "PrototypeIn", "name", "maxLength"],
       [LIMITS.panel.name, "PanelIn", "name", "maxLength"],
       [LIMITS.panel.moduleWidth, "PanelIn", "module_width_mm", "maximum"],
+      [LIMITS.panel.cupboard, "PanelIn", "cupboard", "maxLength"],
       [DEFAULTS.moduleWidth, "PanelIn", "module_width_mm", "default"],
       [LIMITS.row.modules, "RowIn", "modules", "maximum"],
       [LIMITS.row.labelHeight, "RowIn", "label_height_mm", "maximum"],

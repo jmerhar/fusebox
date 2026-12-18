@@ -35,7 +35,7 @@ PROTECTIVE_KINDS = frozenset({"rcd", "rcbo"})
 UNPROTECTED_KINDS = frozenset({"spd", "meter", "terminal"})
 #: Devices of this many poles or more take all three phases.
 THREE_PHASE_POLES = 3
-#: Devices the panel's numbering counts as circuits.
+#: Devices a cupboard's numbering counts as circuits.
 CIRCUIT_KINDS = frozenset({"breaker", "rcbo"})
 #: Nodes that generate or store power; their supply link is what they are connected into.
 SOURCE_KINDS = frozenset({"inverter", "microinverters", "battery", "generator"})
@@ -61,6 +61,8 @@ class PanelLike(Protocol):
     id: int
     position: int
     numbering: str
+    #: The cupboard it shares with the panels of the same name; "" for a cupboard of its own.
+    cupboard: str
 
 
 class RowLike(Protocol):
@@ -551,13 +553,22 @@ class Topology:
             self._order = sorted(self.devices.values(), key=place)
         return self._order
 
-    def number(self, device_id: int) -> str | None:
-        """The number ``device_id``'s panel gives it, or None for a kind that is not numbered.
+    def cupboard_of(self, panel_id: int) -> str | int:
+        """What a panel's cupboard is known by: its name, or the panel's id for a panel that is
+        a cupboard of its own."""
+        panel = self.panels[panel_id]
+        return panel.cupboard or panel.id
 
-        Each panel numbers apart. Breakers and RCBOs count 1, 2, 3… in rail order under
+    def number(self, device_id: int) -> str | None:
+        """The number ``device_id``'s cupboard gives it, or None for a kind that is not numbered.
+
+        Each cupboard numbers apart, its panels in the site's order, so every number in a
+        cupboard is its own. Breakers and RCBOs count on in rail order under a panel's
         "sequential" numbering, or by their module position counted across the panel's rows
-        (1-based, each row starting where the rows before it end) under "module". RCDs are "RCD
-        1", "RCD 2"… in rail order. Other kinds go by their name.
+        (1-based, each row starting where the rows before it end) under "module"; either way a
+        panel's numbers start after the highest number given in the cupboard's panels before it.
+        RCDs are "RCD 1", "RCD 2"… in rail order across the cupboard. Other kinds go by their
+        name.
         """
         if self._numbers is None:
             self._numbers = self._number_all()
@@ -571,26 +582,35 @@ class Topology:
         return self.number(device_id) or device.name
 
     def _number_all(self) -> dict[int, str | None]:
-        """Every device's number, in one pass along the rails, each panel counting apart."""
+        """Every device's number, in one pass along the rails, each cupboard counting apart.
+
+        Rail order takes the panels in the site's order, so a panel's devices come after those
+        of the cupboard's panels before it: ``highest`` holds the highest circuit number its
+        cupboard has given when its panel starts (``start``), and ``rcds`` its RCDs so far.
+        """
         offsets: dict[int, int] = {}
         filled: dict[int, int] = {}
         for row in sorted(self.rows.values(), key=lambda row: (row.position, row.id)):
             offsets[row.id] = filled.get(row.panel_id, 0)
             filled[row.panel_id] = offsets[row.id] + row.modules
-        circuits: dict[int, int] = {}
-        rcds: dict[int, int] = {}
+        highest: dict[str | int, int] = {}
+        rcds: dict[str | int, int] = {}
+        start: dict[int, int] = {}
         numbers: dict[int, str | None] = {}
         for device in self.rail_order():
             panel = self.panels[self.rows[device.row_id].panel_id]
+            cupboard = self.cupboard_of(panel.id)
             if device.kind in CIRCUIT_KINDS:
-                circuits[panel.id] = circuits.get(panel.id, 0) + 1
+                base = start.setdefault(panel.id, highest.get(cupboard, 0))
                 if panel.numbering == "module":
-                    numbers[device.id] = str(offsets[device.row_id] + device.position + 1)
+                    number = base + offsets[device.row_id] + device.position + 1
                 else:
-                    numbers[device.id] = str(circuits[panel.id])
+                    number = highest.get(cupboard, 0) + 1
+                highest[cupboard] = max(highest.get(cupboard, 0), number)
+                numbers[device.id] = str(number)
             elif device.kind == "rcd":
-                rcds[panel.id] = rcds.get(panel.id, 0) + 1
-                numbers[device.id] = f"RCD {rcds[panel.id]}"
+                rcds[cupboard] = rcds.get(cupboard, 0) + 1
+                numbers[device.id] = f"RCD {rcds[cupboard]}"
             else:
                 numbers[device.id] = None
         return numbers

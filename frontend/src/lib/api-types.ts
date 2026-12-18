@@ -333,7 +333,8 @@ export interface paths {
         get?: never;
         /**
          * Update Panel
-         * @description Change a panel: its name, place among the site's panels, module width or numbering.
+         * @description Change a panel: its name, place among the site's panels, module width, numbering or
+         *     cupboard.
          *
          *     A position moves it there, and the panels between move along one.
          */
@@ -1308,6 +1309,8 @@ export interface components {
             backed_up: boolean;
             /** Backup Sourced */
             backup_sourced: boolean;
+            /** Cupboard */
+            cupboard: string;
             /** Id */
             id: number;
             /** Module Width Mm */
@@ -1336,6 +1339,11 @@ export interface components {
          */
         PanelDocument: {
             /**
+             * Cupboard
+             * @default
+             */
+            cupboard: string;
+            /**
              * Module Width Mm
              * @default 17.5
              */
@@ -1357,6 +1365,11 @@ export interface components {
          */
         PanelIn: {
             /**
+             * Cupboard
+             * @default
+             */
+            cupboard: string;
+            /**
              * Module Width Mm
              * @default 17.5
              */
@@ -1377,6 +1390,8 @@ export interface components {
          * @description A panel of a site.
          */
         PanelOut: {
+            /** Cupboard */
+            cupboard: string;
             /** Id */
             id: number;
             /** Module Width Mm */

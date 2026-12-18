@@ -106,6 +106,44 @@ class TestPanelsAndRows:
         )
         assert same["position"] == 1
 
+    async def test_a_panels_cupboard_numbers_its_panels_as_one(self, client, site) -> None:
+        left = await site.panel("Left", cupboard="  Meter cupboard ")
+        right = await site.panel("Right", cupboard="Meter cupboard")
+        shed = await site.panel("Shed", cupboard="   ")
+        assert [panel["cupboard"] for panel in (left, right, shed)] == [
+            "Meter cupboard",
+            "Meter cupboard",
+            "",
+        ]
+        made = {}
+        for panel in (left, right, shed):
+            row = await site.row(panel["id"])
+            made[panel["name"]] = [
+                await site.device(row["id"], 0, "rcd", span=2),
+                await site.device(row["id"], 2),
+            ]
+        whole = await site.get()
+        numbers = {device["id"]: device["number"] for device in whole["devices"]}
+        assert [numbers[d["id"]] for name in ("Left", "Right", "Shed") for d in made[name]] == [
+            "RCD 1", "1", "RCD 2", "2", "RCD 1", "1",
+        ]  # fmt: skip
+
+        # Leaving the cupboard makes the panel number on its own.
+        url = f"/api/panels/{right['id']}"
+        alone = await ok(client.put(url, json={"name": "Right"}, params=await site.at()))
+        assert alone["cupboard"] == ""
+        whole = await site.get()
+        numbers = {device["id"]: device["number"] for device in whole["devices"]}
+        assert [numbers[d["id"]] for d in made["Right"]] == ["RCD 1", "1"]
+
+        too_long = {"name": "Right", "cupboard": "x" * 101}
+        response = await client.put(url, json=too_long, params=await site.at())
+        assert response.status_code == 422
+        trimmed = {"name": "Right", "cupboard": f"  {'x' * 100}  "}
+        assert (await ok(client.put(url, json=trimmed, params=await site.at())))[
+            "cupboard"
+        ] == "x" * 100
+
     async def test_a_panel_or_row_that_is_not_there(self, client, site) -> None:
         await refused(
             client.post("/api/sites/99/panels", json={"name": "x"}, params=ANY_REVISION),

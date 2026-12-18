@@ -57,7 +57,7 @@ async def rich(client, user) -> Builder:
     grid = await site.node("grid", name="Grid connection", details="3 × 25 A")
     meter = await site.node("meter", name="Utility meter", supply_node_id=grid["id"])
     backup = await site.node("backup_unit", name="Backup box", supply_node_id=meter["id"])
-    main_panel = await site.panel("Hallway", module_width_mm=18)
+    main_panel = await site.panel("Hallway", module_width_mm=18, cupboard="Meter cupboard")
     top = await site.row(main_panel["id"], 12, label_height_mm=50)
     bottom = await site.row(main_panel["id"], 8, print=False)
     main = await site.device(
@@ -227,6 +227,7 @@ class TestExport:
             18.0,
             "module",
         )
+        assert (hallway["cupboard"], boathouse["cupboard"]) == ("Meter cupboard", "")
         top, bottom = hallway["rows"]
         assert [device["key"] for device in top["devices"]] == ["d1", "d2", "d3", "d4"]
         assert [device["key"] for device in bottom["devices"]] == ["d5", "d6", "d7"]
@@ -375,6 +376,17 @@ class TestRoundTrip:
         imported = await import_document(client, renamed)
 
         assert str(await export(client, imported["site"]["id"])) == text
+
+    async def test_a_document_without_cupboards_makes_each_panel_one_of_its_own(
+        self, client, rich
+    ) -> None:
+        document = await export(client, rich.site_id)
+        for panel in document["panels"]:
+            del panel["cupboard"]
+        imported = await import_document(client, document)
+
+        copy_of = await ok(client.get(f"/api/sites/{imported['site']['id']}"))
+        assert [panel["cupboard"] for panel in copy_of["panels"]] == ["", ""]
 
     async def test_the_import_is_one_batch_that_undo_does_not_take_apart(
         self, client, rich, app

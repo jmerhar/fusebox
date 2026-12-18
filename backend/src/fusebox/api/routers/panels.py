@@ -57,7 +57,8 @@ async def order_panels(
 async def update_panel(
     panel_id: PathId, body: PanelIn, revision: Revision, user: UserDep, db: DbDep
 ) -> PanelDetail:
-    """Change a panel: its name, place among the site's panels, module width or numbering.
+    """Change a panel: its name, place among the site's panels, module width, numbering or
+    cupboard.
 
     A position moves it there, and the panels between move along one.
     """

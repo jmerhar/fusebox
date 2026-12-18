@@ -676,7 +676,7 @@ describe("Editing a panel", () => {
   });
 
   it("adds a panel by name and selects it", async () => {
-    const loft = { id: 5, site_id: 3, name: "Loft", position: 2, module_width_mm: 17.5, numbering: "sequential" as const, needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] };
+    const loft = { id: 5, site_id: 3, name: "Loft", position: 2, module_width_mm: 17.5, numbering: "sequential" as const, cupboard: "", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] };
     let refused = true;
     const { writes } = await open((state) => ({
       "POST /sites/3/panels": () => {

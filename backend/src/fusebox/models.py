@@ -146,6 +146,9 @@ class Panel(Base):
     module_width_mm: Mapped[float] = mapped_column(Float, default=17.5)
     #: "sequential" numbers circuits along the rails; "module" by their module position.
     numbering: Mapped[str] = mapped_column(String(20), default="sequential")
+    #: The cupboard it shares with the site's other panels of the same name, which number their
+    #: circuits as one and share a door map; "" for a cupboard of its own.
+    cupboard: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
 
 class Row(Base):
@@ -202,7 +205,7 @@ class Device(SupplyMixin, Base):
     sensitivity_ma: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rcd_type: Mapped[str | None] = mapped_column(String(2), nullable=True)
     make_model: Mapped[str] = mapped_column(String(100), default="")
-    #: Typed by hand in place of the number the panel's numbering gives it.
+    #: Typed by hand in place of the number its cupboard's numbering gives it.
     label: Mapped[str | None] = mapped_column(String(20), nullable=True)
     name: Mapped[str] = mapped_column(String(200), default="")
     details: Mapped[str] = mapped_column(Text, default="")

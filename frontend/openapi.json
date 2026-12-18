@@ -1543,6 +1543,10 @@
             "title": "Backup Sourced",
             "type": "boolean"
           },
+          "cupboard": {
+            "title": "Cupboard",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1597,6 +1601,7 @@
           "position",
           "module_width_mm",
           "numbering",
+          "cupboard",
           "needs_warning",
           "warning_sources",
           "backed_up",
@@ -1610,6 +1615,12 @@
         "additionalProperties": false,
         "description": "A panel, with its rows from top to bottom.",
         "properties": {
+          "cupboard": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Cupboard",
+            "type": "string"
+          },
           "module_width_mm": {
             "default": 17.5,
             "exclusiveMinimum": 0.0,
@@ -1651,6 +1662,12 @@
         "additionalProperties": false,
         "description": "A panel, as made or changed.",
         "properties": {
+          "cupboard": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Cupboard",
+            "type": "string"
+          },
           "module_width_mm": {
             "default": 17.5,
             "exclusiveMinimum": 0.0,
@@ -1696,6 +1713,10 @@
       "PanelOut": {
         "description": "A panel of a site.",
         "properties": {
+          "cupboard": {
+            "title": "Cupboard",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1731,7 +1752,8 @@
           "name",
           "position",
           "module_width_mm",
-          "numbering"
+          "numbering",
+          "cupboard"
         ],
         "title": "PanelOut",
         "type": "object"
@@ -3543,7 +3565,7 @@
         ]
       },
       "put": {
-        "description": "Change a panel: its name, place among the site's panels, module width or numbering.\n\nA position moves it there, and the panels between move along one.",
+        "description": "Change a panel: its name, place among the site's panels, module width, numbering or\ncupboard.\n\nA position moves it there, and the panels between move along one.",
         "operationId": "update_panel_api_panels__panel_id__put",
         "parameters": [
           {

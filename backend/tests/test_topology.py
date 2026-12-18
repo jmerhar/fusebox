@@ -25,6 +25,7 @@ class P:
     id: int
     position: int
     numbering: str = "sequential"
+    cupboard: str = ""
 
 
 @dataclass
@@ -78,9 +79,9 @@ class Installation:
     devices: list[D] = field(default_factory=list)
     nodes: list[N] = field(default_factory=list)
 
-    def panel(self, numbering: str = "sequential") -> int:
+    def panel(self, numbering: str = "sequential", cupboard: str = "") -> int:
         """Add a panel after the others."""
-        self.panels.append(P(len(self.panels) + 1, len(self.panels), numbering))
+        self.panels.append(P(len(self.panels) + 1, len(self.panels), numbering, cupboard))
         return self.panels[-1].id
 
     def row(self, panel_id: int, modules: int = 12) -> int:
@@ -780,6 +781,69 @@ def test_panels_number_apart_and_skip_empty_rows() -> None:
 
     assert [t.number(a), t.number(b), t.number(c)] == ["1", "11", "9"]
     assert [d.id for d in t.rail_order()] == [a, c, b]
+
+
+class TestCupboards:
+    """Panels with the same cupboard name number as one: every circuit and RCD in a cupboard has
+    a number of its own, so the cupboard's door map names each one unambiguously."""
+
+    def test_circuits_and_rcds_count_on_across_a_cupboards_panels(self) -> None:
+        s = Installation()
+        left, right = s.panel(cupboard="Meter cupboard"), s.panel(cupboard="Meter cupboard")
+        left_row, right_row = s.row(left), s.row(right)
+        rcd_a = s.device(left_row, 0, "rcd", span=2)
+        a1 = s.device(left_row, 2, "breaker")
+        a2 = s.device(left_row, 3, "rcbo")
+        rcd_b = s.device(right_row, 0, "rcd", span=2)
+        b1 = s.device(right_row, 2, "breaker")
+        t = s.topology()
+
+        assert [t.number(i) for i in (rcd_a, a1, a2, rcd_b, b1)] == [
+            "RCD 1", "1", "2", "RCD 2", "3",
+        ]  # fmt: skip
+
+    def test_a_panel_of_its_own_or_of_another_cupboard_counts_apart(self) -> None:
+        s = Installation()
+        house = s.panel(cupboard="House")
+        studio = s.panel()
+        shed = s.panel(cupboard="Shed")
+        more_house = s.panel(cupboard="House")
+        rows = [s.row(panel) for panel in (house, studio, shed, more_house)]
+        firsts = [s.device(row, 0, "rcd") for row in rows]
+        seconds = [s.device(row, 1, "breaker") for row in rows]
+        t = s.topology()
+
+        assert [t.number(i) for i in firsts] == ["RCD 1", "RCD 1", "RCD 1", "RCD 2"]
+        assert [t.number(i) for i in seconds] == ["1", "1", "1", "2"]
+
+    def test_a_panel_numbering_by_module_starts_after_the_highest_number_before_it(self) -> None:
+        s = Installation()
+        first = s.panel("module", cupboard="Meter cupboard")
+        second = s.panel("sequential", cupboard="Meter cupboard")
+        third = s.panel("module", cupboard="Meter cupboard")
+        first_rows = [s.row(first, 6), s.row(first, 6)]
+        second_row, third_row = s.row(second), s.row(third, 8)
+        # Module 9 of the first panel is its highest number, though modules 10-12 are free.
+        a = s.device(first_rows[0], 1, "breaker")
+        b = s.device(first_rows[1], 2, "breaker")
+        c = s.device(second_row, 4, "breaker")
+        d = s.device(second_row, 5, "breaker")
+        e = s.device(third_row, 0, "breaker")
+        f = s.device(third_row, 3, "rcbo")
+        t = s.topology()
+
+        assert [t.number(i) for i in (a, b, c, d, e, f)] == ["2", "9", "10", "11", "12", "15"]
+
+    def test_a_panel_with_no_circuits_moves_no_count_on(self) -> None:
+        s = Installation()
+        empty = s.panel("module", cupboard="C")
+        full = s.panel(cupboard="C")
+        s.row(empty, 12)
+        s.device(s.row(empty, 4), 0, "isolator", span=4)
+        breaker = s.device(s.row(full), 0, "breaker")
+        t = s.topology()
+
+        assert t.number(breaker) == "1"
 
 
 class Watched:

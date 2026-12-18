@@ -46,6 +46,7 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], moduleWidth = 1
       position: panelIndex,
       module_width_mm: moduleWidth,
       numbering: "sequential",
+      cupboard: "",
       needs_warning: warning.includes(panelIndex),
       warning_sources: warning.includes(panelIndex) ? [31] : [],
       backed_up: false,

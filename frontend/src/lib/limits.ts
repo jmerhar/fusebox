@@ -5,7 +5,7 @@
  */
 export const LIMITS = {
   site: { name: 200, phase: 20, instructions: 4000, nudge: 20 },
-  panel: { name: 100, moduleWidth: 100 },
+  panel: { name: 100, moduleWidth: 100, cupboard: 100 },
   row: { modules: 200, labelHeight: 300 },
   device: { name: 200, details: 2000, label: 20, rating: 20, makeModel: 100, poles: 4, span: 200, sensitivity: 10000 },
   node: { name: 200, details: 2000 },

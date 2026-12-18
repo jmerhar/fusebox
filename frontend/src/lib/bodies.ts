@@ -74,7 +74,7 @@ export function nodeBody(node: SupplyNode): NodeIn {
 
 /** A panel's stored fields, as its PUT body, left where it is among the site's panels. */
 export function panelBody(panel: Panel): PanelIn {
-  return { name: panel.name, position: null, module_width_mm: panel.module_width_mm, numbering: panel.numbering };
+  return { name: panel.name, position: null, module_width_mm: panel.module_width_mm, numbering: panel.numbering, cupboard: panel.cupboard };
 }
 
 /** A row's stored fields, as its PUT body, left where it is in its panel. */

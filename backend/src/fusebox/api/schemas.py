@@ -182,6 +182,9 @@ class PanelFields(In):
     name: Name = Field(max_length=100)
     module_width_mm: float = Field(17.5, gt=0, le=100)
     numbering: Numbering = "sequential"
+    #: The cupboard it shares with the site's other panels of this name, which number their
+    #: circuits as one and share a door map; "" (or only spaces) for a cupboard of its own.
+    cupboard: Trimmed = Field("", max_length=100)
 
 
 class PanelIn(PanelFields):
@@ -234,6 +237,8 @@ class PanelOut(Out):
     position: int
     module_width_mm: float
     numbering: Numbering
+    #: The cupboard it shares with the panels of the same name; "" for a cupboard of its own.
+    cupboard: str
 
 
 class PanelDetail(PanelOut):
@@ -274,7 +279,7 @@ class DeviceFields(In):
     #: RCDs and RCBOs only.
     rcd_type: RcdType | None = None
     make_model: str = Field("", max_length=100)
-    #: Printed in place of the number the panel's numbering gives; blank means that number.
+    #: Printed in place of the number its cupboard's numbering gives; blank means that number.
     label: str | None = Field(None, max_length=20)
     name: str = Field("", max_length=200)
     details: str = Field("", max_length=2000)
@@ -343,7 +348,7 @@ class Derived(BaseModel):
 class DeviceDetail(DeviceOut, Derived):
     """A device with the values derived from its panel and its supply."""
 
-    #: The number its panel's numbering gives it; None for kinds that go by their name.
+    #: The number its cupboard's numbering gives it; None for kinds that go by their name.
     number: str | None
     #: What its label says: its own label, else its number, else its name.
     display_label: str
