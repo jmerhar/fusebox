@@ -125,7 +125,7 @@ describe("starting", () => {
     location.hash = "#/sites/3/diagram";
     render(App, { api, authenticator: fakeAuthenticator() });
 
-    const kitchen = await screen.findByRole("link", { name: "Edit 1 · Kitchen" });
+    const kitchen = await screen.findByRole("link", { name: /^Edit 1 · Kitchen/ });
     location.hash = kitchen.getAttribute("href")!;
     const inspector = await screen.findByRole("complementary", { name: "Selected" });
     const heading = await within(inspector).findByRole("heading", { name: "1 Kitchen" });

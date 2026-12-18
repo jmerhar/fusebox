@@ -24,6 +24,8 @@ import {
   nodeText,
   printFooter,
   printPlan,
+  SHRINK_SCALE,
+  supplyTree,
   refKey,
   textWidth,
   unconnectedText,
@@ -135,6 +137,8 @@ group("what a box says", () => {
 
   it("calls a node by its name and kind, and marks a source", () => {
     expect(nodeText(DIAGRAM_SITE.nodes[1]!, false)).toEqual({ heading: "", title: "Backup box", phase: "", name: "Backup unit", detail: "" });
+    // A name that is its kind is said once.
+    expect(nodeText({ ...DIAGRAM_SITE.nodes[0]!, name: "grid connection " }, false)).toMatchObject({ title: "grid connection", name: "" });
     expect(nodeText(DIAGRAM_SITE.nodes[2]!, true)).toEqual({ heading: "", title: "Battery", phase: "", name: "", detail: "Power source" });
   });
 
@@ -172,9 +176,43 @@ group("describing the drawn elements", () => {
     expect(drawn[1]!.text.heading).toBe("");
     expect(rcd.colour).toBe("#e8a33d");
     expect(rcd.live).toBe(true);
-    expect(rcd.tooltip).toBe("Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nOn a power source's path to the grid, or fed from where it connects");
+    expect(rcd.backup).toBe("kept supplied by Backup box");
+    expect(drawn.find((item) => item.key === "node:30")!.backup).toBe("");
+    expect(rcd.tooltip).toBe(
+      "Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nKept supplied by Backup box\nOn a power source's path to the grid, or fed from where it connects",
+    );
     expect(drawn.find((item) => item.key === "node:32")!.source).toBe(true);
     expect(drawn.find((item) => item.key === "node:31")!.source).toBe(false);
+  });
+
+  it("names the panel over a label another panel uses too", () => {
+    // The Shed gets a row with a device labelled 1, as the Hall's Kitchen is.
+    const shed = { ...DIAGRAM_SITE.panels[1]!, rows: [{ id: 20, panel_id: 2, position: 0, modules: 6, label_height_mm: 30, print: true }] };
+    const site = { ...DIAGRAM_SITE, panels: [DIAGRAM_SITE.panels[0]!, shed], devices: [...DIAGRAM_SITE.devices, device({ id: 60, row_id: 20, position: 0, kind: "breaker", display_label: "1" })] };
+    const drawn = describe(site, DIAGRAM);
+    expect(drawn.find((item) => item.key === "device:21")!.text.heading).toBe("Hall");
+    expect(drawn.find((item) => item.key === "device:22")!.text.heading).toBe("");
+  });
+
+  it("names the backup unit whose shading holds a backed-up box, the innermost where they nest", () => {
+    const rcd = DIAGRAM.boxes[0]!.rect;
+    const inner = { backup_unit_id: 33, rect: { x: rcd.x - 5, y: rcd.y - 5, width: rcd.width + 10, height: rcd.height + 10 } };
+    const nodes = [...DIAGRAM_SITE.nodes.filter((node) => node.id !== 33), { ...DIAGRAM_SITE.nodes[1]!, id: 33, name: "" }];
+    const nested = describe({ ...DIAGRAM_SITE, nodes }, { ...DIAGRAM, regions: [...DIAGRAM.regions, inner] });
+    expect(nested[0]!.backup).toBe("kept supplied by the backup unit");
+    expect(nested[1]!.backup).toBe("kept supplied by Backup box");
+  });
+
+  it("lists an element's devices in rail order in the text version, then its nodes", () => {
+    const drawn = describe(DIAGRAM_SITE, DIAGRAM);
+    // Draw the Hob left of the Kitchen and the battery left of the RCD: the order stays.
+    const moved = drawn.map((item) =>
+      item.key === "device:22" || item.key === "node:32" ? { ...item, box: { ...item.box, rect: { ...item.box.rect, x: 0 } } } : item,
+    );
+    const [grid] = supplyTree(moved, DIAGRAM);
+    const [unit] = grid!.children;
+    expect(unit!.children.map((branch) => branch.item.key)).toEqual(["device:20", "node:32"]);
+    expect(unit!.children[0]!.children.map((branch) => branch.item.key)).toEqual(["device:21", "device:22"]);
   });
 
   it("leaves out a box for an element the site no longer has", () => {
@@ -281,9 +319,11 @@ group("printing", () => {
     expect(cuts([[0, 250]], 250, 100)).toEqual([0, 100, 200, 250]);
   });
 
-  it("cuts through a box only where no clean cut is within a page's reach", () => {
+  it("cuts through a box only where no clean cut is within a page's reach, then through the fewest", () => {
     /** Whether `at` lies a gutter clear of every span. */
     const clean = (spans: [number, number][], at: number) => spans.every(([start, end]) => at <= start - CUT_GUTTER || at >= end + CUT_GUTTER);
+    /** How many spans a cut at `at` goes through. */
+    const crossing = (spans: [number, number][], at: number) => spans.filter(([start, end]) => !clean([[start, end]], at)).length;
     /** Every way `cuts` must hold for these spans. */
     const check = (spans: [number, number][], length: number, most: number) => {
       const boundaries = cuts(spans, length, most);
@@ -294,22 +334,35 @@ group("printing", () => {
         expect(cut - start).toBeGreaterThan(0);
         expect(cut - start).toBeLessThanOrEqual(most);
         if (cut === length) continue;
-        // A clean cut is the furthest in reach; a cut through a box is where none was clean.
-        // Checked every half pixel.
-        const from = clean(spans, cut) ? cut + 0.5 : start + 0.5;
-        for (let at = from; at <= start + most; at += 0.5) expect(clean(spans, at)).toBe(false);
+        // Checked every half pixel: a clean cut is the furthest in reach; a cut through a box is
+        // where none was clean, at least half a page along, through no more boxes than any other
+        // point from there to the limit, and the furthest of those.
+        if (clean(spans, cut)) {
+          for (let at = cut + 0.5; at <= start + most; at += 0.5) expect(clean(spans, at)).toBe(false);
+          continue;
+        }
+        expect(cut - start).toBeGreaterThanOrEqual(most / 2);
+        for (let at = start + 0.5; at <= start + most; at += 0.5) expect(clean(spans, at)).toBe(false);
+        for (let at = start + most / 2; at <= start + most; at += 0.5) {
+          expect(crossing(spans, at)).toBeGreaterThanOrEqual(crossing(spans, cut));
+          if (at > cut + 1e-9) expect(crossing(spans, at)).toBeGreaterThan(crossing(spans, cut));
+        }
       }
       return boundaries;
     };
     // A tree whose parents stand between their children's columns, as the API lays it out: no
-    // clean cut down it once its first box starts, so every cut after that one falls at a
-    // page's full width.
+    // clean cut down it once its first box starts, so every cut after that one goes through
+    // boxes, the fewest it can.
     const rects = (tree.boxes as Diagram["boxes"]).map((box) => box.rect);
     expect(rects).toHaveLength(127);
-    const across = check(rects.map((r) => [r.x, r.x + r.width]), tree.width, 950);
+    const spans = rects.map((r): [number, number] => [r.x, r.x + r.width]);
+    const across = check(spans, tree.width, 950);
     const first = Math.min(...rects.map((r) => r.x)) - CUT_GUTTER;
     expect(across[1]).toBe(first);
-    expect(across.slice(2, -1).every((cut, index) => cut === first + (index + 1) * 950)).toBe(true);
+    // Fewer boxes cut than at each page's full width.
+    const atLimit = across.slice(2, -1).map((_, index) => crossing(spans, first + (index + 1) * 950));
+    const chosen = across.slice(2, -1).map((cut) => crossing(spans, cut));
+    expect(chosen.reduce((a, b) => a + b, 0)).toBeLessThan(atLimit.reduce((a, b) => a + b, 0));
     const down = check(rects.map((r) => [r.y, r.y + r.height]), tree.height, 600);
     // Down it, every cut is clean: the rows' grid leaves room between any two lines.
     expect(down.slice(1, -1).every((cut) => clean(rects.map((r) => [r.y, r.y + r.height]), cut))).toBe(true);
@@ -317,11 +370,11 @@ group("printing", () => {
     let seed = 7;
     const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let run = 0; run < 300; run++) {
-      const spans = Array.from({ length: 1 + Math.floor(random() * 12) }, (): [number, number] => {
+      const made = Array.from({ length: 1 + Math.floor(random() * 12) }, (): [number, number] => {
         const start = Math.floor(random() * 900);
         return [start, start + 10 + Math.floor(random() * 200)];
       });
-      check(spans, 1200, 150 + Math.floor(random() * 300));
+      check(made, 1200, 150 + Math.floor(random() * 300));
     }
   });
 
@@ -339,7 +392,8 @@ group("printing", () => {
   it("prints a diagram that fits on one page, no larger than the largest scale", () => {
     const plan = printPlan({ ...DIAGRAM, width: 700, height: 600 }, "A4");
     expect(plan.size).toBe("A4 landscape");
-    expect(plan.pages).toEqual([{ x: 0, y: 0, width: 700, height: 600 }]);
+    expect(plan.pages).toEqual([{ x: 0, y: 0, width: 700, height: 600, row: 1, column: 1 }]);
+    expect([plan.rows, plan.columns]).toEqual([1, 1]);
     expect(plan.footer).toBe(PRINT_FOOTER.wide);
     expect(plan.scale).toBeCloseTo((210 - 2 * PRINT_MARGIN - PRINT_FOOTER.wide) / 600);
     expect(plan.width).toBe(297 - 2 * PRINT_MARGIN);
@@ -371,6 +425,37 @@ group("printing", () => {
     expect(printPlan(tallSplit, "A4").pages).toHaveLength(3);
     // Portrait splits nothing either and prints this one larger.
     expect(printPlan({ ...DIAGRAM, width: 600, height: 1500 }, "A3")).toMatchObject({ size: "A3 portrait", pages: [{ height: 1500 }] });
+  });
+
+  it("shrinks a little, rather than leave a page holding a sliver of the diagram", () => {
+    const at = (x: number, y: number, id: number) => ({ ref: { type: "node" as const, id }, rect: { x, y, width: 184, height: 72 }, placement: "tree" as const });
+    // A3 landscape draws 2000 × 1280 pixels a page at the smallest scale: a diagram 60 pixels
+    // taller would put its bottom boxes on a row of pages of their own.
+    const height = 1280 / 1 + 60;
+    const tall = { ...DIAGRAM, width: 1900, height, boxes: [at(40, 40, 1), at(1600, 40, 2), at(40, height - 80, 3), at(1600, height - 80, 4)], edges: [] };
+    const plan = printPlan(tall, "A3");
+    expect(plan.pages).toHaveLength(1);
+    expect(plan.scale).toBeLessThan(MIN_SCALE);
+    expect(plan.scale).toBeGreaterThanOrEqual(SHRINK_SCALE);
+    // Too far over to shrink into one, it splits at the smallest scale, two rows of one page.
+    const taller = { ...tall, height: 1700, boxes: [...tall.boxes.slice(0, 2), at(40, 1600, 3), at(1600, 1600, 4)] };
+    const split = printPlan(taller, "A3");
+    expect(split.scale).toBe(MIN_SCALE);
+    expect(split.pages.map((page) => [page.row, page.column])).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    // A wider one shrinks a column of pages away: two columns of 2000 pixels, not three.
+    const wide = { ...tall, width: 4100, height: 1000, boxes: [at(40, 40, 1), at(2100, 40, 2), at(3900, 40, 3)] };
+    const narrowed = printPlan(wide, "A3");
+    expect(narrowed.columns).toBe(2);
+    expect(narrowed.pages).toHaveLength(2);
+    expect(narrowed.scale).toBeCloseTo(((420 - 2 * PRINT_MARGIN) * 2) / 4100, 6);
+    for (const page of narrowed.pages) expect(page.width * narrowed.scale).toBeLessThanOrEqual(narrowed.width + 1e-9);
+  });
+
+  it("prints on US Letter too", () => {
+    expect(printPlan({ ...DIAGRAM, width: 700, height: 600 }, "Letter")).toMatchObject({ size: "Letter landscape", width: 279.4 - 2 * PRINT_MARGIN });
   });
 
   it("splits a large diagram across pages between its boxes, at the smallest scale, leaving out empty pages", () => {

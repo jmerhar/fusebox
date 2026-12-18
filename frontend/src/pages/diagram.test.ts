@@ -1,8 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
 import { fakeApi, refuse } from "../testing";
-import Diagram from "./Diagram.svelte";
+import Diagram, { forgetViews } from "./Diagram.svelte";
+
+// Each test opens the page afresh: unmounted first, so how it was left is kept, then forgotten.
+afterEach(() => {
+  cleanup();
+  forgetViews();
+});
 
 /** The diagram page for site 3, answered from the made-up site and its diagram. */
 function open(answers = {}, print = vi.fn()) {
@@ -118,17 +124,21 @@ describe("Diagram", () => {
     const top = within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
     expect(top).toHaveLength(1);
     const text = (item: Element) => item.querySelector(":scope > .entry")!.textContent;
-    expect(text(top[0]!)).toBe("Grid · Grid connection · on a power source's path to the grid, or fed from where it connects");
+    // What the lightning mark means is said once, above the tree.
+    expect(screen.getAllByText(/On a power source's path to the grid/)).toHaveLength(2);
+    expect(screen.getByText("Lightning mark: On a power source's path to the grid, or fed from where it connects.")).toBeInTheDocument();
+    expect(text(top[0]!)).toBe("Grid · Grid connection · lightning mark");
     const unit = top[0]!.querySelector(":scope > ul > li")!;
-    expect(text(unit)).toBe("Backup box · Backup unit · on a power source's path to the grid, or fed from where it connects");
+    expect(text(unit)).toBe("Backup box · Backup unit · lightning mark");
     const fed = [...unit.querySelectorAll(":scope > ul > li")];
+    // The RCD, a device, comes before the battery beside it, a node.
     expect(fed.map(text)).toEqual([
-      "Hall: RCD 1 · 40 A · 30 mA · type A · 3-phase · on a power source's path to the grid, or fed from where it connects · phases crossed L3→L1 L1→L3",
-      "Battery · Power source · on a power source's path to the grid, or fed from where it connects",
+      "Hall: RCD 1 · 40 A · 30 mA · type A · 3-phase · kept supplied by Backup box · lightning mark · phases crossed L3→L1 L1→L3",
+      "Battery · Power source · kept supplied by Backup box · lightning mark",
     ]);
     expect([...fed[0]!.querySelectorAll(":scope > ul > li")].map(text)).toEqual([
-      "1 · Kitchen · B16 · L1 (site L3) · on a power source's path to the grid, or fed from where it connects",
-      "Hob · on a power source's path to the grid, or fed from where it connects",
+      "1 · Kitchen · B16 · L1 (site L3) · kept supplied by Backup box · lightning mark",
+      "Hob · kept supplied by Backup box · lightning mark",
     ]);
 
     await fireEvent.click(toggle);
@@ -151,12 +161,12 @@ describe("Diagram", () => {
     const drawing = screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
     const boxes = within(drawing).getAllByRole("link");
     expect(boxes.map((link) => [link.getAttribute("aria-label"), href(link)])).toEqual([
-      ["Edit Hall: RCD 1", "#/sites/3?select=device:20"],
-      ["Edit 1 · Kitchen", "#/sites/3?select=device:21"],
-      ["Edit Hob", "#/sites/3?select=device:22"],
+      ["Edit Hall: RCD 1 · kept supplied by Backup box", "#/sites/3?select=device:20"],
+      ["Edit 1 · Kitchen · kept supplied by Backup box", "#/sites/3?select=device:21"],
+      ["Edit Hob · kept supplied by Backup box", "#/sites/3?select=device:22"],
       ["Edit Grid · Grid connection", "#/sites/3?select=node:30"],
       ["Edit Backup box · Backup unit", "#/sites/3?select=node:31"],
-      ["Edit Battery", "#/sites/3?select=node:32"],
+      ["Edit Battery · kept supplied by Backup box", "#/sites/3?select=node:32"],
     ]);
     // Each link holds its whole box, so the box is what is pressed.
     expect(boxes[0]!.querySelector(":scope > .box")).toHaveAttribute("data-key", "device:20");
@@ -204,10 +214,18 @@ describe("Diagram", () => {
     expect(drawing()).toHaveAttribute("width", String(502 * 1.25));
     for (let i = 0; i < 5; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(zoom).toHaveTextContent("200%");
-    expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
+    // At a bound a button is marked unavailable, not disabled, so it keeps the focus.
+    const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+    expect(zoomIn).toHaveAttribute("aria-disabled", "true");
+    expect(zoomIn).not.toBeDisabled();
+    zoomIn.focus();
+    await fireEvent.click(zoomIn);
+    expect(zoom).toHaveTextContent("200%");
+    expect(document.activeElement).toBe(zoomIn);
     for (let i = 0; i < 10; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(zoom).toHaveTextContent("25%");
-    expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Zoom out" })).toHaveAttribute("aria-disabled", "true");
+    expect(zoomIn).toHaveAttribute("aria-disabled", "false");
     expect(drawing()).toHaveAttribute("height", String(696 * 0.25));
   });
 
@@ -264,7 +282,9 @@ describe("Diagram", () => {
     expect(screen.getByText(/Prints on 3 pages/)).toBeInTheDocument();
     await startPrinting();
     const footers = [...document.querySelectorAll(".print-only .sheet footer p:first-child")].map((footer) => footer.textContent);
-    expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 2", "Farmhouse · wiring diagram · page 2 of 2"]);
+    // Counted among every sheet printed, the list of what is not connected the last of them.
+    expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 3 · row 1, column 1", "Farmhouse · wiring diagram · page 2 of 3 · row 1, column 2"]);
+    expect(document.querySelector(".print-only .list-sheet h2")).toHaveTextContent("Farmhouse · not connected to a grid connection · page 3 of 3");
   });
 
   it("renders the printed pages only while printing, each drawing only its own part", async () => {
@@ -309,6 +329,33 @@ describe("Diagram", () => {
     expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
     expect(screen.getByText(/Prints on one page/)).toBeInTheDocument();
+  });
+
+  it("finds the zoom, text version, scroll and the link followed as they were left, on coming back", async () => {
+    const first = open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    const view = document.querySelector<HTMLElement>(".view")!;
+    view.scrollLeft = 40;
+    view.scrollTop = 30;
+    await fireEvent.scroll(view);
+    const kitchen = screen.getByRole("link", { name: /^Edit 1 · Kitchen/ });
+    kitchen.addEventListener("click", (event) => event.preventDefault());
+    await fireEvent.click(kitchen);
+    first.unmount();
+
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(screen.getByRole("status", { name: "Zoom" })).toHaveTextContent("125%");
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: /^Edit 1 · Kitchen/ })));
+    expect([document.querySelector<HTMLElement>(".view")!.scrollLeft, document.querySelector<HTMLElement>(".view")!.scrollTop]).toEqual([40, 30]);
+    await fireEvent.click(screen.getByRole("button", { name: "Text version" }));
+    cleanup();
+
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(screen.getByRole("list", { name: "The supply tree" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Text version" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("says when the site is not there", async () => {

@@ -3,12 +3,33 @@
   A site's wiring diagram page: the diagram on screen, scrolled, dragged or moved with the arrow
   keys and zoomed, or as a text version of the supply tree, with its legend, a warning when the
   site has a power source, and the elements not connected to a grid connection; and, while the
-  browser prints, the same diagram on A4 or A3 pages, split between boxes when it does not fit
-  one page at a readable size. On screen every box, entry of the text version and unconnected
-  element links to the site's editor with that element selected.
+  browser prints, the same diagram on A4, A3 or Letter pages, split between boxes when it does
+  not fit one page at a readable size, each page captioned with its number among every sheet
+  printed and its row and column. On screen every box, entry of the text version and
+  unconnected element links to the site's editor with that element selected; coming back to the
+  page finds its zoom, text version, scroll and the link followed as they were left.
 -->
+<script lang="ts" module>
+  /** How a site's diagram was last left on screen: zoom, text version, scroll, and the link
+   * followed from it, so going back to it finds it as it was. */
+  interface Kept {
+    zoom: number;
+    textual: boolean;
+    left: number;
+    top: number;
+    followed: string;
+  }
+  /** Each site's diagram as it was last left, for this visit to the app. */
+  const kept: Record<number, Kept> = {};
+
+  /** Forget how every diagram was left, as a fresh visit to the app does. */
+  export function forgetViews(): void {
+    for (const id of Object.keys(kept)) delete kept[Number(id)];
+  }
+</script>
+
 <script lang="ts">
-  import { flushSync, onMount } from "svelte";
+  import { flushSync, onMount, tick } from "svelte";
   import type { Api, Diagram, DiagramRef, SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
@@ -47,10 +68,14 @@
   const plan = $derived(diagram ? printPlan(diagram, paper) : null);
   /** The text version's tree, made only while it is shown. */
   const tree = $derived(textual && site && diagram ? supplyTree(describe(site, diagram), diagram) : []);
+  /** The diagram's printed pages: none when nothing is drawn. */
+  const drawnPages = $derived(diagram && plan && diagram.boxes.length > 0 ? plan.pages : []);
   /** How many sheets printing makes: the diagram's pages, and one listing what is not connected. */
-  const sheets = $derived(
-    diagram && plan ? (diagram.boxes.length > 0 ? plan.pages.length : 0) + (diagram.unconnected.length > 0 ? 1 : 0) : 0,
-  );
+  const sheets = $derived(drawnPages.length + (diagram && diagram.unconnected.length > 0 ? 1 : 0));
+  /** The link last followed from the page, to give the focus back to on returning. */
+  let followed = "";
+  /** How far the view is scrolled, as it last scrolled. */
+  let scrolled = { left: 0, top: 0 };
 
   /** The address of the editor with `ref`'s element selected. */
   const editHref = (ref: DiagramRef): string => selectHref(id, ref.type, ref.id);
@@ -62,10 +87,49 @@
     flushSync();
   }
 
-  /** Zoom by `factor`, within the bounds. */
+  /** Zoom by `factor`, within the bounds; a press at a bound does nothing. */
   function zoomBy(factor: number): void {
     zoom = Math.min(ZOOM.most, Math.max(ZOOM.least, zoom * factor));
   }
+
+  /** What a printed page's caption says after the site's name: which page, of every sheet
+   * printed, and where it sits among the diagram's pages when there are several. */
+  function pageCaption(row: number, column: number, index: number): string {
+    if (sheets < 2) return "wiring diagram";
+    const place = plan!.rows > 1 || plan!.columns > 1 ? ` · row ${row}, column ${column}` : "";
+    return `wiring diagram · page ${index + 1} of ${sheets}${place}`;
+  }
+
+  /** Note the link followed from the page, so returning gives it the focus again. */
+  function follow(event: MouseEvent): void {
+    const link = (event.target as Element).closest("a");
+    if (link?.getAttribute("href")) followed = link.getAttribute("href")!;
+  }
+
+  /** Put the diagram back as it was last left for this site: zoom, text version, scroll and the
+   * focus on the link followed; answer whether there was anything to put back. */
+  async function restore(): Promise<boolean> {
+    const last = kept[id];
+    if (!last) return false;
+    zoom = last.zoom;
+    textual = last.textual;
+    await tick();
+    if (viewport) {
+      viewport.scrollLeft = last.left;
+      viewport.scrollTop = last.top;
+      scrolled = { left: last.left, top: last.top };
+    }
+    const link = [...document.querySelectorAll<HTMLElement>(".diagram-page a")].find(
+      (each) => last.followed !== "" && each.getAttribute("href") === last.followed,
+    );
+    link?.focus({ preventScroll: true });
+    return true;
+  }
+
+  // Keep how the diagram is left when the page closes.
+  $effect(() => () => {
+    kept[id] = { zoom, textual, ...scrolled, followed };
+  });
 
   /** Zoom so the whole width of the diagram fits the view, but never past full size. */
   function fitWidth(): void {
@@ -85,16 +149,20 @@
     return () => style.remove();
   });
 
+  /** Whether the view is fitted to the width once drawn; not when it is put back as it was. */
+  let fitting = true;
+
   onMount(async () => {
     try {
       [site, diagram] = await Promise.all([api.site(id), api.diagram(id)]);
+      if (await restore()) fitting = false;
     } catch (failure) {
       error = errorMessage(failure);
     }
   });
 
   $effect(() => {
-    if (viewport) fitWidth();
+    if (viewport && fitting) fitWidth();
   });
 </script>
 
@@ -117,13 +185,15 @@
     <li><strong class="crossed">{phases[0]} (site {phases[1]})</strong>A circuit's phase in the grid connection's terms, after its panel's own name for it where the two differ</li>
     <li><strong class="crossed">{phases[2]}→{phases[0]}</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
     <li><span class="swatch band" aria-hidden="true"></span>The colour band of its RCD group</li>
-    <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device</li>
+    <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device or a label another panel uses too</li>
   </ul>
 {/snippet}
 
 <svelte:window onbeforeprint={startPrinting} onafterprint={() => (printing = false)} />
 
-<div class="diagram-page">
+<!-- Clicks are only noted here, for the focus to come back to the link followed. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="diagram-page" onclick={follow}>
   <p class="screen-only"><a href="#/sites/{id}">{site ? site.name : "Back to the site"}</a></p>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if site && diagram && plan}
@@ -131,9 +201,10 @@
       <h1>Wiring diagram</h1>
       {#if diagram.power_sources}<p class="warning" role="note">{SOURCES_NOTE}</p>{/if}
       <div class="toolbar">
-        <button type="button" class="secondary small" aria-label="Zoom out" disabled={zoom <= ZOOM.least} onclick={() => zoomBy(1 / ZOOM.step)}>−</button>
+        <!-- Marked unavailable at a bound rather than disabled, so a button keeps the focus. -->
+        <button type="button" class="secondary small" aria-label="Zoom out" aria-disabled={zoom <= ZOOM.least} onclick={() => zoomBy(1 / ZOOM.step)}>−</button>
         <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
-        <button type="button" class="secondary small" aria-label="Zoom in" disabled={zoom >= ZOOM.most} onclick={() => zoomBy(ZOOM.step)}>+</button>
+        <button type="button" class="secondary small" aria-label="Zoom in" aria-disabled={zoom >= ZOOM.most} onclick={() => zoomBy(ZOOM.step)}>+</button>
         <button type="button" class="secondary small" onclick={fitWidth}>Fit width</button>
         <button type="button" class="secondary small" aria-pressed={textual} onclick={() => (textual = !textual)}>Text version</button>
         {#if sheets > 0}
@@ -141,6 +212,7 @@
             <select bind:value={paper}>
               <option value="A4">A4</option>
               <option value="A3">A3</option>
+              <option value="Letter">Letter</option>
             </select>
           </label>
           <button
@@ -162,6 +234,7 @@
       {#if diagram.boxes.length === 0}
         <p class="muted">Nothing is connected to a grid connection yet: add one, and feed the rest of the installation from it.</p>
       {:else if textual}
+        <p class="muted">Lightning mark: {LIVE_MEANING}.</p>
         <ul class="supply-tree" aria-label="The supply tree">{@render branches(tree)}</ul>
       {:else}
         <!-- A scrolled view the keyboard reaches, so the arrow keys can move it: a labelled
@@ -170,6 +243,7 @@
         <div
           class="view"
           bind:this={viewport}
+          onscroll={() => (scrolled = { left: viewport!.scrollLeft, top: viewport!.scrollTop })}
           use:pannable
           role="region"
           aria-label="The drawing: drag it, or use the arrow keys, to move around"
@@ -197,11 +271,11 @@
     </div>
     {#if printing}
       <div class="print-only">
-        {#each diagram.boxes.length > 0 ? plan.pages : [] as page, index (index)}
+        {#each drawnPages as page, index (index)}
           <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + plan.footer - 1}mm">
             <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
             <footer>
-              <p class="caption"><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+              <p class="caption"><strong>{site.name}</strong> · {pageCaption(page.row, page.column, index)}</p>
               {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
               {@render legend(site.phase_names)}
             </footer>
@@ -209,7 +283,7 @@
         {/each}
         {#if diagram.unconnected.length > 0}
           <section class="sheet list-sheet">
-            <h2>{site.name} · not connected to a grid connection</h2>
+            <h2>{site.name} · not connected to a grid connection{sheets > 1 ? ` · page ${sheets} of ${sheets}` : ""}</h2>
             {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
             <ul>
               {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
@@ -339,7 +413,7 @@
 
   .swatch.shade {
     background: var(--positive-bg);
-    border: 1px solid var(--line);
+    border: 1px dashed var(--positive);
   }
 
   .swatch.band {
@@ -450,6 +524,7 @@
 
     .swatch.shade {
       background: #e3f1e8;
+      border-color: #1f7a4d;
     }
 
     .list-sheet {

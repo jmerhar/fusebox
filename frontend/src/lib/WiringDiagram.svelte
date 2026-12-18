@@ -1,12 +1,13 @@
 <!--
   @component
   A site's single-line diagram as SVG, drawn from the layout the API sends: the shaded regions a
-  backup unit keeps supplied, a line for every supply link (cables thick, wiring thin, a source's
+  backup unit keeps supplied, outlined, a line for every supply link (cables thick, wiring thin, a source's
   connection dashed) with the phases a crossed feed swaps beside it, and a box for every element
   with its symbol, group colour, text and, when it is on a power source's path to the grid or
   fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed
   page), drawing only what reaches into it; the whole by default. With `href`, every box is a
-  link to that address for its element, and the drawing a group of links rather than an image.
+  link to that address for its element, named by what its box says and what keeps it supplied
+  when it is backed up, and the drawing a group of links rather than an image.
 -->
 <script lang="ts">
   import type { Diagram, DiagramEdge, DiagramRect, DiagramRef, SiteDetail } from "./api";
@@ -96,7 +97,7 @@
     {/snippet}
     {#each drawn as item (item.key)}
       {#if href}
-        <a class="select" href={href(item.box.ref)} aria-label="Edit {boxName(item.text)}">{@render box(item)}</a>
+        <a class="select" href={href(item.box.ref)} aria-label="Edit {boxName(item)}">{@render box(item)}</a>
       {:else}
         {@render box(item)}
       {/if}
@@ -111,6 +112,7 @@
     --wd-muted: var(--muted);
     --wd-line: var(--text);
     --wd-shade: var(--positive-bg);
+    --wd-shade-edge: var(--positive);
     --wd-source: var(--warning);
     --wd-live: var(--warning);
     display: block;
@@ -124,13 +126,18 @@
       --wd-muted: #4b5652;
       --wd-line: #1d2321;
       --wd-shade: #e3f1e8;
+      --wd-shade-edge: #1f7a4d;
       --wd-source: #b06f00;
       --wd-live: #c98a00;
     }
   }
 
+  /* The shading alone is too faint to see against the paper, so a dashed edge outlines it. */
   .backed-up {
     fill: var(--wd-shade);
+    stroke: var(--wd-shade-edge);
+    stroke-width: 1.5;
+    stroke-dasharray: 8 5;
   }
 
   .edge polyline {

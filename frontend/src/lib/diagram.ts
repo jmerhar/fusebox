@@ -110,6 +110,10 @@ export interface Drawn {
   /** On a power source's path to the grid, or fed from where one connects (`LIVE_MEANING`). */
   live: boolean;
   colour: string | null;
+  /** What keeps it supplied when it is backed up ("kept supplied by Backup unit"), else "". */
+  backup: string;
+  /** Where it stands in rail order (panels, their rows, then modules), for a device; nodes after. */
+  rail: number;
   text: BoxText;
   lines: Line[];
   /** Everything the box says, uncut, for a tooltip. */
@@ -137,7 +141,8 @@ export function phaseText(device: Device): string {
   return printed && site && printed !== site ? `${printed} (site ${site})` : (site ?? "");
 }
 
-/** What a device's box says; `panel` names its panel when it is the panel's incoming device. */
+/** What a device's box says; `panel` names its panel above it, for a panel's incoming device or
+ * a label another panel uses too. */
 export function deviceText(device: Device, panel: string): BoxText {
   const kind = DEVICE_KINDS[device.kind];
   const name = device.name && device.name !== device.display_label ? device.name : "";
@@ -151,14 +156,16 @@ export function deviceText(device: Device, panel: string): BoxText {
   };
 }
 
-/** What a node's box says; `source` when it generates or stores power. */
+/** What a node's box says, its kind under its name unless the name already says it; `source`
+ * when it generates or stores power. */
 export function nodeText(node: SupplyNode, source: boolean): BoxText {
   const kind = NODE_KINDS[node.kind];
+  const named = node.name.trim();
   return {
     heading: "",
-    title: node.name || kind,
+    title: named || kind,
     phase: "",
-    name: node.name ? kind : "",
+    name: named && named.toLowerCase() !== kind.toLowerCase() ? kind : "",
     detail: source ? "Power source" : "",
   };
 }
@@ -185,11 +192,21 @@ export function boxLines(text: BoxText, width: number): Line[] {
   return lines.sort((a, b) => a.y - b.y || (a.anchor === "start" ? -1 : 1));
 }
 
-/** Every drawn element of `site`, in the order the API lists the boxes. */
+/** Every drawn element of `site`, in the order the API lists the boxes. A device names its
+ * panel above its label when it is the panel's incoming device, or when a device in another
+ * panel has the same label, so "RCD 1" always says which one it is. */
 export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
   const devices = new Map(site.devices.map((device) => [device.id, device]));
   const nodes = new Map(site.nodes.map((node) => [node.id, node]));
-  const panels = new Map(site.panels.flatMap((panel) => panel.rows.map((row) => [row.id, panel.name] as const)));
+  const rows = new Map(
+    site.panels.flatMap((panel, panelIndex) => panel.rows.map((row, rowIndex) => [row.id, { panel, rank: panelIndex * 1e6 + rowIndex * 1e3 }] as const)),
+  );
+  // The panels each label is used in.
+  const used = new Map<string, Set<number>>();
+  for (const device of site.devices) {
+    const panel = rows.get(device.row_id)?.panel;
+    if (panel && device.display_label) used.set(device.display_label, (used.get(device.display_label) ?? new Set()).add(panel.id));
+  }
   const fedBy = (kind: DiagramEdge["kind"]) => new Set(diagram.edges.filter((edge) => edge.kind === kind).map((edge) => refKey(edge.child)));
   // A cable into a device makes it its panel's incoming device; every drawn source is
   // connected by a line of its own kind.
@@ -200,11 +217,19 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
     const element = box.ref.type === "device" ? devices.get(box.ref.id) : nodes.get(box.ref.id);
     if (!element) return [];
     const source = sources.has(key);
-    const text =
-      box.ref.type === "device"
-        ? deviceText(element as Device, incoming.has(key) ? (panels.get((element as Device).row_id) ?? "") : "")
-        : nodeText(element as SupplyNode, source);
+    let text: BoxText;
+    let rail = Infinity;
+    if (box.ref.type === "device") {
+      const device = element as Device;
+      const place = rows.get(device.row_id);
+      const shared = (used.get(device.display_label)?.size ?? 0) > 1;
+      text = deviceText(device, place && (incoming.has(key) || shared) ? place.panel.name : "");
+      rail = (place?.rank ?? 0) + device.position;
+    } else {
+      text = nodeText(element as SupplyNode, source);
+    }
     const live = element.second_source;
+    const backup = element.backed_up ? backupText(site, diagram, box.rect) : "";
     return [
       {
         key,
@@ -213,14 +238,29 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
         source,
         live,
         colour: element.group_colour,
+        backup,
+        rail,
         text,
         lines: boxLines(text, box.rect.width),
-        tooltip: [text.heading, text.title, text.phase, text.name, text.detail, live ? LIVE_MEANING : ""]
+        tooltip: [text.heading, text.title, text.phase, text.name, text.detail, backup && capital(backup), live ? LIVE_MEANING : ""]
           .filter(Boolean)
           .join("\n"),
       },
     ];
   });
+}
+
+/** `text` with its first letter a capital. */
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What keeps a backed-up box supplied: the backup unit whose shaded region holds it, the
+ * innermost where they nest, by its name. */
+function backupText(site: SiteDetail, diagram: Diagram, rect: DiagramRect): string {
+  const holding = diagram.regions
+    .filter(({ rect: area }) => area.x <= rect.x && area.y <= rect.y && rect.x + rect.width <= area.x + area.width && rect.y + rect.height <= area.y + area.height)
+    .sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height)[0];
+  const unit = holding && site.nodes.find((node) => node.id === holding.backup_unit_id);
+  return `kept supplied by ${unit?.name.trim() || "the backup unit"}`;
 }
 
 /** An element in the text version of the diagram: what its box says, the phases its supply
@@ -232,7 +272,8 @@ export interface Branch {
 }
 
 /** The supply tree the drawing shows, as `Branch`es from each grid connection: an element's
- * children left to right, then top to bottom, as they stand in the drawing. */
+ * devices in rail order (as the panels hold them), then its nodes left to right, then top to
+ * bottom, as they stand in the drawing. */
 export function supplyTree(drawn: Drawn[], diagram: Diagram): Branch[] {
   const links = new Map(diagram.edges.map((edge) => [refKey(edge.child), edge]));
   const shown = new Set(drawn.map((item) => item.key));
@@ -244,7 +285,8 @@ export function supplyTree(drawn: Drawn[], diagram: Diagram): Branch[] {
     if (parent) fed.set(parent, [...(fed.get(parent) ?? []), item]);
     else roots.push(item);
   }
-  const place = (a: Drawn, b: Drawn) => a.box.rect.x - b.box.rect.x || a.box.rect.y - b.box.rect.y;
+  const place = (a: Drawn, b: Drawn) =>
+    (a.rail === b.rail ? 0 : a.rail < b.rail ? -1 : 1) || a.box.rect.x - b.box.rect.x || a.box.rect.y - b.box.rect.y;
   const grow = (item: Drawn): Branch => {
     const link = links.get(item.key);
     return { item, crossed: link ? crossedText(link) : "", children: (fed.get(item.key) ?? []).sort(place).map(grow) };
@@ -252,18 +294,27 @@ export function supplyTree(drawn: Drawn[], diagram: Diagram): Branch[] {
   return roots.sort(place).map(grow);
 }
 
-/** What a branch of the text version says: everything its box says, uncut, what the lightning
- * mark means when it has one, and the phases its link crosses. */
+/** What a branch of the text version says: everything its box says, uncut, what keeps it
+ * supplied when it is backed up, its lightning mark (which the text version explains once, as
+ * `LIVE_MEANING`), and the phases its link crosses. */
 export function branchText({ item, crossed }: Branch): string {
   const { heading, title, name, detail, phase } = item.text;
-  const meaning = item.live ? LIVE_MEANING.charAt(0).toLowerCase() + LIVE_MEANING.slice(1) : "";
-  const parts = [heading ? `${heading}: ${title}` : title, name, detail, phase, meaning, crossed && `phases crossed ${crossed}`];
+  const parts = [
+    heading ? `${heading}: ${title}` : title,
+    name,
+    detail,
+    phase,
+    item.backup,
+    item.live ? "lightning mark" : "",
+    crossed && `phases crossed ${crossed}`,
+  ];
   return parts.filter(Boolean).join(" · ");
 }
 
-/** What names a box in a few words: its panel and title, and its name. */
-export function boxName({ heading, title, name }: BoxText): string {
-  return [heading ? `${heading}: ${title}` : title, name].filter(Boolean).join(" · ");
+/** What names a box in a few words: its panel and title, its name, and what keeps it supplied
+ * when it is backed up. */
+export function boxName({ text: { heading, title, name }, backup }: Pick<Drawn, "text" | "backup">): string {
+  return [heading ? `${heading}: ${title}` : title, name, backup].filter(Boolean).join(" · ");
 }
 
 /** What the label of a crossed feed says: each supply phase and the phase it arrives on. */
@@ -353,7 +404,7 @@ export function crop(diagram: Diagram, view: DiagramRect): Diagram {
 }
 
 /** The paper the diagram prints on: its long and short sides in millimetres. */
-export const PAPER = { A4: [297, 210], A3: [420, 297] } as const;
+export const PAPER = { A4: [297, 210], A3: [420, 297], Letter: [279.4, 215.9] } as const;
 export type Paper = keyof typeof PAPER;
 /** The printed page's margin, in mm. */
 export const PRINT_MARGIN = 10;
@@ -368,17 +419,26 @@ export const printFooter = (width: number): number => (width < 250 ? PRINT_FOOTE
  * smallest text in a box prints at about 5 pt. */
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 0.3;
+/** How far below `MIN_SCALE` a diagram shrinks to fit a page, or a row or column of pages,
+ * fewer: its smallest text then prints at about 4.5 pt. */
+export const SHRINK_SCALE = 0.18;
+
+/** A printed page of the diagram: the part of the drawing it shows, and its row and column
+ * among the pages, from 1. */
+export type PrintPage = DiagramRect & { row: number; column: number };
 
 /** How the diagram prints on a paper size: the page's size and orientation for `@page`, the
- * scale, the area each page draws in and the room under it for the footer (mm), and the part of
- * the drawing each page shows. */
+ * scale, the area each page draws in and the room under it for the footer (mm), how many rows
+ * and columns of pages it is cut into, and the pages, leaving out those with nothing on them. */
 export interface PrintPlan {
   size: string;
   scale: number;
   width: number;
   height: number;
   footer: number;
-  pages: DiagramRect[];
+  rows: number;
+  columns: number;
+  pages: PrintPage[];
 }
 
 /** How far a page's edge stays from a box it does not cut, in CSS pixels: clear of its outline. */
@@ -389,17 +449,29 @@ export const CUT_GUTTER = 2;
  * (the extents of the boxes along that axis) where possible: the boundaries, from 0 to `length`.
  *
  * Each cut is the furthest clean point in reach, which is the limit itself or a gutter before
- * a box's start; where no point in reach is clean (a tree whose parents stand between their
- * children's columns covers the whole width), it falls at the limit, through a box.
+ * a box's start. Where no point in reach is clean (a tree whose parents stand between their
+ * children's columns covers the whole width), it falls where it crosses the fewest boxes, at
+ * least half a part along so no part is a sliver, and the furthest such point.
  */
 export function cuts(spans: [number, number][], length: number, most: number): number[] {
-  const inside = (at: number) => spans.some(([start, end]) => start - CUT_GUTTER < at && at < end + CUT_GUTTER);
+  const crossing = (at: number) => spans.filter(([start, end]) => start - CUT_GUTTER < at && at < end + CUT_GUTTER).length;
   const boundaries = [0];
   let start = 0;
   while (length - start > most) {
     const limit = start + most;
-    const candidates = [limit, ...spans.map(([begin]) => begin - CUT_GUTTER)].filter((at) => at > start && at <= limit && !inside(at));
-    const cut = candidates.length > 0 ? Math.max(...candidates) : limit;
+    // The count of boxes crossed changes only at a gutter from a box's edge, so its fewest is
+    // at one of those or the limit.
+    const points = [limit, ...spans.flatMap(([begin, end]) => [begin - CUT_GUTTER, end + CUT_GUTTER])].filter(
+      (at) => at > start && at <= limit,
+    );
+    const clean = points.filter((at) => crossing(at) === 0);
+    let cut = clean.length > 0 ? Math.max(...clean) : limit;
+    if (clean.length === 0) {
+      for (const at of points.filter((each) => each >= start + most / 2)) {
+        const fewer = crossing(at) - crossing(cut);
+        if (fewer < 0 || (fewer === 0 && at > cut)) cut = at;
+      }
+    }
     boundaries.push(cut);
     start = cut;
   }
@@ -409,9 +481,13 @@ export function cuts(spans: [number, number][], length: number, most: number): n
 
 /** How `diagram` prints on `paper`: one page at a readable scale when it fits, else as few pages
  * as the two orientations allow, cut between boxes, leaving out pages with no box or label on
- * them. */
+ * them. A diagram a little too large for a page, or for a row or column of pages, is shrunk
+ * to fit, down to `SHRINK_SCALE`, rather than leave a page holding a sliver of it. */
 export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
   const [long, short] = PAPER[paper];
+  // Boxes and phase labels are cut only where no cut between them will do: the layout puts
+  // every box's top on one grid, which leaves room to cut across between any two rows of it.
+  const rects = [...diagram.boxes.map((box) => box.rect), ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))];
   const plans = (["landscape", "portrait"] as const).map((orientation): PrintPlan => {
     const [pageWidth, pageHeight] = orientation === "landscape" ? [long, short] : [short, long];
     const width = pageWidth - 2 * PRINT_MARGIN;
@@ -419,32 +495,43 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
     const height = pageHeight - 2 * PRINT_MARGIN - footer;
     const size = `${paper} ${orientation}`;
     const whole = Math.min(width / diagram.width, height / diagram.height);
-    if (whole >= MIN_SCALE) {
-      return { size, scale: Math.min(whole, MAX_SCALE), width, height, footer, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
+    if (whole >= SHRINK_SCALE) {
+      const pages = [{ x: 0, y: 0, width: diagram.width, height: diagram.height, row: 1, column: 1 }];
+      return { size, scale: Math.min(whole, MAX_SCALE), width, height, footer, rows: 1, columns: 1, pages };
     }
-    // Boxes and phase labels are cut only where no cut between them will do: the layout puts
-    // every box's top on one grid, which leaves room to cut across between any two rows of it.
-    const rects = [...diagram.boxes.map((box) => box.rect), ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))];
-    const xs = cuts(
-      rects.map((r) => [r.x, r.x + r.width]),
-      diagram.width,
-      width / MIN_SCALE,
-    );
-    const ys = cuts(
-      rects.map((r) => [r.y, r.y + r.height]),
-      diagram.height,
-      height / MIN_SCALE,
-    );
-    const pages: DiagramRect[] = [];
-    for (let row = 0; row + 1 < ys.length; row++) {
-      for (let column = 0; column + 1 < xs.length; column++) {
-        const page = { x: xs[column]!, y: ys[row]!, width: xs[column + 1]! - xs[column]!, height: ys[row + 1]! - ys[row]! };
-        if (rects.some((rect) => meets(rect, page))) {
-          pages.push(page);
+    /** The pages at `scale`, cut between boxes, with no box or label left out. */
+    const tile = (scale: number): PrintPlan => {
+      const xs = cuts(
+        rects.map((r) => [r.x, r.x + r.width]),
+        diagram.width,
+        width / scale,
+      );
+      const ys = cuts(
+        rects.map((r) => [r.y, r.y + r.height]),
+        diagram.height,
+        height / scale,
+      );
+      const pages: PrintPage[] = [];
+      for (let row = 0; row + 1 < ys.length; row++) {
+        for (let column = 0; column + 1 < xs.length; column++) {
+          const page = { x: xs[column]!, y: ys[row]!, width: xs[column + 1]! - xs[column]!, height: ys[row + 1]! - ys[row]! };
+          if (rects.some((rect) => meets(rect, page))) pages.push({ ...page, row: row + 1, column: column + 1 });
         }
       }
-    }
-    return { size, scale: MIN_SCALE, width, height, footer, pages };
+      return { size, scale, width, height, footer, rows: ys.length - 1, columns: xs.length - 1, pages };
+    };
+    const smallest = tile(MIN_SCALE);
+    // The scales that bring a row or column of pages fewer, where that is a little smaller; a
+    // hair under, so the parts they fit exactly are not left a rounding error over.
+    const fewer = [
+      ((smallest.columns - 1) * width) / diagram.width,
+      ((smallest.rows - 1) * height) / diagram.height,
+    ]
+      .map((scale) => scale * (1 - 1e-9))
+      .filter((scale) => scale >= SHRINK_SCALE && scale < MIN_SCALE);
+    return fewer
+      .map(tile)
+      .reduce((best, plan) => (plan.pages.length < best.pages.length || (plan.pages.length === best.pages.length && plan.scale > best.scale) ? plan : best), smallest);
   });
   const [landscape, portrait] = plans as [PrintPlan, PrintPlan];
   if (portrait.pages.length !== landscape.pages.length) return portrait.pages.length < landscape.pages.length ? portrait : landscape;
