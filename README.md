@@ -74,7 +74,9 @@ the address it serves the app at, such as `PUBLIC_URL=https://fusebox.example.co
 
 The proxy should also set `X-Forwarded-For` and `X-Forwarded-Proto`, which the app believes from
 loopback and Docker's networks (`FORWARDED_ALLOW_IPS`): the login limit counts failed attempts
-per client address. Imports can be up to 24 MiB. With Caddy, which does all of this by default:
+per client address. A proxy on another machine needs `APP_BIND` set to an address it can reach
+and its own address added to `FORWARDED_ALLOW_IPS`. Imports can be up to 24 MiB. With Caddy,
+which does all of this by default:
 
 ```
 fusebox.example.com {
@@ -182,10 +184,10 @@ is the way back.
 2. **Panels and rows.** In the site, add a panel for each board (*New panel*) and set its module
    width (17.5 mm by default), then select it and add its rows (*Add a row*), one per DIN rail,
    with the number of modules each holds.
-3. **Devices.** Select a free module in the drawing and add a device there (*Add a device*): its
-   kind, width in modules, poles, rating, phase and name. The inspector beside the drawing edits
-   whatever is selected, and the circuit table edits every device at once. Each change is saved
-   as you make it; *Undo* reverts the last one.
+3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
+   the device there: its kind, width in modules, poles, rating, phase and name. The inspector
+   beside the drawing edits whatever is selected, and the circuit table edits every device at
+   once. Each change is saved as you make it; *Undo* reverts the last one.
 4. **Supplies and equipment.** Give every device what it is *Fed from*: the RCD above a group of
    breakers, the main switch above the RCDs. Add what sits outside the panels under *Supply
    equipment* (the grid connection, its meter, a backup unit, an inverter, a battery) and link
