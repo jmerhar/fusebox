@@ -5,13 +5,21 @@
   connection dashed) with the phases a crossed feed swaps beside it, and a box for every element
   with its symbol, group colour, text and, when it is on a power source's path to the grid or
   fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed
-  page), drawing only what reaches into it; the whole by default.
+  page), drawing only what reaches into it; the whole by default. With `href`, every box is a
+  link to that address for its element, and the drawing a group of links rather than an image.
 -->
 <script lang="ts">
-  import type { Diagram, DiagramEdge, DiagramRect, SiteDetail } from "./api";
-  import { INSIDE, LIVE_MARK, SYMBOLS, crop, crossedLines, crossedText, describe, refKey } from "./diagram";
+  import type { Diagram, DiagramEdge, DiagramRect, DiagramRef, SiteDetail } from "./api";
+  import { INSIDE, LIVE_MARK, SYMBOLS, boxName, crop, crossedLines, crossedText, describe, refKey, type Drawn } from "./diagram";
 
-  let { diagram, site, view, width, height }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string } =
+  let {
+    diagram,
+    site,
+    view,
+    width,
+    height,
+    href,
+  }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string; href?: (ref: DiagramRef) => string } =
     $props();
 
   /** The order the kinds of line are drawn in: where lines share a run, wiring is drawn over a
@@ -32,7 +40,7 @@
   viewBox="{shown.x} {shown.y} {shown.width} {shown.height}"
   {width}
   {height}
-  role="img"
+  role={href ? "group" : "img"}
   aria-label="Wiring diagram of {site.name}"
 >
   <g class="regions">
@@ -57,7 +65,7 @@
     {/each}
   </g>
   <g class="boxes">
-    {#each drawn as item (item.key)}
+    {#snippet box(item: Drawn)}
       <g
         class="box"
         class:source={item.source}
@@ -85,6 +93,13 @@
           />
         {/if}
       </g>
+    {/snippet}
+    {#each drawn as item (item.key)}
+      {#if href}
+        <a class="select" href={href(item.box.ref)} aria-label="Edit {boxName(item.text)}">{@render box(item)}</a>
+      {:else}
+        {@render box(item)}
+      {/if}
     {/each}
   </g>
 </svg>
@@ -170,6 +185,20 @@
 
   .box.source .symbol {
     stroke: var(--wd-source);
+  }
+
+  .select {
+    cursor: pointer;
+    outline: none;
+  }
+
+  .select:hover .frame {
+    stroke-width: 2.5;
+  }
+
+  .select:focus-visible .frame {
+    stroke: var(--accent);
+    stroke-width: 3;
   }
 
   .live-mark {

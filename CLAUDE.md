@@ -55,8 +55,9 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    test_exchange.py and test_prototype.py import, the latter
                    tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
-  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>,
-                   #/sites/<id>/print, #/sites/<id>/diagram, #/account
+  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id> (with
+                   ?select=device:<id> to open it with that selected), #/sites/<id>/print,
+                   #/sites/<id>/diagram, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
                    editor), Print.svelte (sticker sheets, test print, door map), Diagram.svelte
                    (the wiring diagram: zoom, drag and arrow keys, legend, a text version of the
@@ -281,7 +282,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   marked. Every selection, from the drawing, the table, the supply list or the inspector,
   hands the focus to the inspector's heading and brings the inspector into view
   (`SiteEditor.select`, `handoffs`); "Add a device" hands it to the new device's form, and a
-  removal to the inspector.
+  removal to the inspector. A link can open the editor with a record selected the same way:
+  `#/sites/<id>?select=device:<id>` (`selectHref`; also `node`, `row` and `panel`), which every
+  box of the wiring diagram, entry of its text version and unconnected element links to; the
+  editor selects it once the site is fetched (`SiteEditor.open`), and nothing when the site no
+  longer holds it.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
   sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its

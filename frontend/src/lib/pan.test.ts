@@ -1,6 +1,6 @@
 import { fireEvent } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PAN_STEP, pannable } from "./pan";
+import { DRAG_SLOP, PAN_STEP, pannable } from "./pan";
 
 /** A scrolled view 300 × 200 pixels inside its scroll bars, at the page's top-left corner. */
 let view: HTMLDivElement;
@@ -61,6 +61,38 @@ describe("pannable", () => {
     expect(scrolled()).toEqual([100, 50]);
   });
 
+  it("keeps the click that ends a drag from a link under the pointer, but not a click or the keyboard's", async () => {
+    const link = document.createElement("a");
+    link.href = "#/sites/3?select=device:20";
+    view.append(link);
+    const followed: boolean[] = [];
+    link.addEventListener("click", (event) => {
+      followed.push(!event.defaultPrevented);
+      event.preventDefault();
+    });
+
+    // A drag past the slop, released over the link: its click goes nowhere.
+    await fireEvent.pointerDown(link, { ...mouse, clientX: 200, clientY: 150 });
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 200 - DRAG_SLOP - 1, clientY: 150 });
+    await fireEvent.pointerUp(window);
+    expect(await fireEvent.click(link, { detail: 1 })).toBe(false);
+    expect(followed).toEqual([]);
+    // A press that moves no further than the slop is a click.
+    await fireEvent.pointerDown(link, { ...mouse, clientX: 200, clientY: 150 });
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 200 - DRAG_SLOP, clientY: 150 + DRAG_SLOP });
+    await fireEvent.pointerUp(window);
+    await fireEvent.click(link, { detail: 1 });
+    expect(followed).toEqual([true]);
+    // Enter on a focused link clicks it with no press at all, even straight after a drag.
+    await fireEvent.pointerDown(link, { ...mouse, clientX: 200, clientY: 150 });
+    await fireEvent.pointerMove(window, { ...mouse, clientX: 100, clientY: 150 });
+    await fireEvent.pointerUp(window);
+    await fireEvent.click(link, { detail: 0 });
+    expect(followed).toEqual([true, true]);
+    // The browser's own dragging of a link out of the view never starts.
+    expect(await fireEvent.dragStart(link)).toBe(false);
+  });
+
   it("moves the view with the arrow keys, a step at a time, and leaves other keys alone", async () => {
     expect(await fireEvent.keyDown(view, { key: "ArrowRight" })).toBe(false);
     expect(scrolled()).toEqual([100 + PAN_STEP, 50]);
@@ -83,5 +115,6 @@ describe("pannable", () => {
     expect(view.classList.contains("panning")).toBe(false);
     await fireEvent.keyDown(view, { key: "ArrowRight" });
     expect(scrolled()).toEqual([100, 50]);
+    expect(await fireEvent.dragStart(view)).toBe(true);
   });
 });

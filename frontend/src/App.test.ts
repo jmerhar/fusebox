@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import App from "./App.svelte";
 import { DIAGRAM, DIAGRAM_SITE } from "./diagram-testing";
@@ -113,6 +113,49 @@ describe("starting", () => {
     expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
     await fireEvent.click(screen.getAllByRole("link", { name: "Farmhouse" })[0]!);
     expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
+  });
+
+  it("opens the editor from a box of the wiring diagram with that device selected", async () => {
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": DIAGRAM_SITE,
+      "GET /sites/3/diagram": DIAGRAM,
+    });
+    location.hash = "#/sites/3/diagram";
+    render(App, { api, authenticator: fakeAuthenticator() });
+
+    const kitchen = await screen.findByRole("link", { name: "Edit 1 · Kitchen" });
+    location.hash = kitchen.getAttribute("href")!;
+    const inspector = await screen.findByRole("complementary", { name: "Selected" });
+    const heading = await within(inspector).findByRole("heading", { name: "1 Kitchen" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("keeps the print view's page size and the diagram's apart, each only while its page is open", async () => {
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": DIAGRAM_SITE,
+      "GET /sites/3/diagram": DIAGRAM,
+      "GET /templates": [],
+    });
+    const rules = () => ({
+      diagram: [...document.head.querySelectorAll("style[data-diagram-page]")].map((style) => style.textContent),
+      print: document.head.querySelectorAll("style[data-print]").length,
+    });
+    location.hash = "#/sites/3/diagram";
+    render(App, { api, authenticator: fakeAuthenticator() });
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(rules()).toEqual({ diagram: ["@page { size: A3 landscape; margin: 10mm; }"], print: 0 });
+
+    location.hash = "#/sites/3/print";
+    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    expect(rules()).toEqual({ diagram: [], print: 1 });
+    location.hash = "#/sites/3/diagram";
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(rules()).toEqual({ diagram: ["@page { size: A3 landscape; margin: 10mm; }"], print: 0 });
   });
 
   it("switches the theme from the account's menu", async () => {

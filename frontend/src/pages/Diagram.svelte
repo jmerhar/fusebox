@@ -4,11 +4,12 @@
   keys and zoomed, or as a text version of the supply tree, with its legend, a warning when the
   site has a power source, and the elements not connected to a grid connection; and, while the
   browser prints, the same diagram on A4 or A3 pages, split between boxes when it does not fit
-  one page at a readable size.
+  one page at a readable size. On screen every box, entry of the text version and unconnected
+  element links to the site's editor with that element selected.
 -->
 <script lang="ts">
   import { flushSync, onMount } from "svelte";
-  import type { Api, Diagram, SiteDetail } from "../lib/api";
+  import type { Api, Diagram, DiagramRef, SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
     LIVE_MEANING,
@@ -23,6 +24,7 @@
     type Branch,
     type Paper,
   } from "../lib/diagram";
+  import { selectHref } from "../lib/editor.svelte";
   import { errorMessage } from "../lib/errors";
   import { pannable } from "../lib/pan";
   import WiringDiagram from "../lib/WiringDiagram.svelte";
@@ -49,6 +51,9 @@
   const sheets = $derived(
     diagram && plan ? (diagram.boxes.length > 0 ? plan.pages.length : 0) + (diagram.unconnected.length > 0 ? 1 : 0) : 0,
   );
+
+  /** The address of the editor with `ref`'s element selected. */
+  const editHref = (ref: DiagramRef): string => selectHref(id, ref.type, ref.id);
 
   /** Render the printed pages at once, so the browser lays them out for the print it is about
    * to make. */
@@ -96,7 +101,7 @@
 {#snippet branches(list: Branch[])}
   {#each list as branch (branch.item.key)}
     <li>
-      <span class="entry">{branchText(branch)}</span>
+      <a class="entry" href={editHref(branch.item.box.ref)}>{branchText(branch)}</a>
       {#if branch.children.length > 0}<ul>{@render branches(branch.children)}</ul>{/if}
     </li>
   {/each}
@@ -170,7 +175,13 @@
           aria-label="The drawing: drag it, or use the arrow keys, to move around"
           tabindex="0"
         >
-          <WiringDiagram {diagram} {site} width={String(diagram.width * zoom)} height={String(diagram.height * zoom)} />
+          <WiringDiagram
+            {diagram}
+            {site}
+            href={editHref}
+            width={String(diagram.width * zoom)}
+            height={String(diagram.height * zoom)}
+          />
         </div>
       {/if}
       {@render legend(site.phase_names)}
@@ -179,7 +190,7 @@
           <h2 id="unconnected">Not connected</h2>
           <p class="muted">Their supply does not lead to a grid connection, so the diagram leaves them out.</p>
           <ul class="list">
-            {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
+            {#each diagram.unconnected as ref (refKey(ref))}<li><a href={editHref(ref)}>{unconnectedText(site, ref)}</a></li>{/each}
           </ul>
         </section>
       {/if}

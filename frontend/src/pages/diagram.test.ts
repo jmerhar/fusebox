@@ -24,7 +24,7 @@ describe("Diagram", () => {
     expect(await screen.findByRole("heading", { name: "Wiring diagram" })).toBeInTheDocument();
     expect(calls.map((call) => call.path).sort()).toEqual(["/sites/3", "/sites/3/diagram"]);
     expect(screen.getAllByRole("link", { name: "Farmhouse" })[0]).toHaveAttribute("href", "#/sites/3");
-    const drawing = screen.getAllByRole("img", { name: "Wiring diagram of Farmhouse" })[0]!;
+    const drawing = screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
     expect(drawing).toHaveAttribute("viewBox", "0 0 502 696");
 
     const boxes = [...drawing.querySelectorAll(".box")];
@@ -143,11 +143,60 @@ describe("Diagram", () => {
     expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["3 · Spare · Breaker · Hall", "Generator"]);
   });
 
+  it("links every box, entry of the text version and unconnected element to the editor with it selected", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    const href = (link: Element) => link.getAttribute("href");
+
+    const drawing = screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
+    const boxes = within(drawing).getAllByRole("link");
+    expect(boxes.map((link) => [link.getAttribute("aria-label"), href(link)])).toEqual([
+      ["Edit Hall: RCD 1", "#/sites/3?select=device:20"],
+      ["Edit 1 · Kitchen", "#/sites/3?select=device:21"],
+      ["Edit Hob", "#/sites/3?select=device:22"],
+      ["Edit Grid · Grid connection", "#/sites/3?select=node:30"],
+      ["Edit Backup box · Backup unit", "#/sites/3?select=node:31"],
+      ["Edit Battery", "#/sites/3?select=node:32"],
+    ]);
+    // Each link holds its whole box, so the box is what is pressed.
+    expect(boxes[0]!.querySelector(":scope > .box")).toHaveAttribute("data-key", "device:20");
+
+    const section = screen.getByRole("region", { name: "Not connected" });
+    expect(within(section).getAllByRole("link").map(href)).toEqual(["#/sites/3?select=device:23", "#/sites/3?select=node:33"]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Text version" }));
+    const tree = screen.getByRole("list", { name: "The supply tree" });
+    const entries = within(tree).getAllByRole("link");
+    expect(entries.map(href)).toEqual([
+      "#/sites/3?select=node:30",
+      "#/sites/3?select=node:31",
+      "#/sites/3?select=device:20",
+      "#/sites/3?select=device:21",
+      "#/sites/3?select=device:22",
+      "#/sites/3?select=node:32",
+    ]);
+    expect(entries[3]).toHaveTextContent(/^1 · Kitchen · B16/);
+  });
+
+  it("prints the drawing as an image, without links", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await startPrinting();
+
+    const printed = [...document.querySelectorAll(".print-only svg.wiring")];
+    expect(printed.length).toBeGreaterThan(0);
+    for (const svg of printed) {
+      expect(svg).toHaveAttribute("role", "img");
+      expect(svg.querySelector("a")).toBeNull();
+    }
+    expect(document.querySelector(".print-only a")).toBeNull();
+  });
+
   it("zooms in and out within bounds", async () => {
     open();
     await screen.findByRole("heading", { name: "Wiring diagram" });
     const zoom = screen.getByRole("status", { name: "Zoom" });
-    const drawing = () => screen.getAllByRole("img", { name: "Wiring diagram of Farmhouse" })[0]!;
+    const drawing = () => screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
     expect(zoom).toHaveTextContent("100%");
 
     await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));

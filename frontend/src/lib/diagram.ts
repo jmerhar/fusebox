@@ -261,6 +261,11 @@ export function branchText({ item, crossed }: Branch): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+/** What names a box in a few words: its panel and title, and its name. */
+export function boxName({ heading, title, name }: BoxText): string {
+  return [heading ? `${heading}: ${title}` : title, name].filter(Boolean).join(" · ");
+}
+
 /** What the label of a crossed feed says: each supply phase and the phase it arrives on. */
 export const crossedText = (edge: DiagramEdge): string =>
   edge.crossed.map((pair) => `${pair.supply}→${pair.own}`).join(" ");

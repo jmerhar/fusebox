@@ -27,14 +27,20 @@
 
   /** What the app is showing. */
   let stage = $state<"loading" | "setup" | "login" | "ready" | "error">("loading");
-  type Page = { name: "sites" } | { name: "site" | "print" | "diagram"; id: number } | { name: "account" };
+  type Page =
+    | { name: "sites" }
+    | { name: "site"; id: number; select: string | null }
+    | { name: "print" | "diagram"; id: number }
+    | { name: "account" };
   /** The page shown, from the address: #/account, #/sites/<id>[/print|/diagram], or the list of
-   * sites. */
+   * sites. The editor's address may name what to select: #/sites/<id>?select=device:<id>. */
   function pageOf(hash: string): Page {
     if (hash === "#/account") return { name: "account" };
-    const site = /^#\/sites\/(\d+)(?:\/(print|diagram))?$/.exec(hash);
+    const site = /^#\/sites\/(\d+)(?:\/(print|diagram))?(?:\?(.*))?$/.exec(hash);
     if (!site) return { name: "sites" };
-    return { name: site[2] === "print" || site[2] === "diagram" ? site[2] : "site", id: Number(site[1]) };
+    const id = Number(site[1]);
+    if (site[2] === "print" || site[2] === "diagram") return { name: site[2], id };
+    return { name: "site", id, select: new URLSearchParams(site[3] ?? "").get("select") };
   }
   let page = $state<Page>(pageOf(location.hash));
   let me = $state<Me | null>(null);
@@ -178,7 +184,7 @@
     {#if page.name === "sites"}
       <Sites {api} />
     {:else if page.name === "site"}
-      {#key page.id}<Site {api} id={page.id} />{/key}
+      {#key page.id}<Site {api} id={page.id} select={page.select} />{/key}
     {:else if page.name === "print"}
       {#key page.id}<Print {api} id={page.id} />{/key}
     {:else if page.name === "diagram"}

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
-import { SITE_DETAIL, fakeApi, refuse } from "../testing";
+import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 import Site from "./Site.svelte";
 
 /** The Site page over a fake API answering with `site`. */
@@ -114,5 +114,55 @@ describe("Site drawing", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
     expect(screen.getByRole("link", { name: "All sites" })).toHaveAttribute("href", "#/");
+  });
+});
+
+describe("Site links", () => {
+  /** The Site page with the address's `select` value, once the site is shown. */
+  async function openSelecting(select: string) {
+    const fake = fakeApi({ "GET /sites/3": SITE_DETAIL, "POST /sites/3/undo": [] });
+    const view = render(Site, { api: fake.api, id: 3, select });
+    await screen.findByRole("heading", { name: SITE_DETAIL.name });
+    return { ...fake, ...view };
+  }
+
+  it("opens with the device the address names selected, and hands the inspector the focus", async () => {
+    await openSelecting("device:21");
+
+    const heading = await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByRole("button", { name: "1 Kitchen" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("selects supply equipment, a row or a panel the same way", async () => {
+    const { rerender, calls } = await openSelecting("node:31");
+    expect(await within(inspector()).findByRole("heading", { name: /Box/ })).toBeInTheDocument();
+
+    await rerender({ select: "row:11" });
+    expect(await screen.findByRole("heading", { name: "Row 2 of Hall" })).toBeInTheDocument();
+    await rerender({ select: "panel:2" });
+    expect(await screen.findByRole("heading", { name: "Panel Shed" })).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(1);
+  });
+
+  it("selects nothing for a record the site does not hold, or an address it cannot read", async () => {
+    for (const select of ["device:99", "node:20", "slot:10", "device:", "device"]) {
+      const { unmount } = await openSelecting(select);
+      expect(inspector()).toHaveTextContent("Select a label, a row, a panel or a free module");
+      // Nothing selected, so nothing hands the inspector the focus.
+      expect(document.activeElement).toBe(document.body);
+      unmount();
+    }
+  });
+
+  it("keeps a later selection when the site is fetched again", async () => {
+    const { calls } = await openSelecting("device:21");
+    await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
+    expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
+    expect(within(inspector()).getByRole("heading", { name: "Hob" })).toBeInTheDocument();
   });
 });

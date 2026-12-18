@@ -29,6 +29,19 @@ export type Selection =
   | { kind: "slot"; rowId: number; position: number }
   | null;
 
+/** The kinds of record a link can select in the editor. */
+type Linkable = "device" | "row" | "panel" | "node";
+
+/** The address of a site's editor with a device, row, panel or node selected:
+ * `#/sites/3?select=device:20`. */
+export const selectHref = (siteId: number, kind: Linkable, id: number): string => `#/sites/${siteId}?select=${kind}:${id}`;
+
+/** The record a link's `select` value names ("device:20"), or null for anything else. */
+export function selectionOf(value: string | null): Selection {
+  const match = /^(device|row|panel|node):(\d+)$/.exec(value ?? "");
+  return match ? { kind: match[1] as Linkable, id: Number(match[2]) } : null;
+}
+
 /**
  * A change to a record: fields to put on top of it, or a function of the record as it is when
  * the change's turn comes, for a change relative to where it stands (a move, a swap of phases).
@@ -329,6 +342,17 @@ export class SiteEditor {
   select(selection: Selection, into: "heading" | "form" = "heading"): void {
     this.selection = selection;
     this.handoff(into);
+  }
+
+  /**
+   * Select what a link names, as a selection made here does, once the site is fetched; a record
+   * the site does not hold, such as one deleted since the link was made, selects nothing.
+   */
+  open(selection: Selection): void {
+    if (selection === null || selection.kind === "slot") return;
+    const { kind, id } = selection;
+    const held = kind === "device" ? this.device(id) : kind === "row" ? this.row(id) : kind === "panel" ? this.panel(id) : this.node(id);
+    if (held) this.select(selection);
   }
 
   /** Whether the device, row, panel or node `id` is the one selected. */

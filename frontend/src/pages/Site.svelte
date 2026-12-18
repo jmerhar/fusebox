@@ -1,10 +1,11 @@
 <!--
   The site editor: the panels drawn to scale beside an inspector that edits what is selected,
   adding panels, the table of every circuit, the site's supply equipment, its settings and its
-  history, with undo.
+  history, with undo. `select` is the address's `select` value ("device:20"), which a link such
+  as a box of the wiring diagram uses to open the editor with that record selected.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import CircuitTable from "../components/CircuitTable.svelte";
   import Drawing from "../components/Drawing.svelte";
   import History from "../components/History.svelte";
@@ -12,16 +13,18 @@
   import Nodes from "../components/Nodes.svelte";
   import SiteSettings from "../components/SiteSettings.svelte";
   import type { Api } from "../lib/api";
-  import { SiteEditor } from "../lib/editor.svelte";
+  import { SiteEditor, selectionOf } from "../lib/editor.svelte";
 
-  let { api, id, confirmDelete = (question: string) => confirm(question) }: {
+  let { api, id, select = null, confirmDelete = (question: string) => confirm(question) }: {
     api: Api;
     id: number;
+    select?: string | null;
     confirmDelete?: (question: string) => boolean;
   } = $props();
 
-  // App keys this page by the site's id, so the editor is made once for the site it shows.
-  const editor = $derived(new SiteEditor(api, id, confirmDelete));
+  // App keys this page by the site's id, so the editor is made once for the site it shows. It
+  // reads the props untracked, so a new address for the same site (another `select`) keeps it.
+  const editor = $derived(untrack(() => new SiteEditor(api, id, confirmDelete)));
   /** The name of the panel being added. */
   let panelName = $state("");
   /** The button that fetches the site again after a fetch failed. */
@@ -39,6 +42,20 @@
     if (editor.busy) return;
     if (await editor.addPanel(panelName)) panelName = "";
   }
+
+  /** The address's `select` value already acted on, so fetching the site again after a change
+   * does not select it again. */
+  let opened: string | null = null;
+
+  // What the address names is selected once the site is fetched, as a selection made in the
+  // editor is: the inspector shows it and takes the focus. It is selected again only when the
+  // address names something else.
+  $effect(() => {
+    if (editor.site && select !== opened) {
+      opened = select;
+      untrack(() => editor.open(selectionOf(select)));
+    }
+  });
 
   onMount(() => void editor.load());
 </script>
