@@ -3,7 +3,7 @@ import { device, SITE_DETAIL } from "../../testing";
 import type { Device } from "../api";
 import { NO_GROUP_COLOUR } from "../drawing";
 import { equipment, legend, mapRows, table, tips } from "./doormap";
-import { WITH_SOURCES } from "./testing";
+import { TWO_PANELS, WITH_SOURCES } from "./testing";
 
 const hall = SITE_DETAIL.panels[0]!;
 /** The sample site with one device changed or added. */
@@ -59,9 +59,35 @@ describe("legend", () => {
   });
 });
 
+describe("door map on a site of more than one panel", () => {
+  it("names the panel in the legend wherever a label could mean either", () => {
+    expect(legend(TWO_PANELS).map((entry) => entry.text)).toEqual([
+      "Hall · RCD 1: protects 1, Hob; Shed · 2",
+      "Shed · RCD 1: protects 1",
+      "RCBO, its own RCD built in: Hall · 3; Shed · 3",
+      "Not behind an RCD",
+    ]);
+  });
+
+  it("puts the table's lines under their panel and names the panel of an RCD in another one", () => {
+    const groups = table(TWO_PANELS);
+    expect(groups.map((group) => group.heading)).toEqual(["Hall", "Shed"]);
+    expect(groups[1]!.lines.map((line) => [line.label, line.rcd])).toEqual([
+      ["RCD 1", "–"],
+      ["1", "RCD 1"],
+      ["2", "Hall · RCD 1"],
+      ["3", "own"],
+    ]);
+    expect(groups[0]!.lines.find((line) => line.label === "1")!.rcd).toBe("RCD 1");
+  });
+});
+
 describe("table", () => {
   it("lists every device in rail order with its details, equipment, protecting RCD and site phase", () => {
-    expect(table(SITE_DETAIL).map(({ device: _, ...line }) => line)).toEqual([
+    const groups = table(SITE_DETAIL);
+    // One panel has devices, so the table has no headings and the empty Shed none at all.
+    expect(groups.map((group) => [group.panel.name, group.heading])).toEqual([["Hall", ""]]);
+    expect(groups[0]!.lines.map(({ device: _, ...line }) => line)).toEqual([
       {
         colour: "#e8a33d",
         label: "RCD 1",
@@ -88,9 +114,9 @@ describe("table", () => {
 
   it("shows details whatever the stickers' setting, but not when they only repeat the name", () => {
     const hidden = { ...SITE_DETAIL, show_details: false };
-    expect(table(hidden).find((line) => line.label === "Hob")!.details).toBe("Induction");
+    expect(table(hidden)[0]!.lines.find((line) => line.label === "Hob")!.details).toBe("Induction");
     const echo = withDevice({ ...SITE_DETAIL.devices[1]!, details: "Kitchen" });
-    expect(table(echo).find((line) => line.label === "1")!.details).toBe("");
+    expect(table(echo)[0]!.lines.find((line) => line.label === "1")!.details).toBe("");
   });
 
   it("adds the make and model after what a device is", () => {

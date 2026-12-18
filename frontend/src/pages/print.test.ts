@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App.svelte";
 import type { SiteDetail } from "../lib/api";
-import { L7168, LETTER, WITH_SOURCES } from "../lib/print/testing";
+import { L7168, LETTER, TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
 import { ME, fakeApi, fakeAuthenticator, refuse, type Answer } from "../testing";
 import Print from "./Print.svelte";
 
@@ -205,6 +205,13 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByText("Isolation").parentElement).toHaveTextContent("Switch off the backup unit first.");
     expect(screen.queryByLabelText("Sticker template")).toBeNull();
     expect(sheets()).toHaveLength(0);
+  });
+
+  it("heads each panel's lines of the door map's table where more than one panel has devices", async () => {
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" });
+    await fireEvent.click(screen.getByLabelText("Door map"));
+    expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Hall", "Shed"]);
+    expect(screen.getByText("Shed · RCD 1: protects 1")).toBeInTheDocument();
   });
 
   it("saves the isolation instructions, and prints from the browser", async () => {

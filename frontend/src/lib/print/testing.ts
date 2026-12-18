@@ -1,6 +1,6 @@
 /** Made-up sticker templates and a site with power sources, for the print view's tests. */
 
-import { SITE_DETAIL } from "../../testing";
+import { device, SITE_DETAIL } from "../../testing";
 import type { Panel, SiteDetail, SupplyNode, Template } from "../api";
 
 /** Avery L7168, as the initial migration seeds it: two labels on A4. */
@@ -57,4 +57,20 @@ export const WITH_SOURCES: SiteDetail = {
     { ...shed, id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false },
   ],
   nodes: [...SITE_DETAIL.nodes, node(32, "battery", "Home battery"), node(33, "inverter"), node(34, "generator")],
+};
+
+/**
+ * The sample site with devices in the Shed too: its own RCD 1 protecting its circuit 1, a
+ * circuit 2 behind the Hall's RCD 1, and an RCBO 3 banded like the Hall's.
+ */
+export const TWO_PANELS: SiteDetail = {
+  ...SITE_DETAIL,
+  panels: [SITE_DETAIL.panels[0]!, { ...SITE_DETAIL.panels[1]!, rows: [{ id: 20, panel_id: 2, position: 0, modules: 8, label_height_mm: 57, print: true }] }],
+  devices: [
+    ...SITE_DETAIL.devices.map((d) => (d.id === 20 ? { ...d, protects: [21, 22, 52] } : d)),
+    device({ id: 50, row_id: 20, position: 0, kind: "rcd", span: 2, display_label: "RCD 1", group: 50, group_colour: "#5b8fd1", protects: [51] }),
+    device({ id: 51, row_id: 20, position: 2, kind: "breaker", name: "Bench", display_label: "1", group: 50, group_colour: "#5b8fd1", protecting_device_id: 50 }),
+    device({ id: 52, row_id: 20, position: 3, kind: "breaker", name: "Lights", display_label: "2", group: 20, group_colour: "#e8a33d", protecting_device_id: 20 }),
+    device({ id: 53, row_id: 20, position: 4, kind: "rcbo", name: "Heater", display_label: "3", group: 53, group_colour: "#5b6770", protecting_device_id: 53 }),
+  ],
 };

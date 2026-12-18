@@ -49,14 +49,54 @@ export interface TableLine {
   phase: string;
 }
 
+/** A panel's lines of the circuit table, under its name when more than one panel has devices. */
+export interface TableGroup {
+  panel: Panel;
+  /** The panel's name as a heading, or "" on a site of one panel. */
+  heading: string;
+  lines: TableLine[];
+}
+
 /** A tip at the foot of the map. */
 export interface Tip {
   title: string;
   text: string;
 }
 
-/** The label of the device with this id. */
-const labelOf = (site: SiteDetail, id: number) => site.devices.find((device) => device.id === id)?.display_label ?? "";
+/** The device with this id. */
+const deviceOf = (site: SiteDetail, id: number) => site.devices.find((device) => device.id === id);
+
+/** The panel a device sits in. */
+const panelOf = (site: SiteDetail, device: Device) => site.panels.find((panel) => panel.rows.some((row) => row.id === device.row_id));
+
+/**
+ * Whether labels need their panel's name to say which device they mean: whether more than one
+ * panel has devices in it.
+ */
+const manyPanels = (site: SiteDetail) =>
+  site.panels.filter((panel) => site.devices.some((device) => panel.rows.some((row) => row.id === device.row_id))).length > 1;
+
+/**
+ * Devices' labels as a short list (`ranges`), panel by panel in the order given; where more
+ * than one panel has devices, each panel's labels follow its name, except those in `home`:
+ * "1–5; Garage · 1–4".
+ */
+function labelsByPanel(site: SiteDetail, devices: Device[], home?: Panel): string {
+  const groups = new Map<Panel | undefined, string[]>();
+  for (const device of devices) {
+    const panel = panelOf(site, device);
+    groups.set(panel, [...(groups.get(panel) ?? []), device.display_label]);
+  }
+  return [...groups]
+    .map(([panel, labels]) => (manyPanels(site) && panel && panel !== home ? `${panel.name} · ${ranges(labels)}` : ranges(labels)))
+    .join("; ");
+}
+
+/** A device's label, after its panel's name where more than one panel has devices, unless it is in `home`. */
+function labelIn(site: SiteDetail, device: Device, home?: Panel): string {
+  const panel = panelOf(site, device);
+  return manyPanels(site) && panel && panel !== home ? `${panel.name} · ${device.display_label}` : device.display_label;
+}
 
 /** A panel's rows as the door map draws them: every device, and every free module hatched. */
 export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
@@ -83,22 +123,25 @@ export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
 
 /**
  * The legend: each RCD's group, as "RCD 2: protects 1–4", in rail order; one entry for each
- * colour RCBOs are banded in, listing them; and what no RCD protects, when anything is.
+ * colour RCBOs are banded in, listing them; and what no RCD protects, when anything is. Where
+ * more than one panel has devices, every label names its panel ("Hall · RCD 2: protects 1–4;
+ * Garage · 1–3"), apart from an RCD's circuits in its own panel.
  */
 export function legend(site: SiteDetail): LegendEntry[] {
   const entries: LegendEntry[] = [];
-  const rcbos = new Map<string, string[]>();
+  const rcbos = new Map<string, Device[]>();
   for (const device of site.devices) {
     if (device.group !== device.id) continue;
     const colour = device.group_colour ?? NO_GROUP_COLOUR;
     if (device.kind === "rcbo") {
-      rcbos.set(colour, [...(rcbos.get(colour) ?? []), device.display_label]);
+      rcbos.set(colour, [...(rcbos.get(colour) ?? []), device]);
       continue;
     }
-    const protects = ranges(device.protects.map((id) => labelOf(site, id)).filter(Boolean));
-    entries.push({ colour, text: `${device.display_label}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
+    const protectedDevices = device.protects.flatMap((id) => deviceOf(site, id) ?? []).filter((each) => each.display_label);
+    const protects = labelsByPanel(site, protectedDevices, panelOf(site, device));
+    entries.push({ colour, text: `${labelIn(site, device)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
   }
-  for (const [colour, labels] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${ranges(labels)}` });
+  for (const [colour, devices] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${labelsByPanel(site, devices)}` });
   if (site.devices.some((device) => device.group === null)) {
     entries.push({ colour: NO_GROUP_COLOUR, text: "Not behind an RCD" });
   }
@@ -119,18 +162,25 @@ export function equipment(device: Device): string {
   return [words, device.make_model].filter(Boolean).join(", ");
 }
 
-/** The table of every device in rail order, with its details as its label shows them. */
-export function table(site: SiteDetail): TableLine[] {
+/**
+ * The table of every device in rail order, panel by panel, with its details as its label shows
+ * them, leaving out panels with nothing in them. The protecting RCD names its panel when it is
+ * in another one.
+ */
+export function table(site: SiteDetail): TableGroup[] {
   const detailed = { ...site, show_details: true };
-  return site.panels.flatMap((panel) =>
-    panel.rows.flatMap((row) =>
+  return site.panels.map((panel) => ({
+    panel,
+    heading: manyPanels(site) ? panel.name : "",
+    lines: panel.rows.flatMap((row) =>
       site.devices
         .filter((device) => device.row_id === row.id)
         .map((device) => {
           const face = labelFace(device, detailed, panel, row);
+          const protector = device.protecting_device_id === null ? undefined : deviceOf(site, device.protecting_device_id);
           let rcd = "–";
           if (device.protecting_device_id === device.id) rcd = "own";
-          else if (device.protecting_device_id !== null) rcd = labelOf(site, device.protecting_device_id);
+          else if (protector) rcd = labelIn(site, protector, panel);
           return {
             device,
             colour: face.colour,
@@ -143,7 +193,7 @@ export function table(site: SiteDetail): TableLine[] {
           };
         }),
     ),
-  );
+  })).filter((group) => group.lines.length > 0);
 }
 
 /**

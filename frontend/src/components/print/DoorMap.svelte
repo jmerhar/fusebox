@@ -46,18 +46,21 @@
     <thead>
       <tr><th>Label</th><th>Name</th><th>What's on it</th><th>Device</th><th>RCD</th><th>Phase</th></tr>
     </thead>
-    <tbody>
-      {#each table(site) as line (line.device.id)}
-        <tr>
-          <td class="label" style:border-left-color={line.colour}>{line.label}</td>
-          <td><b>{line.name}</b></td>
-          <td class="details">{line.details}</td>
-          <td class="short">{line.equipment}</td>
-          <td class="short">{line.rcd}</td>
-          <td class="short">{line.phase}</td>
-        </tr>
-      {/each}
-    </tbody>
+    {#each table(site) as group (group.panel.id)}
+      <tbody>
+        {#if group.heading}<tr class="group"><th colspan="6" scope="rowgroup">{group.heading}</th></tr>{/if}
+        {#each group.lines as line (line.device.id)}
+          <tr>
+            <td class="label" style:border-left-color={line.colour}>{line.label}</td>
+            <td><b>{line.name}</b></td>
+            <td class="details">{line.details}</td>
+            <td class="short">{line.equipment}</td>
+            <td class="short">{line.rcd}</td>
+            <td class="short">{line.phase}</td>
+          </tr>
+        {/each}
+      </tbody>
+    {/each}
   </table>
   <div class="tips">
     {#each tips(site) as tip, index (index)}
@@ -183,6 +186,14 @@
     color: #555;
     font-size: 7pt;
     font-weight: 600;
+  }
+
+  .group th {
+    padding-top: 1.5mm;
+    border-bottom-color: #888;
+    color: #111;
+    font-size: 8pt;
+    font-weight: 700;
   }
 
   .label {
