@@ -20,7 +20,7 @@ dependencies = [
     "pydantic>=2.13",
     "pydantic-settings>=2.15",
     # Time zones for TZ, which the slim base image may not carry.
-    "tzdata>=2026.5",
+    "tzdata>=2026.6",
 ]
 
 [project.optional-dependencies]
