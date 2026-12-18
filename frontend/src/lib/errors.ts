@@ -1,6 +1,7 @@
 /** What to tell a person when a request fails. */
 
-import { ApiError } from "./api";
+import { ApiError, Refusal, type Path } from "./api";
+import { fieldPlace } from "./places";
 
 /**
  * The most devices, and the most pieces of supply equipment, a site holds: the backend's
@@ -52,11 +53,22 @@ const BY_CODE: Record<string, string> = {
   unreadable_body: "The app could not read what this page sent; reload the page and try again.",
 };
 
-/** A failure as a sentence: the API's code explained, an unreachable server, or the raw reason. */
-export function errorMessage(failure: unknown): string {
+/**
+ * A failure as a sentence: the API's code explained, an unreachable server, or the raw reason.
+ * A refusal that names where the rule is broken, or which fields could not be validated, says
+ * where, in words `where` gives a place in what was sent (by default, the field it names).
+ */
+export function errorMessage(failure: unknown, where: (path: Path) => string = fieldPlace): string {
+  if (failure instanceof Refusal && failure.fields.length > 0) {
+    const problems = failure.fields.map(({ path, message }) => [where(path), message].filter(Boolean).join(": "));
+    return `Some of that is not valid: ${problems.join("; ")}.`;
+  }
   if (failure instanceof ApiError) {
     if (failure.status === 0) return "The app cannot be reached; check the connection.";
-    if (Object.hasOwn(BY_CODE, failure.message)) return BY_CODE[failure.message]!;
+    if (Object.hasOwn(BY_CODE, failure.message)) {
+      const place = failure instanceof Refusal && failure.at !== null ? where(failure.at) : "";
+      return place ? `${BY_CODE[failure.message]!} It is at ${place}.` : BY_CODE[failure.message]!;
+    }
   }
   return `Something went wrong (${failure instanceof Error ? failure.message : String(failure)}).`;
 }

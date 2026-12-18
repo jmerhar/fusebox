@@ -3,7 +3,7 @@
  * `make openapi`), so a changed response shape fails type-checking here instead of at runtime.
  */
 
-import { ApiClient, writeHeader } from "@jmerhar/jigkit/api";
+import { ApiClient, ApiError, NOT_AUTHENTICATED, writeHeader } from "@jmerhar/jigkit/api";
 import type { components } from "./api-types";
 
 export { ApiError } from "@jmerhar/jigkit/api";
@@ -44,10 +44,95 @@ export const WRITE_HEADER = writeHeader("fusebox");
 /** The query that carries the site's revision as read. */
 const at = (revision: number) => `?revision=${revision}`;
 
+/** A place in a request's body, as the API names it: keys and indexes from the top. */
+export type Path = (string | number)[];
+
+/** One field FastAPI could not validate: where it is in the body, and why. */
+export interface FieldProblem {
+  path: Path;
+  message: string;
+}
+
+/**
+ * A refusal with more to it than its code: where in the body the rule is broken (`at`, which an
+ * import's refusals carry), or the fields FastAPI could not validate, for code "invalid".
+ */
+export class Refusal extends ApiError {
+  constructor(
+    status: number,
+    code: string,
+    readonly at: Path | null,
+    readonly fields: FieldProblem[],
+  ) {
+    super(status, code);
+  }
+}
+
+/**
+ * Joins a refusal's code to what else it carries in the reason jigkit's client hands on, which
+ * holds one string; `refusal` takes them apart again. A code never holds this character.
+ */
+const MORE = "\u0000";
+
+/**
+ * `fetcher` with a refusal's `at` carried in its `detail`, as `MORE` and the place as JSON, so it
+ * reaches `refusal` through the client's reason.
+ */
+function placing(fetcher: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await fetcher(input, init);
+    if (response.ok) return response;
+    let body: { detail?: unknown; at?: unknown };
+    try {
+      body = await response.clone().json();
+    } catch {
+      return response;
+    }
+    if (typeof body?.detail !== "string" || !Array.isArray(body.at)) return response;
+    const detail = `${body.detail}${MORE}${JSON.stringify({ at: body.at })}`;
+    return new Response(JSON.stringify({ detail }), { status: response.status, statusText: response.statusText, headers: response.headers });
+  };
+}
+
+/** FastAPI's validation errors as the reason "invalid", carrying each field's place and message. */
+function invalid(detail: unknown[]): string {
+  const fields = detail.flatMap((item): FieldProblem[] => {
+    const { loc, msg } = (item ?? {}) as { loc?: unknown; msg?: unknown };
+    if (!Array.isArray(loc) || typeof msg !== "string") return [];
+    return [{ path: loc[0] === "body" ? loc.slice(1) : loc, message: msg }];
+  });
+  return `invalid${MORE}${JSON.stringify({ fields })}`;
+}
+
+/** The refusal a reason holds: a Refusal when it carries a place or fields, else left to the client. */
+function refusal(status: number, reason: string): Error | undefined {
+  const [code, more] = reason.split(MORE);
+  if (more === undefined) return undefined;
+  const { at = null, fields = [] } = JSON.parse(more) as { at?: Path | null; fields?: FieldProblem[] };
+  return new Refusal(status, code!, at, fields);
+}
+
 /** One method per endpoint, on jigkit's client: JSON in and out, and failures as ApiError. */
 export class Api extends ApiClient {
-  constructor(base = "/api", fetcher?: typeof fetch) {
-    super({ base, fetcher, writeHeader: WRITE_HEADER });
+  /**
+   * Called when a request is refused because the session has ended (logged out elsewhere, or
+   * expired), so the app can show its login form.
+   */
+  signedOut: () => void = () => undefined;
+
+  constructor(base = "/api", fetcher: typeof fetch = (...args) => fetch(...args)) {
+    const self: { api?: Api } = {};
+    super({
+      base,
+      fetcher: placing(fetcher),
+      writeHeader: WRITE_HEADER,
+      invalid,
+      refused: (status, reason) => {
+        if (status === 401 && reason === NOT_AUTHENTICATED) self.api?.signedOut();
+        return refusal(status, reason);
+      },
+    });
+    self.api = this;
   }
 
   setupState = () => this.request<Schemas["SetupState"]>("GET", "/setup");

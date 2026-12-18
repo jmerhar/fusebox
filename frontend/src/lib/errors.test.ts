@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "./api";
+import { ApiError, Refusal } from "./api";
 import { MAX_DEVICES, MAX_NODES, errorMessage } from "./errors";
 
 describe("errorMessage", () => {
@@ -34,5 +34,20 @@ describe("errorMessage", () => {
     expect(errorMessage(new ApiError(500, "boom"))).toBe("Something went wrong (boom).");
     expect(errorMessage("plain")).toBe("Something went wrong (plain).");
     expect(errorMessage(new ApiError(400, "constructor"))).toBe("Something went wrong (constructor).");
+  });
+});
+
+describe("errorMessage with a place", () => {
+  it("says which fields could not be validated, and where a rule is broken", () => {
+    const fields = new Refusal(422, "invalid", null, [
+      { path: ["label_height_mm"], message: "Input should be less than or equal to 300" },
+      { path: [], message: "Field required" },
+    ]);
+    expect(errorMessage(fields)).toBe("Some of that is not valid: label height mm: Input should be less than or equal to 300; Field required.");
+    const placed = new Refusal(422, "unknown_key", ["nodes", 2, "supply"], []);
+    expect(errorMessage(placed)).toBe("Something in the file is fed from a key that nothing in the file has. It is at supply.");
+    expect(errorMessage(placed, (path) => `entry ${path[1]}`)).toMatch(/ It is at entry 2\.$/);
+    expect(errorMessage(new Refusal(422, "supply_cycle", null, []))).toBe("That supply would end up feeding itself.");
+    expect(errorMessage(new Refusal(500, "boom", ["x"], []))).toBe("Something went wrong (boom).");
   });
 });
