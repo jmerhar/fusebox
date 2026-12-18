@@ -1,0 +1,453 @@
+"""The values derived from a site's layout and supply graph.
+
+``Installation`` builds a site in memory, without a database, the way ``topology`` reads one.
+``farmhouse`` mirrors a real kind of installation with made-up names: a grid connection and
+meter, a main switch in one panel, a backup unit with solar and a battery behind it, a house
+supply switch feeding four RCDs in a second panel, and an annex panel fed with two phases crossed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+
+from fusebox.topology import OWN_COLOUR, PALETTE, Topology
+
+
+@dataclass
+class P:
+    """A panel."""
+
+    id: int
+    position: int
+    numbering: str = "sequential"
+
+
+@dataclass
+class R:
+    """A row."""
+
+    id: int
+    panel_id: int
+    position: int
+    modules: int
+
+
+@dataclass
+class D:
+    """A device."""
+
+    id: int
+    row_id: int
+    position: int
+    kind: str
+    name: str = ""
+    span: int = 1
+    label: str | None = None
+    phase: str | None = None
+    colour: str | None = None
+    supply_device_id: int | None = None
+    supply_node_id: int | None = None
+    supply_phase_map: dict[str, str] | None = None
+
+
+@dataclass
+class N:
+    """A node."""
+
+    id: int
+    kind: str
+    name: str = ""
+    supply_device_id: int | None = None
+    supply_node_id: int | None = None
+    supply_phase_map: dict[str, str] | None = None
+
+
+@dataclass
+class Installation:
+    """A site under construction: each ``add`` hands out the next id of its kind."""
+
+    phase_names: list[str] = field(default_factory=lambda: ["L1", "L2", "L3"])
+    panels: list[P] = field(default_factory=list)
+    rows: list[R] = field(default_factory=list)
+    devices: list[D] = field(default_factory=list)
+    nodes: list[N] = field(default_factory=list)
+
+    def panel(self, numbering: str = "sequential") -> int:
+        """Add a panel after the others."""
+        self.panels.append(P(len(self.panels) + 1, len(self.panels), numbering))
+        return self.panels[-1].id
+
+    def row(self, panel_id: int, modules: int = 12) -> int:
+        """Add a row under the panel's others."""
+        position = sum(1 for row in self.rows if row.panel_id == panel_id)
+        self.rows.append(R(len(self.rows) + 1, panel_id, position, modules))
+        return self.rows[-1].id
+
+    def device(self, row_id: int, position: int, kind: str, **fields: Any) -> int:
+        """Add a device on a row."""
+        self.devices.append(D(len(self.devices) + 1, row_id, position, kind, **fields))
+        return self.devices[-1].id
+
+    def node(self, kind: str, **fields: Any) -> int:
+        """Add a supply node."""
+        self.nodes.append(N(len(self.nodes) + 1, kind, **fields))
+        return self.nodes[-1].id
+
+    def topology(self) -> Topology:
+        """The derived values of the site as built so far."""
+        return Topology(self.phase_names, self.panels, self.rows, self.devices, self.nodes)
+
+
+def dev(ident: int) -> tuple[str, int]:
+    """A device's reference."""
+    return ("device", ident)
+
+
+def node(ident: int) -> tuple[str, int]:
+    """A node's reference."""
+    return ("node", ident)
+
+
+@dataclass
+class Farmhouse:
+    """The installation and the ids of what the tests look at."""
+
+    site: Installation
+    ids: dict[str, int]
+
+    def __getattr__(self, name: str) -> int:
+        try:
+            return self.ids[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+@pytest.fixture
+def farmhouse() -> Farmhouse:
+    """A made-up house in the shape of a real one.
+
+    Grid → meter → main switch (in "Hall", bottom row) → backup unit (inverter, battery and
+    microinverters connected into it) → house switch (in "Utility", bottom row) → RCD 1–4 →
+    their circuits; the annex switch in "Utility" is fed from the house switch too, and feeds
+    the annex panel's main switch with L1 and L3 crossed; the annex RCD is fed from that, and
+    the annex circuits from the RCD. The annex numbers by module position.
+    """
+    s = Installation()
+    ids: dict[str, int] = {}
+    ids["grid"] = s.node("grid", name="Grid")
+    ids["meter"] = s.node("meter", name="Meter", supply_node_id=ids["grid"])
+
+    hall = s.panel()
+    hall_top = s.row(hall, 8)
+    hall_bottom = s.row(hall, 8)
+    ids["hall"] = hall
+    ids["main"] = s.device(
+        hall_bottom, 0, "isolator", name="Main switch", span=4, phase="3-phase",
+        supply_node_id=ids["meter"],
+    )  # fmt: skip
+    ids["spd"] = s.device(hall_top, 0, "spd", name="Surge", span=4, supply_device_id=ids["main"])
+
+    ids["backup"] = s.node("backup_unit", name="Backup", supply_device_id=ids["main"])
+    ids["inverter"] = s.node("inverter", supply_node_id=ids["backup"])
+    ids["battery"] = s.node("battery", supply_node_id=ids["backup"])
+    ids["micro"] = s.node("microinverters", supply_node_id=ids["backup"])
+
+    utility = s.panel()
+    ids["utility"] = utility
+    top = s.row(utility, 18)
+    middle = s.row(utility, 18)
+    bottom = s.row(utility, 12)
+    ids["house"] = s.device(
+        bottom, 0, "isolator", name="House", span=4, phase="3-phase", supply_node_id=ids["backup"]
+    )
+    ids["annex_switch"] = s.device(
+        bottom, 4, "isolator", name="Annex", span=4, phase="3-phase",
+        supply_device_id=ids["house"],
+    )  # fmt: skip
+    feed = {"supply_device_id": ids["house"]}
+    ids["rcd1"] = s.device(top, 0, "rcd", span=4, phase="3-phase", **feed)
+    behind_1 = {"supply_device_id": ids["rcd1"]}
+    ids["kitchen"] = s.device(top, 4, "breaker", name="Kitchen", phase="L1", **behind_1)
+    ids["oven"] = s.device(top, 5, "breaker", name="Oven", phase="L2", **behind_1)
+    ids["hob"] = s.device(top, 6, "breaker", name="Hob", phase="L3", **behind_1)
+    ids["rcd2"] = s.device(top, 8, "rcd", span=2, phase="L3", **feed)
+    ids["lights"] = s.device(top, 10, "breaker", name="Lights", supply_device_id=ids["rcd2"])
+    ids["sockets"] = s.device(top, 11, "breaker", name="Sockets", supply_device_id=ids["rcd2"])
+    ids["rcd3"] = s.device(middle, 0, "rcd", span=2, phase="L1", colour="#123456", **feed)
+    ids["washer"] = s.device(middle, 2, "breaker", name="Washer", supply_device_id=ids["rcd3"])
+    ids["rcd4"] = s.device(middle, 4, "rcd", span=2, phase="L2", **feed)
+    behind_4 = {"supply_device_id": ids["rcd4"]}
+    ids["dryer"] = s.device(middle, 6, "breaker", name="Dryer", **behind_4)
+    ids["charger"] = s.device(middle, 8, "rcbo", span=2, name="Charger", phase="L2", **feed)
+    ids["bell"] = s.device(middle, 10, "other", name="Bell transformer", **behind_4)
+
+    annex = s.panel("module")
+    ids["annex"] = annex
+    annex_top = s.row(annex, 8)
+    annex_bottom = s.row(annex, 8)
+    crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
+    ids["annex_main"] = s.device(
+        annex_top, 0, "isolator", name="Annex main", span=4, phase="3-phase",
+        supply_device_id=ids["annex_switch"], supply_phase_map=crossed,
+    )  # fmt: skip
+    ids["annex_rcd"] = s.device(
+        annex_top, 4, "rcd", span=4, phase="3-phase", supply_device_id=ids["annex_main"]
+    )
+    from_rcd = {"supply_device_id": ids["annex_rcd"]}
+    ids["studio"] = s.device(annex_bottom, 0, "breaker", name="Studio", phase="L1", **from_rcd)
+    ids["heater"] = s.device(annex_bottom, 1, "breaker", name="Heater", phase="L3", **from_rcd)
+    ids["shed"] = s.device(annex_bottom, 2, "breaker", name="Shed", phase="L2", **from_rcd)
+    ids["pump"] = s.device(annex_bottom, 5, "breaker", name="Pump", **from_rcd)
+    return Farmhouse(s, ids)
+
+
+class TestTheFarmhouse:
+    def test_each_circuit_is_protected_by_its_rcd(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+        expected = {
+            f.kitchen: f.rcd1, f.oven: f.rcd1, f.hob: f.rcd1,
+            f.lights: f.rcd2, f.sockets: f.rcd2,
+            f.washer: f.rcd3, f.dryer: f.rcd4, f.bell: f.rcd4,
+            f.charger: f.charger,
+            f.studio: f.annex_rcd, f.heater: f.annex_rcd, f.shed: f.annex_rcd, f.pump: f.annex_rcd,
+            f.main: None, f.house: None, f.annex_switch: None, f.rcd1: None, f.spd: None,
+        }  # fmt: skip
+        assert {ident: t.protecting_device(dev(ident)) for ident in expected} == expected
+        assert t.protecting_device(node(f.backup)) is None
+
+    def test_an_rcd_lists_what_it_protects_in_rail_order(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        assert t.protects(f.rcd1) == [f.kitchen, f.oven, f.hob]
+        assert t.protects(f.rcd4) == [f.dryer, f.bell]
+        assert t.protects(f.annex_rcd) == [f.studio, f.heater, f.shed, f.pump]
+        assert t.protects(f.charger) == []
+        assert t.protects(f.kitchen) == []
+
+    def test_groups_and_their_colours(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        assert [t.group(dev(i)) for i in (f.kitchen, f.rcd1, f.charger, f.main)] == [
+            f.rcd1,
+            f.rcd1,
+            "own",
+            "none",
+        ]
+        # RCDs take the palette in their order across the site: RCD 3 has a colour of its own,
+        # but still holds its place, so RCD 4 is the fourth colour and the annex's the fifth.
+        assert t.colour(dev(f.kitchen)) == t.colour(dev(f.rcd1)) == PALETTE[0]
+        assert t.colour(dev(f.lights)) == PALETTE[1]
+        assert t.colour(dev(f.washer)) == t.colour(dev(f.rcd3)) == "#123456"
+        assert t.colour(dev(f.dryer)) == PALETTE[3]
+        assert t.colour(dev(f.studio)) == PALETTE[4]
+        assert t.colour(dev(f.charger)) == OWN_COLOUR
+        assert t.colour(dev(f.main)) is None
+        assert t.colour(node(f.backup)) is None
+
+    def test_the_annex_phases_follow_its_crossed_feed(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        assert [t.printed_phase(i) for i in (f.studio, f.heater, f.shed)] == ["L1", "L3", "L2"]
+        assert [t.site_phase(i) for i in (f.studio, f.heater, f.shed)] == ["L3", "L1", "L2"]
+
+    def test_a_circuit_without_a_phase_takes_a_single_phase_rcds(self, farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        assert (t.printed_phase(f.lights), t.site_phase(f.lights)) == ("L3", "L3")
+        assert (t.printed_phase(f.washer), t.site_phase(f.washer)) == ("L1", "L1")
+        # Behind a 3-phase RCD nothing says which phase it is on.
+        assert (t.printed_phase(f.pump), t.site_phase(f.pump)) == (None, None)
+        assert t.site_phase(f.annex_rcd) == "3-phase"
+
+    def test_what_is_backed_up(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        for ident in (f.house, f.kitchen, f.charger, f.annex_switch, f.studio, f.pump):
+            assert t.backed_up(dev(ident)), ident
+        for ident in (f.main, f.spd):
+            assert not t.backed_up(dev(ident)), ident
+        assert not t.backed_up(node(f.backup))
+        assert not t.backed_up(node(f.meter))
+
+    def test_what_has_a_second_power_source_behind_it(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        for ident in (f.house, f.kitchen, f.annex_main, f.studio):
+            assert t.second_source(dev(ident)), ident
+        assert t.second_source(node(f.backup))
+        for ident in (f.main, f.spd):
+            assert not t.second_source(dev(ident)), ident
+        assert not t.second_source(node(f.meter))
+        assert (t.needs_warning(f.hall), t.needs_warning(f.utility), t.needs_warning(f.annex)) == (
+            False,
+            True,
+            True,
+        )
+
+    def test_numbering_in_rail_order_and_by_module(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        circuits = [f.kitchen, f.oven, f.hob, f.lights, f.sockets, f.washer, f.dryer, f.charger]
+        assert [t.number(i) for i in circuits] == ["1", "2", "3", "4", "5", "6", "7", "8"]
+        assert [t.number(i) for i in (f.rcd1, f.rcd2, f.rcd3, f.rcd4)] == [
+            "RCD 1",
+            "RCD 2",
+            "RCD 3",
+            "RCD 4",
+        ]
+        # The annex's second row starts after the first row's 8 modules.
+        assert [t.number(i) for i in (f.studio, f.heater, f.shed, f.pump)] == [
+            "9",
+            "10",
+            "11",
+            "14",
+        ]
+        assert t.number(f.annex_rcd) == "RCD 1"
+        assert [t.number(i) for i in (f.main, f.spd, f.bell, f.house)] == [None] * 4
+
+    def test_a_label_is_typed_or_numbered_or_named(self, farmhouse: Farmhouse) -> None:
+        f = farmhouse
+        farmhouse.site.devices[f.oven - 1].label = "2a"
+        t = farmhouse.site.topology()
+
+        assert [t.label(i) for i in (f.kitchen, f.oven, f.rcd2, f.main)] == [
+            "1",
+            "2a",
+            "RCD 2",
+            "Main switch",
+        ]
+
+
+class TestTheChain:
+    def test_follows_devices_and_nodes_nearest_first(self, farmhouse: Farmhouse) -> None:
+        t, f = farmhouse.site.topology(), farmhouse
+
+        assert t.upstream(dev(f.studio)) == [
+            dev(f.annex_rcd),
+            dev(f.annex_main),
+            dev(f.annex_switch),
+            dev(f.house),
+            node(f.backup),
+            dev(f.main),
+            node(f.meter),
+            node(f.grid),
+        ]
+        assert t.upstream(node(f.grid)) == []
+        assert t.parent(dev(f.main)) == node(f.meter)
+
+    def test_a_link_to_something_the_site_does_not_hold_is_no_link(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        ident = s.device(row, 0, "breaker", supply_device_id=99)
+        other = s.device(row, 1, "breaker", supply_node_id=99)
+        t = s.topology()
+
+        assert (t.parent(dev(ident)), t.parent(dev(other))) == (None, None)
+
+    def test_a_cycle_ends_the_walk_where_it_closes(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        first = s.device(row, 0, "breaker", phase="L2", supply_device_id=2)
+        second = s.device(row, 1, "breaker", supply_node_id=1)
+        s.node("switch", supply_device_id=first)
+        outside = s.device(row, 2, "breaker", supply_device_id=first)
+        t = s.topology()
+
+        assert t.upstream(dev(first)) == [dev(second), node(1), dev(first)]
+        assert t.in_cycle(dev(first))
+        assert t.in_cycle(node(1))
+        assert not t.in_cycle(dev(outside))
+        assert t.protecting_device(dev(outside)) is None
+        assert t.site_phase(first) == "L2"
+
+
+class TestPhases:
+    def test_an_inherited_phase_is_carried_back_through_a_rotated_link(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        feeder = s.device(row, 0, "isolator", span=2, phase="L3")
+        fed = s.device(
+            row, 2, "breaker", supply_device_id=feeder,
+            supply_phase_map={"L1": "L2", "L2": "L3", "L3": "L1"},
+        )  # fmt: skip
+        t = s.topology()
+
+        # The feeder's L3 arrives on what the fed side calls L2; in the site's terms, L3 again.
+        # A rotation is not its own inverse, so this tells the map from its inverse.
+        assert (t.printed_phase(fed), t.site_phase(fed)) == ("L2", "L3")
+
+    def test_a_three_phase_supply_is_not_inherited(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        feeder = s.device(row, 0, "rcd", span=4, phase="3-phase")
+        fed = s.device(row, 4, "breaker", supply_device_id=feeder)
+
+        assert s.topology().printed_phase(fed) is None
+
+    def test_a_map_that_does_not_cover_the_phase_gives_no_phase(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        feeder = s.device(row, 0, "isolator", phase="L2")
+        fed = s.device(row, 1, "breaker", supply_device_id=feeder, supply_phase_map={"L1": "L1"})
+        below = s.device(row, 2, "breaker", phase="L3", supply_device_id=fed)
+        t = s.topology()
+
+        assert t.printed_phase(fed) is None
+        assert t.site_phase(below) is None
+
+    def test_a_node_between_stops_inheriting(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        feeder = s.device(row, 0, "isolator", phase="L2")
+        switch = s.node("switch", supply_device_id=feeder)
+        fed = s.device(row, 1, "breaker", supply_node_id=switch)
+
+        assert s.topology().printed_phase(fed) is None
+
+    def test_a_map_on_a_node_link_counts_for_the_site_phase(self) -> None:
+        s = Installation(phase_names=["R", "S", "T"])
+        grid = s.node("grid")
+        rotated = {"R": "S", "S": "T", "T": "R"}
+        switch = s.node("switch", supply_node_id=grid, supply_phase_map=rotated)
+        row = s.row(s.panel())
+        fed = s.device(row, 0, "breaker", phase="R", supply_node_id=switch)
+
+        assert s.topology().site_phase(fed) == "S"
+
+
+class TestColours:
+    def test_the_palette_repeats_after_its_last_colour(self) -> None:
+        s = Installation()
+        row = s.row(s.panel(), modules=len(PALETTE) + 1)
+        rcds = [s.device(row, i, "rcd") for i in range(len(PALETTE) + 1)]
+        t = s.topology()
+
+        assert t.colour(dev(rcds[-1])) == PALETTE[0]
+        assert t.colour(dev(rcds[1])) == PALETTE[1]
+
+    def test_an_rcbo_with_a_colour_of_its_own_gives_it_to_what_it_feeds(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        rcbo = s.device(row, 0, "rcbo", colour="#abcdef")
+        fed = s.device(row, 1, "breaker", supply_device_id=rcbo)
+        t = s.topology()
+
+        assert (t.group(dev(fed)), t.colour(dev(fed))) == (rcbo, "#abcdef")
+        assert t.protects(rcbo) == [fed]
+
+
+def test_panels_number_apart_and_skip_empty_rows() -> None:
+    s = Installation()
+    first, second = s.panel(), s.panel("module")
+    s.row(second, 6)
+    rows = [s.row(first), s.row(second, 4), s.row(second, 6)]
+    a = s.device(rows[0], 3, "breaker")
+    b = s.device(rows[2], 0, "breaker")
+    c = s.device(rows[1], 2, "rcbo")
+    t = s.topology()
+
+    assert [t.number(a), t.number(b), t.number(c)] == ["1", "11", "9"]
+    assert [d.id for d in t.rail_order()] == [a, c, b]
