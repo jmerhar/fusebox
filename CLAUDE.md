@@ -316,7 +316,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
   at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree whose
   parents stand between their children's columns can leave no clean cut down it, and is then
-  cut at the page's full width), and leaves out pages with nothing on them. The page sets
+  cut at the page's full width), and leaves out pages with nothing on them. What is not
+  connected prints on a page of its own; with nothing drawn and nothing unconnected, the page
+  offers no printing. The page sets
   `@page` with a stylesheet it adds to the head while it is open.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,

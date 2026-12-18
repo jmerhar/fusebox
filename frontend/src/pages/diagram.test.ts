@@ -135,7 +135,8 @@ describe("Diagram", () => {
     await screen.findByRole("heading", { name: "Wiring diagram" });
 
     expect(pageRules()).toEqual(["@page { size: A3 landscape; margin: 10mm; }"]);
-    expect(screen.getByText(/Prints on one page, A3 landscape/)).toBeInTheDocument();
+    // The diagram on one page, and the list of what is not connected on another.
+    expect(screen.getByText(/Prints on 2 pages, A3 landscape/)).toBeInTheDocument();
     const sheets = () => [...document.querySelectorAll(".print-only .sheet > svg")];
     expect(sheets()).toHaveLength(1);
     expect(sheets()[0]).toHaveAttribute("viewBox", "0 0 502 696");
@@ -159,17 +160,27 @@ describe("Diagram", () => {
     open({ "GET /sites/3/diagram": large });
     await screen.findByRole("heading", { name: "Wiring diagram" });
 
-    expect(screen.getByText(/Prints on 2 pages/)).toBeInTheDocument();
+    expect(screen.getByText(/Prints on 3 pages/)).toBeInTheDocument();
     const footers = [...document.querySelectorAll(".print-only .sheet footer p:first-child")].map((footer) => footer.textContent);
     expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 2", "Farmhouse · wiring diagram · page 2 of 2"]);
   });
 
-  it("says when nothing is connected to a grid connection yet", async () => {
+  it("says when nothing is connected to a grid connection yet, and offers nothing to print", async () => {
     open({ "GET /sites/3/diagram": { width: 32, height: 32, boxes: [], edges: [], regions: [], unconnected: [], power_sources: false } });
 
     expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Not connected" })).not.toBeInTheDocument();
     expect(document.querySelector(".print-only .sheet")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prints on/)).not.toBeInTheDocument();
+  });
+
+  it("prints the list alone when nothing is connected to a grid connection but something is there", async () => {
+    open({ "GET /sites/3/diagram": { width: 32, height: 32, boxes: [], edges: [], regions: [], unconnected: [{ type: "node", id: 33 }], power_sources: true } });
+
+    expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+    expect(screen.getByText(/Prints on one page/)).toBeInTheDocument();
   });
 
   it("says when the site is not there", async () => {

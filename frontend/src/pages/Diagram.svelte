@@ -26,6 +26,10 @@
   let viewport = $state<HTMLElement | null>(null);
 
   const plan = $derived(diagram ? printPlan(diagram, paper) : null);
+  /** How many sheets printing makes: the diagram's pages, and one listing what is not connected. */
+  const sheets = $derived(
+    diagram && plan ? (diagram.boxes.length > 0 ? plan.pages.length : 0) + (diagram.unconnected.length > 0 ? 1 : 0) : 0,
+  );
 
   /** Zoom by `factor`, within the bounds. */
   function zoomBy(factor: number): void {
@@ -89,18 +93,22 @@
         <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
         <button type="button" class="secondary small" aria-label="Zoom in" disabled={zoom >= ZOOM.most} onclick={() => zoomBy(ZOOM.step)}>+</button>
         <button type="button" class="secondary small" onclick={fitWidth}>Fit width</button>
-        <label class="paper">Paper
-          <select bind:value={paper}>
-            <option value="A4">A4</option>
-            <option value="A3">A3</option>
-          </select>
-        </label>
-        <button type="button" class="small" onclick={() => print()}>Print</button>
+        {#if sheets > 0}
+          <label class="paper">Paper
+            <select bind:value={paper}>
+              <option value="A4">A4</option>
+              <option value="A3">A3</option>
+            </select>
+          </label>
+          <button type="button" class="small" onclick={() => print()}>Print</button>
+        {/if}
       </div>
-      <p class="muted">
-        Prints on {plan.pages.length === 1 ? "one page" : `${plan.pages.length} pages`}, {plan.size}. Print at 100% (actual
-        size) with background graphics on.
-      </p>
+      {#if sheets > 0}
+        <p class="muted">
+          Prints on {sheets === 1 ? "one page" : `${sheets} pages`}, {plan.size}. Print at 100% (actual size) with background
+          graphics on.
+        </p>
+      {/if}
       {#if diagram.boxes.length === 0}
         <p class="muted">Nothing is connected to a grid connection yet: add one, and feed the rest of the installation from it.</p>
       {:else}
