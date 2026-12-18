@@ -69,4 +69,6 @@
   power source's path to the grid or is fed from where one connects marked, with a warning on
   screen and on every printed page of a site with a power source that parts of it can be live
   with the grid switched off; anything not connected to a grid connection is listed apart. It
-  zooms and drags on screen and prints on A4 or A3, over several pages when it is large.
+  zooms, drags and moves with the arrow keys on screen, has a text version listing the supply
+  tree with everything each box says, and prints on A4 or A3, over several pages when it is
+  large.

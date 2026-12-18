@@ -58,8 +58,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    #/sites/<id>/print, #/sites/<id>/diagram, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
                    editor), Print.svelte (sticker sheets, test print, door map), Diagram.svelte
-                   (the wiring diagram: zoom, drag, legend, the unconnected list, and its print
-                   pages), Account.svelte
+                   (the wiring diagram: zoom, drag and arrow keys, legend, a text version of the
+                   supply tree, the unconnected list, and its print pages), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
@@ -88,7 +88,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/download.ts  saving a file the interface made (an export) on the person's device
   src/lib/WiringDiagram.svelte  draws the API's laid-out diagram as SVG, whole or a part of it
   src/lib/diagram.ts the diagram's words, text fitting, symbols, and how it splits into pages
-  src/lib/pan.ts   dragging a scrolled view around
+  src/lib/pan.ts   dragging a scrolled view around, or moving it with the arrow keys
   src/testing.ts   a stand-in API answering by method and path, and a sample site
   src/diagram-testing.ts  a sample site with supply links and its laid-out diagram
   src/fixtures/    the API's answers for made-up sites, written by `make fixtures` and checked

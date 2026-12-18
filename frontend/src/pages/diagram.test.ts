@@ -29,29 +29,30 @@ describe("Diagram", () => {
     const rcd = boxes[0]!;
     expect(rcd.getAttribute("transform")).toBe("translate(46 352)");
     expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
-    expect(rcd.querySelector(".band")).toHaveAttribute("fill", "#e8a33d");
+    expect(rcd.querySelector(".group-band")).toHaveAttribute("fill", "#e8a33d");
     expect(rcd.querySelector(".live-mark")).not.toBeNull();
     expect(rcd.querySelector("title")!.textContent).toContain("On a power source's path to the grid, or fed from where it connects");
     expect(boxes[3]!.querySelector(".live-mark")).not.toBeNull();
     expect(boxes[5]!.classList.contains("source")).toBe(true);
-    expect(boxes[3]!.querySelector(".band")).toBeNull();
+    expect(boxes[3]!.querySelector(".group-band")).toBeNull();
 
     const edges = [...drawing.querySelectorAll(".edge")];
-    // Wiring is drawn first, then cables, then sources' connections, over any run they share.
+    // Sources' connections are drawn first, then wiring, then cables, over any run they share:
+    // a dashed line never breaks up a solid one.
     expect(edges.map((edge) => [edge.getAttribute("data-parent"), edge.getAttribute("data-child"), edge.classList[1]])).toEqual([
+      ["node:31", "node:32", "source"],
       ["device:20", "device:21", "wire"],
       ["device:20", "device:22", "wire"],
       ["node:31", "device:20", "cable"],
       ["node:30", "node:31", "cable"],
-      ["node:31", "node:32", "source"],
     ]);
-    expect(edges[2]!.querySelector(".sheath")).toHaveAttribute("points", "138,264 138,352");
-    expect(edges[0]!.querySelector(".sheath")).toBeNull();
-    const crossed = [...edges[2]!.querySelectorAll(".crossed text")];
+    expect(edges[3]!.querySelector(".sheath")).toHaveAttribute("points", "138,264 138,352");
+    expect(edges[1]!.querySelector(".sheath")).toBeNull();
+    const crossed = [...edges[3]!.querySelectorAll(".crossed text")];
     expect(crossed.map((text) => text.textContent)).toEqual(["L3→L1", "L1→L3"]);
     expect(crossed[0]).toHaveAttribute("x", "132");
     expect(crossed[0]).toHaveAttribute("text-anchor", "end");
-    expect(edges[2]!.querySelector(".crossed title")!.textContent).toContain("L3→L1 L1→L3");
+    expect(edges[3]!.querySelector(".crossed title")!.textContent).toContain("L3→L1 L1→L3");
     expect(drawing.querySelectorAll(".backed-up")).toHaveLength(2);
   });
 
@@ -84,6 +85,50 @@ describe("Diagram", () => {
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(document.querySelector(".print-only")).not.toHaveTextContent(/Isolate and verify/);
+  });
+
+  it("gives the drawing's view to the keyboard, labelled, and the legend in the site's own phase names", async () => {
+    open({ "GET /sites/3": { ...DIAGRAM_SITE, phase_names: ["Brown", "Black", "Grey"] } });
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    const view = screen.getByRole("region", { name: "The drawing: drag it, or use the arrow keys, to move around" });
+    expect(view).toHaveAttribute("tabindex", "0");
+    const legend = document.querySelector(".screen-only .legend")!;
+    expect(legend).toHaveTextContent("Grey→BrownPhases crossed: the supply's phase, then the phase it arrives on");
+    expect(legend).not.toHaveTextContent("L3→L1");
+    expect(legend).toHaveTextContent("Kept supplied by the backup unit, with the sources connected into it");
+  });
+
+  it("gives a text version of the diagram: the supply tree, with everything each box says, uncut", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    const toggle = screen.getByRole("button", { name: "Text version" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("list", { name: "The supply tree" })).not.toBeInTheDocument();
+
+    await fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector(".view")).toBeNull();
+    const list = screen.getByRole("list", { name: "The supply tree" });
+    const top = within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
+    expect(top).toHaveLength(1);
+    const text = (item: Element) => item.querySelector(":scope > .entry")!.textContent;
+    expect(text(top[0]!)).toBe("Grid · Grid connection · on a power source's path to the grid, or fed from where it connects");
+    const unit = top[0]!.querySelector(":scope > ul > li")!;
+    expect(text(unit)).toBe("Backup box · Backup unit · on a power source's path to the grid, or fed from where it connects");
+    const fed = [...unit.querySelectorAll(":scope > ul > li")];
+    expect(fed.map(text)).toEqual([
+      "Hall: RCD 1 · 40 A · 30 mA · type A · 3-phase · on a power source's path to the grid, or fed from where it connects · phases crossed L3→L1 L1→L3",
+      "Battery · Power source · on a power source's path to the grid, or fed from where it connects",
+    ]);
+    expect([...fed[0]!.querySelectorAll(":scope > ul > li")].map(text)).toEqual([
+      "1 · Kitchen · B16 · L1 (site L3) · on a power source's path to the grid, or fed from where it connects",
+      "Hob · on a power source's path to the grid, or fed from where it connects",
+    ]);
+
+    await fireEvent.click(toggle);
+    expect(screen.queryByRole("list", { name: "The supply tree" })).not.toBeInTheDocument();
+    expect(document.querySelector(".view")).not.toBeNull();
   });
 
   it("lists what is not connected to a grid connection", async () => {

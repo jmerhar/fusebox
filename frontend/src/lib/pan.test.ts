@@ -1,6 +1,6 @@
 import { fireEvent } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pannable } from "./pan";
+import { PAN_STEP, pannable } from "./pan";
 
 /** A scrolled view 300 × 200 pixels inside its scroll bars, at the page's top-left corner. */
 let view: HTMLDivElement;
@@ -61,9 +61,27 @@ describe("pannable", () => {
     expect(scrolled()).toEqual([100, 50]);
   });
 
+  it("moves the view with the arrow keys, a step at a time, and leaves other keys alone", async () => {
+    expect(await fireEvent.keyDown(view, { key: "ArrowRight" })).toBe(false);
+    expect(scrolled()).toEqual([100 + PAN_STEP, 50]);
+    await fireEvent.keyDown(view, { key: "ArrowDown" });
+    expect(scrolled()).toEqual([100 + PAN_STEP, 50 + PAN_STEP]);
+    await fireEvent.keyDown(view, { key: "ArrowLeft" });
+    await fireEvent.keyDown(view, { key: "ArrowUp" });
+    expect(scrolled()).toEqual([100, 50]);
+    // Keys with a modifier keep the browser's meaning, and others pass through untouched.
+    expect(await fireEvent.keyDown(view, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(await fireEvent.keyDown(view, { key: "ArrowRight", ctrlKey: true })).toBe(true);
+    expect(await fireEvent.keyDown(view, { key: "ArrowRight", metaKey: true })).toBe(true);
+    expect(await fireEvent.keyDown(view, { key: "a" })).toBe(true);
+    expect(scrolled()).toEqual([100, 50]);
+  });
+
   it("stops listening when the element goes", async () => {
     action.destroy?.();
     await fireEvent.pointerDown(view, { ...mouse, clientX: 200, clientY: 150 });
     expect(view.classList.contains("panning")).toBe(false);
+    await fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(scrolled()).toEqual([100, 50]);
   });
 });

@@ -8,7 +8,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Api, Diagram, SiteDetail } from "../lib/api";
-  import { LIVE_MARK, LIVE_MEANING, PRINT_FOOTER, SOURCES_NOTE, PRINT_MARGIN, printPlan, refKey, unconnectedText, type Paper } from "../lib/diagram";
+  import {
+    LIVE_MARK,
+    LIVE_MEANING,
+    PRINT_FOOTER,
+    PRINT_MARGIN,
+    SOURCES_NOTE,
+    branchText,
+    describe,
+    printPlan,
+    refKey,
+    supplyTree,
+    unconnectedText,
+    type Branch,
+    type Paper,
+  } from "../lib/diagram";
   import { errorMessage } from "../lib/errors";
   import { pannable } from "../lib/pan";
   import WiringDiagram from "../lib/WiringDiagram.svelte";
@@ -24,8 +38,11 @@
   let zoom = $state(1);
   let paper = $state<Paper>("A3");
   let viewport = $state<HTMLElement | null>(null);
+  let textual = $state(false);
 
   const plan = $derived(diagram ? printPlan(diagram, paper) : null);
+  /** The text version's tree, made only while it is shown. */
+  const tree = $derived(textual && site && diagram ? supplyTree(describe(site, diagram), diagram) : []);
   /** How many sheets printing makes: the diagram's pages, and one listing what is not connected. */
   const sheets = $derived(
     diagram && plan ? (diagram.boxes.length > 0 ? plan.pages.length : 0) + (diagram.unconnected.length > 0 ? 1 : 0) : 0,
@@ -67,15 +84,24 @@
   });
 </script>
 
+{#snippet branches(list: Branch[])}
+  {#each list as branch (branch.item.key)}
+    <li>
+      <span class="entry">{branchText(branch)}</span>
+      {#if branch.children.length > 0}<ul>{@render branches(branch.children)}</ul>{/if}
+    </li>
+  {/each}
+{/snippet}
+
 {#snippet legend(phases: string[])}
   <ul class="legend">
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="sheath" x1="1" y1="5" x2="27" y2="5" /><line class="core" x1="1" y1="5" x2="27" y2="5" /></svg>Cable between places</li>
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="wire" x1="1" y1="5" x2="27" y2="5" /></svg>Wiring inside a panel</li>
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="source" x1="1" y1="5" x2="27" y2="5" /></svg>A power source's connection</li>
-    <li><span class="swatch shade" aria-hidden="true"></span>Kept supplied by the backup unit</li>
+    <li><span class="swatch shade" aria-hidden="true"></span>Kept supplied by the backup unit, with the sources connected into it</li>
     <li><svg viewBox="0 0 14 14" aria-hidden="true"><path class="live" d={LIVE_MARK} /></svg>{LIVE_MEANING}</li>
     <li><strong class="crossed">{phases[0]} (site {phases[1]})</strong>A circuit's phase in the grid connection's terms, after its panel's own name for it where the two differ</li>
-    <li><strong class="crossed">L3→L1</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
+    <li><strong class="crossed">{phases[2]}→{phases[0]}</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
     <li><span class="swatch band" aria-hidden="true"></span>The colour band of its RCD group</li>
     <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device</li>
   </ul>
@@ -93,6 +119,7 @@
         <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
         <button type="button" class="secondary small" aria-label="Zoom in" disabled={zoom >= ZOOM.most} onclick={() => zoomBy(ZOOM.step)}>+</button>
         <button type="button" class="secondary small" onclick={fitWidth}>Fit width</button>
+        <button type="button" class="secondary small" aria-pressed={textual} onclick={() => (textual = !textual)}>Text version</button>
         {#if sheets > 0}
           <label class="paper">Paper
             <select bind:value={paper}>
@@ -111,8 +138,20 @@
       {/if}
       {#if diagram.boxes.length === 0}
         <p class="muted">Nothing is connected to a grid connection yet: add one, and feed the rest of the installation from it.</p>
+      {:else if textual}
+        <ul class="supply-tree" aria-label="The supply tree">{@render branches(tree)}</ul>
       {:else}
-        <div class="view" bind:this={viewport} use:pannable>
+        <!-- A scrolled view the keyboard reaches, so the arrow keys can move it: a labelled
+             region with a tab stop, the pattern for a scrollable area. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div
+          class="view"
+          bind:this={viewport}
+          use:pannable
+          role="region"
+          aria-label="The drawing: drag it, or use the arrow keys, to move around"
+          tabindex="0"
+        >
           <WiringDiagram {diagram} {site} width={String(diagram.width * zoom)} height={String(diagram.height * zoom)} />
         </div>
       {/if}
@@ -180,6 +219,21 @@
     border-radius: var(--radius);
     background: var(--surface);
     cursor: grab;
+  }
+
+  .view:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .supply-tree {
+    padding-left: 0;
+    list-style: none;
+  }
+
+  .supply-tree :global(ul) {
+    padding-left: 1.25rem;
+    margin: 0.25rem 0;
   }
 
   .view:global(.panning) {

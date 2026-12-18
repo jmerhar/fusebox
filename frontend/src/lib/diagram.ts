@@ -223,6 +223,44 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
   });
 }
 
+/** An element in the text version of the diagram: what its box says, the phases its supply
+ * link crosses, and what it feeds, in the order the drawing shows them. */
+export interface Branch {
+  item: Drawn;
+  crossed: string;
+  children: Branch[];
+}
+
+/** The supply tree the drawing shows, as `Branch`es from each grid connection: an element's
+ * children left to right, then top to bottom, as they stand in the drawing. */
+export function supplyTree(drawn: Drawn[], diagram: Diagram): Branch[] {
+  const links = new Map(diagram.edges.map((edge) => [refKey(edge.child), edge]));
+  const shown = new Set(drawn.map((item) => item.key));
+  const fed = new Map<string, Drawn[]>();
+  const roots: Drawn[] = [];
+  for (const item of drawn) {
+    const link = links.get(item.key);
+    const parent = link && shown.has(refKey(link.parent)) ? refKey(link.parent) : null;
+    if (parent) fed.set(parent, [...(fed.get(parent) ?? []), item]);
+    else roots.push(item);
+  }
+  const place = (a: Drawn, b: Drawn) => a.box.rect.x - b.box.rect.x || a.box.rect.y - b.box.rect.y;
+  const grow = (item: Drawn): Branch => {
+    const link = links.get(item.key);
+    return { item, crossed: link ? crossedText(link) : "", children: (fed.get(item.key) ?? []).sort(place).map(grow) };
+  };
+  return roots.sort(place).map(grow);
+}
+
+/** What a branch of the text version says: everything its box says, uncut, what the lightning
+ * mark means when it has one, and the phases its link crosses. */
+export function branchText({ item, crossed }: Branch): string {
+  const { heading, title, name, detail, phase } = item.text;
+  const meaning = item.live ? LIVE_MEANING.charAt(0).toLowerCase() + LIVE_MEANING.slice(1) : "";
+  const parts = [heading ? `${heading}: ${title}` : title, name, detail, phase, meaning, crossed && `phases crossed ${crossed}`];
+  return parts.filter(Boolean).join(" · ");
+}
+
 /** What the label of a crossed feed says: each supply phase and the phase it arrives on. */
 export const crossedText = (edge: DiagramEdge): string =>
   edge.crossed.map((pair) => `${pair.supply}→${pair.own}`).join(" ");

@@ -13,9 +13,9 @@
   let { diagram, site, view, width, height }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string } =
     $props();
 
-  /** The order the kinds of line are drawn in: where lines share a run, a cable is drawn over
-   * wiring and a source's connection over both. */
-  const LAYER: Record<DiagramEdge["kind"], number> = { wire: 0, cable: 1, source: 2 };
+  /** The order the kinds of line are drawn in: where lines share a run, wiring is drawn over a
+   * source's dashed connection and a cable over both, so a solid line is never broken up. */
+  const LAYER: Record<DiagramEdge["kind"], number> = { source: 0, wire: 1, cable: 2 };
 
   const shown = $derived(view ?? { x: 0, y: 0, width: diagram.width, height: diagram.height });
   const edges = $derived([...diagram.edges].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]));
@@ -65,7 +65,7 @@
         <title>{item.tooltip}</title>
         <rect class="frame" width={item.box.rect.width} height={item.box.rect.height} rx="4" />
         {#if item.colour}
-          <rect class="band" width={INSIDE.band} height={item.box.rect.height} fill={item.colour} />
+          <rect class="group-band" width={INSIDE.band} height={item.box.rect.height} fill={item.colour} />
         {/if}
         <path
           class="symbol"
