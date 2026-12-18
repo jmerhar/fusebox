@@ -13,7 +13,7 @@ services:
     container_name: fusebox
     restart: unless-stopped
     # Runs as an ordinary user so the files under ./data belong to a real account on the host.
-    # Change it to match the owner of that directory.
+    # APP_UID and APP_GID set it to the owner of that directory.
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     mem_limit: 512m
     # Nothing in the image is written at run time: the application writes only to /data and
@@ -23,23 +23,29 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
+      # The time zone the log is written in, such as Europe/Amsterdam.
       TZ: ${TZ:-UTC}
+      # How much the log says: DEBUG, INFO, WARNING or ERROR.
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      # The address people open the app at behind your reverse proxy, such as
-      # https://fusebox.example.com. Requests to any other host name but a loopback one, and
-      # writes from any other origin, are refused, and passkeys belong to this address's host
-      # name.
+      # The address people open the app at through your reverse proxy, such as
+      # https://fusebox.example.com. Set, the app answers only requests for that host name or a
+      # loopback one, takes writes only from that origin or a loopback one, and makes passkeys
+      # for that host name.
       PUBLIC_URL: ${PUBLIC_URL:-}
       # The proxies whose X-Forwarded-For and X-Forwarded-Proto are believed: loopback, and Docker's
       # bridge networks, which a proxy on this host reaches a published port through. The client
       # address the login throttle counts is the last one an untrusted hop added, so "*" would let
       # a client choose its own.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
+      # true or false forces the session cookie's Secure flag; unset, it follows whether the
+      # request came over HTTPS, as the proxy's X-Forwarded-Proto says.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # Failed logins one client address may make in a minute; past that, its logins are refused.
       LOGIN_ATTEMPTS_PER_MINUTE: ${LOGIN_ATTEMPTS_PER_MINUTE:-10}
     ports:
-      # Loopback, for a reverse proxy to publish. Until the first account is made, the first
-      # person to open the interface makes it, so finish setup before anyone else can reach it.
+      # APP_BIND is the host address it listens on, loopback for a reverse proxy on this host, and
+      # APP_PORT the port. Until the first account is made, the first person to open the interface
+      # makes it, so finish setup before anyone else can reach it.
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
     volumes:
       - ./data:/data
