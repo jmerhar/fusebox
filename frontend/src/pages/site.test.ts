@@ -43,6 +43,9 @@ describe("Site drawing", () => {
 
     const shed = screen.getByRole("region", { name: "Shed" });
     expect(within(shed).getByText("No rows yet.")).toBeInTheDocument();
+    // Empty, it is still wide enough for its name and that line.
+    expect(shed.style.width).toBe("50mm");
+    expect(within(shed).getByRole("button", { name: "Panel Shed" })).toHaveAttribute("title", "Shed");
     expect(screen.getByText(/^Hall: a second power source is behind this panel/)).toBeInTheDocument();
     expect(screen.queryByText(/^Shed: a second power source/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Supply equipment" })).getByRole("button", { name: "Box" })).toBeInTheDocument();

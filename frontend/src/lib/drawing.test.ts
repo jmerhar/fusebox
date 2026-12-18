@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
-import { MIN_SCALE, MM, NO_GROUP_COLOUR, cells, labelFace, panelWidth, scaleToFit } from "./drawing";
+import { MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges } from "./format";
 import { deviceTitle } from "./words";
 
@@ -28,9 +28,11 @@ describe("cells", () => {
 });
 
 describe("panelWidth and scaleToFit", () => {
-  it("measures a panel by its widest row and the plate's padding", () => {
+  it("measures a panel by its widest row and the plate's padding, never narrower than the floor", () => {
     expect(panelWidth(hall)).toBe(12 * 17.5 + 6);
-    expect(panelWidth(shed)).toBe(6);
+    expect(panelWidth(shed)).toBe(MIN_PLATE_MM);
+    expect(panelWidth({ ...hall, rows: [{ ...top, modules: 2 }] })).toBe(MIN_PLATE_MM);
+    expect(panelWidth({ ...hall, rows: [{ ...top, modules: 3 }] })).toBe(3 * 17.5 + 6);
   });
 
   it("fits the widest panel into the frame, never above true size nor below the floor", () => {

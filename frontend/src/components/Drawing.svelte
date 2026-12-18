@@ -57,6 +57,7 @@
           class="pt"
           aria-pressed={editor.isSelected("panel", panel.id)}
           aria-label="Panel {panel.name}"
+          title={panel.name}
           onclick={() => editor.select({ kind: "panel", id: panel.id })}>{panel.name}</button
         >
         {#each panel.rows as row, index (row.id)}

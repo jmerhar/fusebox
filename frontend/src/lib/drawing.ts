@@ -13,6 +13,11 @@ import { DEVICE_KINDS } from "./words";
 export const MM = 96 / 25.4;
 /** The plate's padding left and right of its rows, in millimetres. */
 export const PLATE_PADDING_MM = 3;
+/**
+ * The narrowest a plate is drawn, in millimetres, padding included: wide enough for a panel's
+ * name of a word or two and an empty panel's "No rows yet." on one line each.
+ */
+export const MIN_PLATE_MM = 50;
 /** The smallest scale the drawing shrinks to; a frame narrower than that scrolls sideways. */
 export const MIN_SCALE = 0.5;
 /** The band colour of a device in no RCD's group. */
@@ -33,10 +38,10 @@ export function cells(row: Row, devices: Device[]): Cell[] {
   return result;
 }
 
-/** A panel's drawn width in millimetres: its widest row and the plate's padding. */
+/** A panel's drawn width in millimetres: its widest row and the plate's padding, or MIN_PLATE_MM. */
 export function panelWidth(panel: Panel): number {
   const modules = Math.max(0, ...panel.rows.map((row) => row.modules));
-  return modules * panel.module_width_mm + 2 * PLATE_PADDING_MM;
+  return Math.max(MIN_PLATE_MM, modules * panel.module_width_mm + 2 * PLATE_PADDING_MM);
 }
 
 /**

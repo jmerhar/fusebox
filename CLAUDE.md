@@ -198,7 +198,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   removal to the inspector.
 - **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
   drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
-  sideways instead).
+  sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
+  name and "No rows yet."; a longer name is cut short with an ellipsis.
 - **The interface's types come from the API's schema.** Changing a response model means running
   `make openapi` and committing `frontend/openapi.json` and `frontend/src/lib/api-types.ts`;
   `make contract` and CI fail otherwise. Fields with a default come out required in the

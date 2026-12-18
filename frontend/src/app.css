@@ -196,9 +196,14 @@ details.card > summary h2 {
   text-align: left;
 }
 
+/* A panel's name on one line, cut short with an ellipsis when longer than its plate is wide. */
 .drawing .pt {
+  max-width: calc(100% - 1mm);
   margin: 0 0 3mm 1mm;
+  overflow: hidden;
   font-size: 4mm;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .drawing .rt {
