@@ -1082,6 +1082,8 @@ export interface components {
             edges: components["schemas"]["DiagramEdge"][];
             /** Height */
             height: number;
+            /** Power Sources */
+            power_sources: boolean;
             /** Regions */
             regions: components["schemas"]["DiagramRegion"][];
             /** Unconnected */

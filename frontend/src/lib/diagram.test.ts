@@ -99,7 +99,7 @@ group("describing the drawn elements", () => {
     expect(drawn[1]!.text.heading).toBe("");
     expect(rcd.colour).toBe("#e8a33d");
     expect(rcd.live).toBe(true);
-    expect(rcd.tooltip).toBe("Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nCan be live from a power source");
+    expect(rcd.tooltip).toBe("Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nOn a power source's path to the grid, or fed from where it connects");
     expect(drawn.find((item) => item.key === "node:32")!.source).toBe(true);
     expect(drawn.find((item) => item.key === "node:31")!.source).toBe(false);
   });

@@ -367,6 +367,10 @@ class Topology:
         behind = {node_id for ref in self._panel_devices(panel_id) for node_id in self.sources(ref)}
         return [node_id for node_id in self.nodes if node_id in behind]
 
+    def has_source(self) -> bool:
+        """Whether the site has a power source (an inverter, a battery…), connected or not."""
+        return any(node.kind in SOURCE_KINDS for node in self.nodes.values())
+
     def needs_warning(self, panel_id: int) -> bool:
         """Whether a panel needs the second-power-source warning: any device in it has one."""
         return bool(self.warning_sources(panel_id))

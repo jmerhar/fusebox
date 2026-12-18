@@ -431,6 +431,17 @@ class TestWhatIsNotDrawn:
         assert (diagram.boxes, diagram.edges, diagram.regions) == ((), (), ())
         assert diagram.unconnected == (node(meter),)
         assert (diagram.width, diagram.height) == (MARGIN, MARGIN)
+        assert not diagram.power_sources
+
+    def test_a_power_source_is_said_to_be_there_connected_or_not(
+        self, farmhouse: Farmhouse
+    ) -> None:
+        s = Installation()
+        s.node("grid")
+        assert not layout(s.topology()).power_sources
+        s.node("generator")
+        assert layout(s.topology()).power_sources
+        assert layout(farmhouse.site.topology()).power_sources
 
 
 class TestPlacement:
@@ -592,6 +603,7 @@ class TestTheApi:
             set(point) == {"x", "y"} for edge in diagram["edges"] for point in edge["points"]
         )
         assert [region["backup_unit_id"] for region in diagram["regions"]] == [backup["id"]] * 2
+        assert diagram["power_sources"] is True
         assert diagram["width"] > 0 and diagram["height"] > 0
 
     async def test_a_site_that_is_not_there(self, client, user) -> None:

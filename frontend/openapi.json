@@ -969,6 +969,10 @@
             "title": "Height",
             "type": "number"
           },
+          "power_sources": {
+            "title": "Power Sources",
+            "type": "boolean"
+          },
           "regions": {
             "items": {
               "$ref": "#/components/schemas/DiagramRegion"
@@ -994,7 +998,8 @@
           "boxes",
           "edges",
           "regions",
-          "unconnected"
+          "unconnected",
+          "power_sources"
         ],
         "title": "DiagramOut",
         "type": "object"

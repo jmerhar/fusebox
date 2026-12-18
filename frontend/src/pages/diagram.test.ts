@@ -31,7 +31,7 @@ describe("Diagram", () => {
     expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
     expect(rcd.querySelector(".band")).toHaveAttribute("fill", "#e8a33d");
     expect(rcd.querySelector(".live-mark")).not.toBeNull();
-    expect(rcd.querySelector("title")!.textContent).toContain("Can be live from a power source");
+    expect(rcd.querySelector("title")!.textContent).toContain("On a power source's path to the grid, or fed from where it connects");
     expect(boxes[3]!.querySelector(".live-mark")).not.toBeNull();
     expect(boxes[5]!.classList.contains("source")).toBe(true);
     expect(boxes[3]!.querySelector(".band")).toBeNull();
@@ -53,6 +53,28 @@ describe("Diagram", () => {
     expect(crossed).toHaveAttribute("text-anchor", "end");
     expect(edges[2]!.querySelector(".crossed title")!.textContent).toContain("L3→L1 L1→L3");
     expect(drawing.querySelectorAll(".backed-up")).toHaveLength(2);
+  });
+
+  it("warns on screen and on every printed page that a site with power sources can be live with the grid off", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    const note = "With power sources present, parts of the installation can be live with the grid switched off. Isolate and verify before working.";
+    expect(screen.getByRole("note")).toHaveTextContent(note);
+    const sheets = [...document.querySelectorAll(".print-only .sheet")];
+    expect(sheets).toHaveLength(2);
+    for (const sheet of sheets) expect(sheet).toHaveTextContent(note);
+    // The mark says what it marks, and no more: an unmarked circuit is not said to be safe.
+    expect(screen.getAllByText("On a power source's path to the grid, or fed from where it connects")[0]).toBeInTheDocument();
+    expect(screen.queryByText(/Can be live/)).not.toBeInTheDocument();
+  });
+
+  it("leaves the warning out for a site without a power source", async () => {
+    open({ "GET /sites/3/diagram": { ...DIAGRAM, power_sources: false } });
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(document.querySelector(".print-only")).not.toHaveTextContent(/Isolate and verify/);
   });
 
   it("lists what is not connected to a grid connection", async () => {
@@ -129,12 +151,12 @@ describe("Diagram", () => {
     await screen.findByRole("heading", { name: "Wiring diagram" });
 
     expect(screen.getByText(/Prints on 2 pages/)).toBeInTheDocument();
-    const footers = [...document.querySelectorAll(".print-only .sheet footer p")].map((footer) => footer.textContent);
+    const footers = [...document.querySelectorAll(".print-only .sheet footer p:first-child")].map((footer) => footer.textContent);
     expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 2", "Farmhouse · wiring diagram · page 2 of 2"]);
   });
 
   it("says when nothing is connected to a grid connection yet", async () => {
-    open({ "GET /sites/3/diagram": { width: 32, height: 32, boxes: [], edges: [], regions: [], unconnected: [] } });
+    open({ "GET /sites/3/diagram": { width: 32, height: 32, boxes: [], edges: [], regions: [], unconnected: [], power_sources: false } });
 
     expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Not connected" })).not.toBeInTheDocument();

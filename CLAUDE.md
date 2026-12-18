@@ -139,6 +139,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   over anything else, each element once, shading over exactly what is backed up), and gives
   the same drawing for the same model whatever order its records were made in. The interface
   fits the text into the boxes it is given, in a monospaced face so the fit is exact.
+- **The diagram's lightning mark is not a safety indicator.** It marks the topology's second
+  source: an element on a power source's path to the grid, or fed from where one connects, and
+  its legend says exactly that. Anything else can be live too, so a site with any power source
+  (`power_sources` on the diagram) carries a note on screen and on every printed page that parts
+  of it can be live with the grid switched off. Never word the mark as all that can be live.
 
 ## Things worth knowing before changing anything
 

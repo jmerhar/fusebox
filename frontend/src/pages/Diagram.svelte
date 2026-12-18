@@ -8,7 +8,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Api, Diagram, SiteDetail } from "../lib/api";
-  import { LIVE_MARK, PRINT_FOOTER, PRINT_MARGIN, printPlan, refKey, unconnectedText, type Paper } from "../lib/diagram";
+  import { LIVE_MARK, LIVE_MEANING, PRINT_FOOTER, SOURCES_NOTE, PRINT_MARGIN, printPlan, refKey, unconnectedText, type Paper } from "../lib/diagram";
   import { errorMessage } from "../lib/errors";
   import { pannable } from "../lib/pan";
   import WiringDiagram from "../lib/WiringDiagram.svelte";
@@ -69,7 +69,7 @@
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="wire" x1="1" y1="5" x2="27" y2="5" /></svg>Wiring inside a panel</li>
     <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="source" x1="1" y1="5" x2="27" y2="5" /></svg>A power source's connection</li>
     <li><span class="swatch shade" aria-hidden="true"></span>Kept supplied by the backup unit</li>
-    <li><svg viewBox="0 0 14 14" aria-hidden="true"><path class="live" d={LIVE_MARK} /></svg>Can be live from a power source with its supply off</li>
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><path class="live" d={LIVE_MARK} /></svg>{LIVE_MEANING}</li>
     <li><strong class="crossed">L3→L1</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
     <li><span class="swatch band" aria-hidden="true"></span>The colour band of its RCD group</li>
     <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device</li>
@@ -82,6 +82,7 @@
   {#if site && diagram && plan}
     <div class="screen-only">
       <h1>Wiring diagram</h1>
+      {#if diagram.power_sources}<p class="warning" role="note">{SOURCES_NOTE}</p>{/if}
       <div class="toolbar">
         <button type="button" class="secondary small" aria-label="Zoom out" disabled={zoom <= ZOOM.least} onclick={() => zoomBy(1 / ZOOM.step)}>−</button>
         <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
@@ -123,6 +124,7 @@
           <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
           <footer>
             <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+            {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
             {@render legend()}
           </footer>
         </section>
@@ -130,6 +132,7 @@
       {#if diagram.unconnected.length > 0}
         <section class="sheet list-sheet">
           <h2>{site.name} · not connected to a grid connection</h2>
+          {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
           <ul>
             {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
           </ul>
@@ -303,6 +306,13 @@
 
     .sheet footer p {
       margin: 1mm 0 0.5mm;
+    }
+
+    .sources-note {
+      padding-left: 1.5mm;
+      border-left: 1mm solid #c98a00;
+      font-weight: 700;
+      color: #1d2321;
     }
 
     .sheet .legend {

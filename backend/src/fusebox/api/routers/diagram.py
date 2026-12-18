@@ -55,6 +55,7 @@ def diagram_out(diagram: Diagram) -> DiagramOut:
             for region in diagram.regions
         ],
         unconnected=[_ref(ref) for ref in diagram.unconnected],
+        power_sources=diagram.power_sources,
     )
 
 

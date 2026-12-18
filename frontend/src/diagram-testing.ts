@@ -307,5 +307,6 @@ export const DIAGRAM: Diagram = {
       type: "node",
       id: 33
     }
-  ]
+  ],
+  power_sources: true
 };

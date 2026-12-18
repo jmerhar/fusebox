@@ -3,8 +3,8 @@
   A site's single-line diagram as SVG, drawn from the layout the API sends: the shaded regions a
   backup unit keeps supplied, a line for every supply link (cables thick, wiring thin, a source's
   connection dashed) with the phases a crossed feed swaps beside it, and a box for every element
-  with its symbol, group colour, text and, when a power source can keep it live, a lightning
-  mark. `view` shows part of the drawing (a printed page), the whole by default.
+  with its symbol, group colour, text and, when it is on a power source's path to the grid or
+  fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed page), the whole by default.
 -->
 <script lang="ts">
   import type { Diagram, DiagramEdge, DiagramRect, SiteDetail } from "./api";

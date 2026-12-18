@@ -535,3 +535,6 @@ class DiagramOut(BaseModel):
     edges: list[DiagramEdge]
     regions: list[DiagramRegion]
     unconnected: list[DiagramRef]
+    #: Whether the site has a power source, connected or not: parts of it can then be live with
+    #: the grid switched off, marked or not.
+    power_sources: bool

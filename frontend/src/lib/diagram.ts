@@ -25,11 +25,19 @@ export const INSIDE = {
   /** Where the text starts, and the space kept free on the right. */
   textX: 36,
   right: 8,
-  /** The mark of something a power source can keep live, under the symbol: its size, and its
-   * distance from the box's bottom. */
+  /** The lightning mark (`LIVE_MEANING`), under the symbol: its size, and its distance from the
+   * box's bottom. */
   badge: 14,
   badgeInset: 6,
 } as const;
+
+/** What the lightning mark marks: an element on a power source's path back to the grid, or fed
+ * from where a source connects. Other elements can be live too, so it never means "safe". */
+export const LIVE_MEANING = "On a power source's path to the grid, or fed from where it connects";
+
+/** The warning a site with a power source carries, on screen and on every printed page. */
+export const SOURCES_NOTE =
+  "With power sources present, parts of the installation can be live with the grid switched off. Isolate and verify before working.";
 
 /** A key naming an element across the API's lists: "device:12" or "node:3". */
 export const refKey = (ref: DiagramRef): string => `${ref.type}:${ref.id}`;
@@ -80,7 +88,7 @@ export interface Drawn {
   kind: string;
   /** A power source (an inverter, a battery…). */
   source: boolean;
-  /** Something a power source can keep live with its supply switched off. */
+  /** On a power source's path to the grid, or fed from where one connects (`LIVE_MEANING`). */
   live: boolean;
   colour: string | null;
   text: BoxText;
@@ -179,7 +187,7 @@ export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
         colour: element.group_colour,
         text,
         lines: boxLines(text, box.rect.width),
-        tooltip: [text.heading, text.title, text.phase, text.name, text.detail, live ? "Can be live from a power source" : ""]
+        tooltip: [text.heading, text.title, text.phase, text.name, text.detail, live ? LIVE_MEANING : ""]
           .filter(Boolean)
           .join("\n"),
       },
@@ -245,7 +253,8 @@ export const SYMBOLS: Record<string, string> = {
   other: "M3 3 H17 V17 H3 Z",
 };
 
-/** The mark of something a power source can keep live: a lightning bolt, filled, in a 14 × 14 box. */
+/** The mark of an element on a power source's path (`LIVE_MEANING`): a lightning bolt, filled,
+ * in a 14 × 14 box. */
 export const LIVE_MARK = "M8.5 0.5 L2.5 8 H6.5 L5.5 13.5 L11.5 6 H7.5 Z";
 
 /** The paper the diagram prints on: its long and short sides in millimetres. */

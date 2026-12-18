@@ -135,7 +135,8 @@ class Region:
 
 @dataclass(frozen=True)
 class Diagram:
-    """A site's diagram: its size, boxes, lines and shaded regions, and what is not drawn."""
+    """A site's diagram: its size, boxes, lines and shaded regions, what is not drawn, and
+    whether the site has a power source, which can keep parts of it live with the grid off."""
 
     width: float
     height: float
@@ -143,6 +144,7 @@ class Diagram:
     edges: tuple[Edge, ...]
     regions: tuple[Region, ...]
     unconnected: tuple[Ref, ...]
+    power_sources: bool
 
 
 @dataclass
@@ -306,6 +308,7 @@ def layout(topology: Topology) -> Diagram:
         edges=tuple(sorted(edges, key=lambda edge: order[edge.child])),
         regions=tuple(regions),
         unconnected=tuple(ref for ref in every if ref not in boxes),
+        power_sources=topology.has_source(),
     )
 
 
