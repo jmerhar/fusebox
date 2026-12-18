@@ -458,15 +458,31 @@ group("printing", () => {
     // A4 landscape draws 277 mm across: 1460 pixels take 0.19 mm a pixel, under the smallest scale.
     const far = { ...DIAGRAM.boxes[0]!, ref: { type: "node" as const, id: 99 }, rect: { ...DIAGRAM.boxes[0]!.rect, x: 1260 } };
     const plan = printPlan({ ...DIAGRAM, width: 1460, height: 600, boxes: [...DIAGRAM.boxes, far] }, "A4");
-    expect(plan).toMatchObject({ size: "A4 landscape", rows: 1, columns: 1, pages: [{ x: 0, y: 0, width: 1460, height: 600 }] });
-    expect(plan.scale).toBeCloseTo(277 / 1460);
+    expect(plan.size).toBe("A4 landscape");
+    expect(plan.pages).toHaveLength(1);
+    expect(plan.scale).toBeLessThan(MIN_SCALE);
+    expect(plan.scale).toBeGreaterThanOrEqual(277 / 1460 - 1e-9);
+    const [page] = plan.pages;
+    expect(page!.width * plan.scale).toBeLessThanOrEqual(plan.width + 1e-9);
+    expect(page!.x + page!.width).toBeGreaterThanOrEqual(far.rect.x + far.rect.width);
+  });
+
+  it("numbers the rows and columns of pages among those printed", () => {
+    // The tree's first column of the cut is empty: nothing stands left of its first box.
+    const plan = printPlan(tree as Diagram, "A4");
+    expect(plan.pages.length).toBeGreaterThan(1);
+    const numbered = (key: "row" | "column", count: number) =>
+      expect([...new Set(plan.pages.map((page) => page[key]))].sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    numbered("row", plan.rows);
+    numbered("column", plan.columns);
+    expect(plan.pages[0]).toMatchObject({ row: 1, column: 1 });
   });
 
   it("prints on US Letter too", () => {
     expect(printPlan({ ...DIAGRAM, width: 700, height: 600 }, "Letter")).toMatchObject({ size: "Letter landscape", width: 279.4 - 2 * PRINT_MARGIN });
   });
 
-  it("splits a large diagram across pages between its boxes, at the smallest scale, leaving out empty pages", () => {
+  it("splits a large diagram across pages between its boxes, at the smallest scale or a little under, leaving out empty pages", () => {
     const box = (x: number, y: number) => ({ ref: { type: "device" as const, id: x * 1000 + y }, rect: { x, y, width: 184, height: 72 }, placement: "tree" as const });
     const wide: Diagram = {
       ...DIAGRAM,
@@ -476,7 +492,8 @@ group("printing", () => {
       edges: [{ ...DIAGRAM.edges[0]!, label: { x: 3800, y: 500, width: 100, height: 24 } }],
     };
     const plan = printPlan(wide, "A4");
-    expect(plan.scale).toBe(MIN_SCALE);
+    expect(plan.scale).toBeLessThanOrEqual(MIN_SCALE);
+    expect(plan.scale).toBeGreaterThanOrEqual(SHRINK_SCALE);
     for (const page of plan.pages) {
       expect(page.width * plan.scale).toBeLessThanOrEqual(plan.width + 1e-9);
       expect(page.height * plan.scale).toBeLessThanOrEqual(plan.height + 1e-9);

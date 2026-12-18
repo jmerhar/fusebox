@@ -347,9 +347,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   pages at that scale, cut between boxes where possible (`cuts`, a gutter clear of them; a tree
   whose parents stand between their children's columns can leave no clean cut down it, and is
   then cut where it crosses the fewest boxes, at least half a page along), and leaves out pages
-  with nothing on them. Where shrinking to `SHRINK_SCALE` (0.18) saves a page, or a row or
-  column of pages, it shrinks instead, so no page holds a sliver. Each page's caption numbers it
-  among every sheet printed and gives its row and column. What is not connected prints on a
+  with nothing on them. It also tries scales a little under, down to `SHRINK_SCALE` (0.18),
+  and takes the largest that prints on the fewest pages, so no page holds a sliver. Each page's
+  caption numbers it among every sheet printed and gives its row and column among those
+  printed. What is not connected prints on a
   page of its own, counted with the rest; with nothing drawn and nothing unconnected, the page
   offers no printing. Under the drawing each page keeps room for its caption, warning and
   legend (`printFooter`, more on a narrow page, measured with the longest names), and the

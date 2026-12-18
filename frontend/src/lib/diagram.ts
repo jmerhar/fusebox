@@ -419,12 +419,14 @@ export const printFooter = (width: number): number => (width < 250 ? PRINT_FOOTE
  * smallest text in a box prints at about 5 pt. */
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 0.3;
-/** How far below `MIN_SCALE` a diagram shrinks to fit a page, or a row or column of pages,
- * fewer: its smallest text then prints at about 4.5 pt. */
+/** How far below `MIN_SCALE` a diagram shrinks where that prints it on fewer pages: its
+ * smallest text then prints at about 4.5 pt. */
 export const SHRINK_SCALE = 0.18;
+/** How many steps a diagram tries on the way from `MIN_SCALE` down to `SHRINK_SCALE`. */
+const SHRINK_STEPS = 8;
 
 /** A printed page of the diagram: the part of the drawing it shows, and its row and column
- * among the pages, from 1. */
+ * among the rows and columns printed, from 1. */
 export type PrintPage = DiagramRect & { row: number; column: number };
 
 /** How the diagram prints on a paper size: the page's size and orientation for `@page`, the
@@ -454,16 +456,18 @@ export const CUT_GUTTER = 2;
  * least half a part along so no part is a sliver, and the furthest such point.
  */
 export function cuts(spans: [number, number][], length: number, most: number): number[] {
-  const crossing = (at: number) => spans.filter(([start, end]) => start - CUT_GUTTER < at && at < end + CUT_GUTTER).length;
+  // Where boxes start and end being crossed, sorted: a cut at `at` crosses every box whose
+  // start lies a gutter before it and whose end does not lie a gutter before it.
+  const starts = spans.map(([start]) => start - CUT_GUTTER).sort((a, b) => a - b);
+  const ends = spans.map(([, end]) => end + CUT_GUTTER).sort((a, b) => a - b);
+  const crossing = (at: number) => below(starts, at, false) - below(ends, at, true);
   const boundaries = [0];
   let start = 0;
   while (length - start > most) {
     const limit = start + most;
     // The count of boxes crossed changes only at a gutter from a box's edge, so its fewest is
     // at one of those or the limit.
-    const points = [limit, ...spans.flatMap(([begin, end]) => [begin - CUT_GUTTER, end + CUT_GUTTER])].filter(
-      (at) => at > start && at <= limit,
-    );
+    const points = [limit, ...within(starts, start, limit), ...within(ends, start, limit)];
     const clean = points.filter((at) => crossing(at) === 0);
     let cut = clean.length > 0 ? Math.max(...clean) : limit;
     if (clean.length === 0) {
@@ -479,10 +483,25 @@ export function cuts(spans: [number, number][], length: number, most: number): n
   return boundaries;
 }
 
+/** How many of `sorted` are below `at`, or at it too when `inclusive`, by binary search. */
+function below(sorted: number[], at: number, inclusive: boolean): number {
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle]! < at || (inclusive && sorted[middle] === at)) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The values of `sorted` after `start`, up to `limit`. */
+const within = (sorted: number[], start: number, limit: number): number[] =>
+  sorted.slice(below(sorted, start, true), below(sorted, limit, true));
+
 /** How `diagram` prints on `paper`: one page at a readable scale when it fits, else as few pages
  * as the two orientations allow, cut between boxes, leaving out pages with no box or label on
- * them. A diagram a little too large for a page, or for a row or column of pages, is shrunk
- * to fit, down to `SHRINK_SCALE`, rather than leave a page holding a sliver of it. */
+ * them. Where printing a little smaller, down to `SHRINK_SCALE`, takes fewer pages, it prints
+ * that much smaller, rather than leave a page holding a sliver of it. */
 export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
   const [long, short] = PAPER[paper];
   // Boxes and phase labels are cut only where no cut between them will do: the layout puts
@@ -515,23 +534,29 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
       for (let row = 0; row + 1 < ys.length; row++) {
         for (let column = 0; column + 1 < xs.length; column++) {
           const page = { x: xs[column]!, y: ys[row]!, width: xs[column + 1]! - xs[column]!, height: ys[row + 1]! - ys[row]! };
-          if (rects.some((rect) => meets(rect, page))) pages.push({ ...page, row: row + 1, column: column + 1 });
+          if (rects.some((rect) => meets(rect, page))) pages.push({ ...page, row, column });
         }
       }
-      return { size, scale, width, height, footer, rows: ys.length - 1, columns: xs.length - 1, pages };
+      // Rows and columns are numbered among those printed, leaving out any with nothing on it.
+      const rows = [...new Set(pages.map((page) => page.row))];
+      const columns = [...new Set(pages.map((page) => page.column))].sort((a, b) => a - b);
+      for (const page of pages) {
+        page.row = rows.indexOf(page.row) + 1;
+        page.column = columns.indexOf(page.column) + 1;
+      }
+      return { size, scale, width, height, footer, rows: rows.length, columns: columns.length, pages };
     };
+    // The smallest scale, the scales that fit the whole or a row or column of pages fewer
+    // exactly (a hair under, against rounding), and steps between, down to SHRINK_SCALE: the
+    // fewest pages, and the largest scale that gives them. Where the cuts fall between boxes
+    // decides how many pages a scale takes, so each is tried rather than worked out.
     const smallest = tile(MIN_SCALE);
-    // The scales that bring a row or column of pages fewer, where that is a little smaller; a
-    // hair under, so the parts they fit exactly are not left a rounding error over.
-    const fewer = [
-      ((smallest.columns - 1) * width) / diagram.width,
-      ((smallest.rows - 1) * height) / diagram.height,
-    ]
-      .map((scale) => scale * (1 - 1e-9))
-      .filter((scale) => scale >= SHRINK_SCALE && scale < MIN_SCALE);
-    return fewer
-      .map(tile)
-      .reduce((best, plan) => (plan.pages.length < best.pages.length || (plan.pages.length === best.pages.length && plan.scale > best.scale) ? plan : best), smallest);
+    const exact = [whole, ((smallest.columns - 1) * width) / diagram.width, ((smallest.rows - 1) * height) / diagram.height];
+    const steps = Array.from({ length: SHRINK_STEPS }, (_, step) => MIN_SCALE - ((MIN_SCALE - SHRINK_SCALE) * (step + 1)) / SHRINK_STEPS);
+    const scales = [...exact.map((scale) => scale * (1 - 1e-9)), ...steps]
+      .filter((scale) => scale >= SHRINK_SCALE && scale < MIN_SCALE)
+      .sort((a, b) => b - a);
+    return scales.map(tile).reduce((best, plan) => (plan.pages.length < best.pages.length ? plan : best), smallest);
   });
   const [landscape, portrait] = plans as [PrintPlan, PrintPlan];
   if (portrait.pages.length !== landscape.pages.length) return portrait.pages.length < landscape.pages.length ? portrait : landscape;
