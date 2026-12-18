@@ -15,6 +15,7 @@
     style:height="{face.bandHeight}mm"
     style:font-size="{(face.bandHeight * 0.62).toFixed(2)}mm"
     style:background={face.colour}
+    style:color={face.ink}
   >
     {face.band}{#if face.tag}<span>{face.tag}</span>{/if}
   </div>

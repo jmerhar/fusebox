@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
-import { MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, labelFace, panelWidth, scaleToFit } from "./drawing";
+import { INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges } from "./format";
 import { TWO_PANELS } from "./print/testing";
 import { deviceTitle } from "./words";
@@ -25,6 +25,25 @@ describe("cells", () => {
       [10, null],
       [11, null],
     ]);
+  });
+});
+
+describe("inkOn", () => {
+  it("writes a band's text dark on a light colour and light on a dark one, whichever contrasts more", () => {
+    expect(inkOn("#ffd400")).toBe(INK.dark);
+    expect(inkOn("#e8a33d")).toBe(INK.dark);
+    expect(inkOn("#FFF")).toBe(INK.dark);
+    expect(inkOn(NO_GROUP_COLOUR)).toBe(INK.light);
+    expect(inkOn("#1f6fd1")).toBe(INK.light);
+    expect(inkOn("#000")).toBe(INK.light);
+    // Mid grey sits where the two meet: #777 contrasts 4.48:1 with white and 4.22:1 with the dark ink.
+    expect(inkOn("#777777")).toBe(INK.light);
+    expect(inkOn("#808080")).toBe(INK.dark);
+  });
+
+  it("falls back to light ink for a colour it cannot read", () => {
+    expect(inkOn("rebeccapurple")).toBe(INK.light);
+    expect(inkOn("#12345")).toBe(INK.light);
   });
 });
 
@@ -69,7 +88,7 @@ describe("labelFace", () => {
   });
 
   it("lists what an RCD protects when it has no details of its own", () => {
-    expect(face(byId(20))).toMatchObject({ band: "RCD 1", name: "", details: "Protects 1, Hob", foot: "40 A · 3-phase" });
+    expect(face(byId(20))).toMatchObject({ band: "RCD 1", ink: INK.dark, name: "", details: "Protects 1, Hob", foot: "40 A · 3-phase" });
     expect(face({ ...byId(20), details: "Downstairs" }).details).toBe("Downstairs");
     expect(face({ ...byId(20), protects: [] }).details).toBe("");
   });

@@ -10,6 +10,9 @@ describe("what an RCD protects, across panels", () => {
     const hall = await screen.findByRole("region", { name: "Hall" });
     const rcd = within(hall).getByRole("button", { name: "RCD 1" });
     expect(rcd.querySelector(".dt")).toHaveTextContent("Protects 1, Hob; Shed · 2");
+    // Its light orange band takes dark ink, the grey of the main switch light ink.
+    expect(rcd.querySelector<HTMLElement>(".bd")!.style.color).toBe("rgb(17, 17, 17)");
+    expect(within(hall).getByRole("button", { name: "Main switch" }).querySelector<HTMLElement>(".bd")!.style.color).toBe("rgb(255, 255, 255)");
 
     await fireEvent.click(rcd);
     const facts = within(screen.getByRole("complementary", { name: "Selected" }));

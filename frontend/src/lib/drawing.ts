@@ -23,6 +23,33 @@ export const MIN_SCALE = 0.5;
 /** The band colour of a device in no RCD's group. */
 export const NO_GROUP_COLOUR = "#4b5563";
 
+/** The dark and light ink a band's text takes, whichever reads better on its colour. */
+export const INK = { dark: "#111111", light: "#ffffff" } as const;
+
+/** A colour's relative luminance (WCAG 2), from "#rgb" or "#rrggbb"; null for anything else. */
+function luminance(colour: string): number | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(colour.trim())?.[1];
+  if (!hex) return null;
+  const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((at) => {
+    const channel = parseInt(full.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * The ink for text on a band of `colour`: dark or light, whichever contrasts more with it
+ * (WCAG 2), so a label stays readable whatever colour its RCD is given; light on a colour it
+ * cannot read.
+ */
+export function inkOn(colour: string): string {
+  const background = luminance(colour);
+  if (background === null) return INK.light;
+  const contrast = (ink: number) => (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+  return contrast(luminance(INK.dark)!) > contrast(luminance(INK.light)!) ? INK.dark : INK.light;
+}
+
 /** What fills a row's rail at a module: a device starting there, or a free module. */
 export type Cell = { position: number; device: Device | null };
 
@@ -59,6 +86,8 @@ export interface LabelFace {
   /** The coloured band at the top: the number or code, and its colour. */
   band: string;
   colour: string;
+  /** The band's text colour, dark or light by `inkOn`. */
+  ink: string;
   /** Beside the number on a wide label: the RCD protecting it ("own RCD" for an RCBO). */
   tag: string;
   /** The large text, and the small print under it. */
@@ -93,9 +122,11 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
   if (device.span > 1 && device.kind !== "rcd" && device.protecting_device_id !== null) {
     tag = device.protecting_device_id === device.id ? "own RCD" : label(device.protecting_device_id);
   }
+  const colour = device.group_colour ?? NO_GROUP_COLOUR;
   return {
     band,
-    colour: device.group_colour ?? NO_GROUP_COLOUR,
+    colour,
+    ink: inkOn(colour),
     tag,
     name: device.name || (band ? "" : DEVICE_KINDS[device.kind]),
     details: site.show_details ? device.details || automatic : "",
