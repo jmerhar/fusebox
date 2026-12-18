@@ -22,6 +22,16 @@ export const MIN_PLATE_MM = 50;
 export const MIN_SCALE = 0.5;
 /** The smallest a label's band or foot text shrinks to, to fit its width, in millimetres. */
 export const LINE_MIN_MM = 1.2;
+/**
+ * The least height a label's band keeps, in millimetres, so its number stays readable on a short
+ * label (a 25 mm row's band would be under 4 mm at its usual share); the room comes from the
+ * name. On a label too short for that, it takes no more than `LINE_MAX_SHARE` of it.
+ */
+export const BAND_MIN_MM = 5;
+/** The least height a label's foot keeps, in millimetres, as the band does (`BAND_MIN_MM`). */
+export const FOOT_MIN_MM = 3.5;
+/** The most of a label's height its band and its foot each take, keeping room for the name. */
+export const LINE_MAX_SHARE = 0.3;
 /** The band colour of a device in no RCD's group. */
 export const NO_GROUP_COLOUR = "#4b5563";
 
@@ -114,8 +124,8 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
   const width = device.span * panel.module_width_mm;
   const height = row.label_height_mm;
   const vertical = device.span === 1 && height > width * 1.6;
-  const bandHeight = Math.min(6.5, height * 0.15);
-  const footHeight = Math.min(4.4, height * 0.1);
+  const bandHeight = Math.min(Math.max(Math.min(6.5, height * 0.15), BAND_MIN_MM), height * LINE_MAX_SHARE);
+  const footHeight = Math.min(Math.max(Math.min(4.4, height * 0.1), FOOT_MIN_MM), height * LINE_MAX_SHARE);
   const band = device.display_label === device.name ? "" : device.display_label;
   const home = deviceCupboard(site, device);
   const label = (id: number) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
-import { INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
+import { BAND_MIN_MM, FOOT_MIN_MM, INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges } from "./format";
 import { TWO_PANELS } from "./print/testing";
 import { deviceTitle } from "./words";
@@ -124,6 +124,19 @@ describe("labelFace", () => {
     expect(face(byId(21), SITE_DETAIL, { ...top, label_height_mm: 28 }).vertical).toBe(false);
     expect(face(byId(21), SITE_DETAIL, { ...top, label_height_mm: 28.1 }).vertical).toBe(true);
     expect(face({ ...byId(21), span: 2 }, SITE_DETAIL, { ...top, label_height_mm: 300 }).vertical).toBe(false);
+  });
+
+  it("keeps the band and the foot readable on a short label, taking the room from the name", () => {
+    // A 25 mm row: at their usual shares the band would be 3.75 mm and the foot 2.5 mm.
+    const short = face(byId(22), SITE_DETAIL, { ...top, label_height_mm: 25 });
+    expect([short.bandHeight, short.footHeight]).toEqual([BAND_MIN_MM, FOOT_MIN_MM]);
+    expect(short.bandFont).toBeCloseTo(BAND_MIN_MM * 0.62);
+    expect(short.base).toBeCloseTo(Math.min(5.8, (25 - BAND_MIN_MM - FOOT_MIN_MM) * 0.22, 35 * 0.16));
+    // A label too short for both keeps room for the name.
+    const tiny = face(byId(22), SITE_DETAIL, { ...top, label_height_mm: 10 });
+    expect([tiny.bandHeight, tiny.footHeight]).toEqual([3, 3]);
+    // A tall label's band and foot stop at their usual most.
+    expect(face(byId(22), SITE_DETAIL, { ...top, label_height_mm: 200 })).toMatchObject({ bandHeight: 6.5, footHeight: 4.4 });
   });
 
   it("names the cupboard of a protecting RCD in another cupboard on a wide label", () => {
