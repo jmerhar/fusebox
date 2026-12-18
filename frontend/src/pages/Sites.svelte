@@ -168,7 +168,7 @@
       required
       onchange={(event) => (importing = event.currentTarget.files?.[0] ?? null)}
     /></label>
-  <label>Its name<input bind:value={importName} maxlength="200" placeholder="As in the file" /></label>
+  <label>Name of the new site<input bind:value={importName} maxlength="200" placeholder="As in the file" /></label>
   <button type="submit" disabled={busy || !importing}>Import</button>
 </form>
 {#if imported}

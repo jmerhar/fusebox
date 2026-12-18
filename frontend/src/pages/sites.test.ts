@@ -136,7 +136,7 @@ describe("Sites", () => {
     async function choose(text: string, name = "barn.fusebox.json", siteName = ""): Promise<void> {
       const input = await screen.findByLabelText("Import a site");
       await fireEvent.change(input, { target: { files: [new File([text], name)] } });
-      await fireEvent.input(screen.getByLabelText("Its name"), { target: { value: siteName } });
+      await fireEvent.input(screen.getByLabelText("Name of the new site"), { target: { value: siteName } });
       await fireEvent.submit(screen.getByRole("button", { name: "Import" }).closest("form")!);
     }
 
