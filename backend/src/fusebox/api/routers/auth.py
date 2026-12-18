@@ -7,7 +7,7 @@ from sqlalchemy import select
 from ...auth import SESSION_COOKIE, SESSIONS
 from ...models import Session, User
 from .. import cookies
-from ..deps import DbDep, ServicesDep, SessionDep, client_address
+from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address
 from ..schemas import LoginIn, Me, SessionOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -70,7 +70,7 @@ async def sessions(session: SessionDep, db: DbDep) -> list[SessionOut]:
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def end_session(session_id: int, session: SessionDep, db: DbDep) -> None:
+async def end_session(session_id: PathId, session: SessionDep, db: DbDep) -> None:
     """Log out another browser of this user's."""
     other = await db.get(Session, session_id)
     if other is None or other.user_id != session.user_id:

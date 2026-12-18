@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from jigkit.auth import LoginThrottle
 from jigkit.auth.passkeys import Ceremonies
 from jigkit.db import create_engine, create_sessionmaker, session_scope
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from ..auth import SESSION_COOKIE, SESSIONS
 from ..config import Settings
 from ..models import Session, User
+from .schemas import MAX_INT
 
 
 @dataclass
@@ -78,6 +79,9 @@ async def get_user(session: SessionDep) -> User:
 
 
 UserDep = Annotated[User, Depends(get_user)]
+
+#: A record's id in a path: from 1, and no larger than SQLite can bind.
+PathId = Annotated[int, Path(ge=1, le=MAX_INT)]
 
 
 def client_address(request: Request) -> str:

@@ -21,7 +21,7 @@ from sqlalchemy import select
 from ...auth import CEREMONY_COOKIE, CEREMONY_PATH, SESSIONS
 from ...models import Passkey, utcnow
 from .. import cookies
-from ..deps import DbDep, ServicesDep, SessionDep, client_address
+from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address
 from ..schemas import Me, PasskeyIn, PasskeyLogin, PasskeyOut
 
 router = APIRouter(prefix="/auth", tags=["passkeys"])
@@ -110,7 +110,7 @@ async def add_passkey(
 
 
 @router.delete("/passkeys/{passkey_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_passkey(passkey_id: int, session: SessionDep, db: DbDep) -> None:
+async def remove_passkey(passkey_id: PathId, session: SessionDep, db: DbDep) -> None:
     """Remove one of this user's passkeys; it can no longer log in."""
     passkey = await db.get(Passkey, passkey_id)
     if passkey is None or passkey.user_id != session.user_id:

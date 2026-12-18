@@ -441,6 +441,27 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     assert nodes[grid["id"]]["second_source"] is True
 
 
+async def test_numbers_past_the_databases_range_are_refused(client, site) -> None:
+    huge = 10**30
+    panel = await site.panel()
+    row = await site.row(panel["id"])
+    template = {"name": "S", "default_template_id": huge}
+    for method, path, body, field in (
+        ("POST", f"/api/sites/{site.site_id}/panels", {"name": "P", "position": huge}, "position"),
+        ("PUT", f"/api/panels/{panel['id']}", {"name": "P", "position": 2**63}, "position"),
+        ("POST", f"/api/panels/{panel['id']}/rows", {"modules": 3, "position": huge}, "position"),
+        ("PUT", f"/api/rows/{row['id']}", {"modules": 12, "position": huge}, "position"),
+        ("POST", "/api/sites", template, "default_template_id"),
+        ("PUT", f"/api/sites/{site.site_id}", template, "default_template_id"),
+    ):  # fmt: skip
+        response = await client.request(method, path, json=body)
+        assert response.status_code == 422, (method, path)
+        assert [e["loc"] for e in response.json()["detail"]] == [["body", field]], (method, path)
+    response = await client.get(f"/api/sites/{site.site_id}/changes", params={"before": huge})
+    assert response.status_code == 422
+    assert [e["loc"] for e in response.json()["detail"]] == [["query", "before"]]
+
+
 async def test_an_rcd_added_left_of_the_others_takes_the_first_colour(client, site) -> None:
     row = await site.row((await site.panel())["id"], 18)
     rcds = [(await site.device(row["id"], p, "rcd", span=2))["id"] for p in (4, 8, 12)]

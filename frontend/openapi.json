@@ -1034,6 +1034,7 @@
           "position": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -1162,6 +1163,7 @@
           "position": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -1395,6 +1397,8 @@
           "default_template_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2034,6 +2038,8 @@
             "name": "passkey_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Passkey Id",
               "type": "integer"
             }
@@ -2096,6 +2102,8 @@
             "name": "session_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Session Id",
               "type": "integer"
             }
@@ -2132,6 +2140,8 @@
             "name": "device_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Device Id",
               "type": "integer"
             }
@@ -2166,6 +2176,8 @@
             "name": "device_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Device Id",
               "type": "integer"
             }
@@ -2251,6 +2263,8 @@
             "name": "node_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Node Id",
               "type": "integer"
             }
@@ -2285,6 +2299,8 @@
             "name": "node_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Node Id",
               "type": "integer"
             }
@@ -2338,6 +2354,8 @@
             "name": "panel_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Panel Id",
               "type": "integer"
             }
@@ -2372,6 +2390,8 @@
             "name": "panel_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Panel Id",
               "type": "integer"
             }
@@ -2425,6 +2445,8 @@
             "name": "panel_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Panel Id",
               "type": "integer"
             }
@@ -2478,6 +2500,8 @@
             "name": "row_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Row Id",
               "type": "integer"
             }
@@ -2512,6 +2536,8 @@
             "name": "row_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Row Id",
               "type": "integer"
             }
@@ -2693,6 +2719,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -2727,6 +2755,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -2768,6 +2798,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -2821,6 +2853,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -2833,6 +2867,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -2898,6 +2934,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -2951,6 +2989,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -3004,6 +3044,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -3057,6 +3099,8 @@
             "name": "site_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Site Id",
               "type": "integer"
             }
@@ -3170,6 +3214,8 @@
             "name": "template_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Template Id",
               "type": "integer"
             }
@@ -3204,6 +3250,8 @@
             "name": "template_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Template Id",
               "type": "integer"
             }

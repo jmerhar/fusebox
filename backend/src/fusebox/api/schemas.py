@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from ..models import DEFAULT_PHASE_NAMES
 
+#: The largest id or position the API takes: well inside the integers SQLite stores, so a
+#: number past it is refused as invalid instead of failing when it is bound.
+MAX_INT = 2**31 - 1
+
 
 class Out(BaseModel):
     """A response read straight from a table's row."""
@@ -111,7 +115,7 @@ class SiteIn(BaseModel):
     show_details: bool = True
     show_phase: bool = True
     show_rating: bool = True
-    default_template_id: int | None = None
+    default_template_id: int | None = Field(None, ge=1, le=MAX_INT)
 
     @field_validator("name")
     @classmethod
@@ -139,7 +143,7 @@ class PanelIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
-    position: int | None = Field(None, ge=0)
+    position: int | None = Field(None, ge=0, le=MAX_INT)
     module_width_mm: float = Field(17.5, gt=0, le=100)
     numbering: Numbering = "sequential"
 
@@ -154,7 +158,7 @@ class RowIn(BaseModel):
     """A row, as made or changed."""
 
     #: Where it goes among the panel's rows; None puts a new one last and leaves one in place.
-    position: int | None = Field(None, ge=0)
+    position: int | None = Field(None, ge=0, le=MAX_INT)
     modules: int = Field(ge=1, le=200)
     label_height_mm: float = Field(57.0, gt=0, le=300)
     print: bool = True

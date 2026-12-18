@@ -5,7 +5,7 @@ from fastapi import APIRouter, status
 from ...history import Recorder, snapshot
 from ...models import Panel, Row
 from ...validation import check_row
-from ..deps import DbDep, UserDep
+from ..deps import DbDep, PathId, UserDep
 from ..editing import after_last, apply, load, load_holding, remove
 from ..schemas import PanelDetail, PanelIn, RowIn, RowOut
 from ..views import panel_detail
@@ -14,7 +14,7 @@ router = APIRouter(tags=["panels"])
 
 
 @router.post("/sites/{site_id}/panels", status_code=status.HTTP_201_CREATED)
-async def create_panel(site_id: int, body: PanelIn, user: UserDep, db: DbDep) -> PanelDetail:
+async def create_panel(site_id: PathId, body: PanelIn, user: UserDep, db: DbDep) -> PanelDetail:
     """Add a panel to a site, last unless a position is given."""
     state = await load(db, site_id)
     panel = Panel(site_id=site_id)
@@ -32,7 +32,7 @@ async def create_panel(site_id: int, body: PanelIn, user: UserDep, db: DbDep) ->
 
 
 @router.put("/panels/{panel_id}")
-async def update_panel(panel_id: int, body: PanelIn, user: UserDep, db: DbDep) -> PanelDetail:
+async def update_panel(panel_id: PathId, body: PanelIn, user: UserDep, db: DbDep) -> PanelDetail:
     """Change a panel: its name, place among the site's panels, module width or numbering."""
     state, panel = await load_holding(db, Panel, panel_id)
     before = snapshot(panel)
@@ -43,7 +43,7 @@ async def update_panel(panel_id: int, body: PanelIn, user: UserDep, db: DbDep) -
 
 
 @router.delete("/panels/{panel_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_panel(panel_id: int, user: UserDep, db: DbDep) -> None:
+async def delete_panel(panel_id: PathId, user: UserDep, db: DbDep) -> None:
     """Delete a panel with its rows and the devices on them; whatever else they fed loses its
     supply."""
     state, panel = await load_holding(db, Panel, panel_id)
@@ -60,7 +60,7 @@ async def delete_panel(panel_id: int, user: UserDep, db: DbDep) -> None:
 
 
 @router.post("/panels/{panel_id}/rows", status_code=status.HTTP_201_CREATED)
-async def create_row(panel_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
+async def create_row(panel_id: PathId, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
     """Add a row to a panel, under the others unless a position is given."""
     state, panel = await load_holding(db, Panel, panel_id)
     row = Row(panel_id=panel.id)
@@ -77,7 +77,7 @@ async def create_row(panel_id: int, body: RowIn, user: UserDep, db: DbDep) -> Ro
 
 
 @router.put("/rows/{row_id}")
-async def update_row(row_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
+async def update_row(row_id: PathId, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
     """Change a row: its place in the panel, modules, label height, or whether it prints.
 
     It cannot shrink past a device on it: 422 ``device_outside_row``.
@@ -92,7 +92,7 @@ async def update_row(row_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowO
 
 
 @router.delete("/rows/{row_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_row(row_id: int, user: UserDep, db: DbDep) -> None:
+async def delete_row(row_id: PathId, user: UserDep, db: DbDep) -> None:
     """Delete a row and the devices on it; whatever else they fed loses its supply."""
     state, row = await load_holding(db, Row, row_id)
     recorder = Recorder(db, user, state.site)

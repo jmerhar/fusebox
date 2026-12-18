@@ -7,9 +7,9 @@ from ...history import NothingToUndo, Recorder, snapshot, undo
 from ...models import Change, Site, StickerTemplate, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
-from ..deps import DbDep, UserDep, get_or_404
+from ..deps import DbDep, PathId, UserDep, get_or_404
 from ..editing import apply, load, lock
-from ..schemas import ChangeOut, SiteDetail, SiteIn, SiteOut
+from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut
 from ..views import site_detail
 
 router = APIRouter(tags=["sites"])
@@ -44,13 +44,13 @@ async def create_site(body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
 
 
 @router.get("/sites/{site_id}")
-async def get_site(site_id: int, db: DbDep) -> SiteDetail:
+async def get_site(site_id: PathId, db: DbDep) -> SiteDetail:
     """The whole site, with every derived value, for the editor."""
     return site_detail(await load_site(db, await get_or_404(db, Site, site_id)))
 
 
 @router.put("/sites/{site_id}")
-async def update_site(site_id: int, body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
+async def update_site(site_id: PathId, body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
     """Change a site's settings.
 
     Renaming a phase renames it, by its place among the three, on every device and in every
@@ -69,16 +69,18 @@ async def update_site(site_id: int, body: SiteIn, user: UserDep, db: DbDep) -> S
 
 
 @router.delete("/sites/{site_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_site(site_id: int, db: DbDep) -> None:
+async def delete_site(site_id: PathId, db: DbDep) -> None:
     """Delete a site with everything in it and its history. This cannot be undone."""
     await db.delete(await get_or_404(db, Site, site_id))
 
 
 @router.get("/sites/{site_id}/changes")
 async def list_changes(
-    site_id: int,
+    site_id: PathId,
     db: DbDep,
-    before: int | None = Query(None, description="Only changes older than this change's id."),
+    before: int | None = Query(
+        None, ge=1, le=MAX_INT, description="Only changes older than this change's id."
+    ),
     limit: int = Query(50, ge=1, le=200),
 ) -> list[ChangeOut]:
     """A site's changes, newest first, a page at a time: pass the last one's id as ``before``
@@ -101,7 +103,7 @@ async def list_changes(
 
 
 @router.post("/sites/{site_id}/undo")
-async def undo_change(site_id: int, db: DbDep) -> list[ChangeOut]:
+async def undo_change(site_id: PathId, db: DbDep) -> list[ChangeOut]:
     """Revert the site's newest change not yet undone: everything one request changed.
 
     The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
