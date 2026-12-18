@@ -8,8 +8,9 @@
   import type { Device } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { ranges } from "../lib/format";
-  import { DEVICE_KINDS, deviceTitle } from "../lib/words";
+  import { DEVICE_KINDS, NODE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
   import DeviceForm from "./DeviceForm.svelte";
+  import NodeForm from "./NodeForm.svelte";
   import PanelForm from "./PanelForm.svelte";
   import RowForm from "./RowForm.svelte";
   import SlotForm from "./SlotForm.svelte";
@@ -22,6 +23,7 @@
     selection?.kind === "row" ? editor.row(selection.id) : selection?.kind === "slot" ? editor.row(selection.rowId) : undefined,
   );
   const panel = $derived(selection?.kind === "panel" ? editor.panel(selection.id) : undefined);
+  const node = $derived(selection?.kind === "node" ? editor.node(selection.id) : undefined);
 
   /** Where a device sits: its panel, row and modules. */
   function place(device: Device): string {
@@ -31,11 +33,11 @@
     return `${where.panel.name}, row ${where.index + 1}, ${modules}`;
   }
 
-  /** What protects a device, in words. */
-  function protectedBy(device: Device): string {
-    if (device.protecting_device_id === null) return "No RCD";
-    if (device.protecting_device_id === device.id) return "Itself";
-    return deviceTitle(editor.device(device.protecting_device_id)!);
+  /** What protects a device or node, in words. */
+  function protectedBy(record: { id: number; protecting_device_id: number | null }, kind: "device" | "node"): string {
+    if (record.protecting_device_id === null) return "No RCD";
+    if (kind === "device" && record.protecting_device_id === record.id) return "Itself";
+    return deviceTitle(editor.device(record.protecting_device_id)!);
   }
 
   /** The labels of what an RCD or RCBO protects, as a short list. */
@@ -53,7 +55,7 @@
       <dt>Protected by</dt>
       <dd>
         <span class="swatch" style:background={device.group_colour ?? "transparent"} aria-hidden="true"></span>
-        {protectedBy(device)}
+        {protectedBy(device, "device")}
       </dd>
       {#if device.protects.length > 0}
         <dt>Protects</dt>
@@ -79,7 +81,25 @@
   {:else if panel}
     <h2>Panel {panel.name}</h2>
     {#key panel.id}<PanelForm {editor} {panel} />{/key}
+  {:else if node}
+    <h2>{nodeTitle(node)}</h2>
+    <dl class="facts">
+      <dt>Kind</dt>
+      <dd>{NODE_KINDS[node.kind]}</dd>
+      <dt>Protected by</dt>
+      <dd>
+        <span class="swatch" style:background={node.group_colour ?? "transparent"} aria-hidden="true"></span>
+        {protectedBy(node, "node")}
+      </dd>
+    </dl>
+    {#if node.backed_up || node.second_source}
+      <p class="chips">
+        {#if node.backed_up}<span class="tag accent">Backed up</span>{/if}
+        {#if node.second_source}<span class="tag warn">Second power source behind it</span>{/if}
+      </p>
+    {/if}
+    {#key node.id}<NodeForm {editor} {node} />{/key}
   {:else}
-    <p class="muted">Select a label, a row, a panel or a free module in the drawing to see it here.</p>
+    <p class="muted">Select a label, a row, a panel or a free module in the drawing, or supply equipment, to see it here.</p>
   {/if}
 </aside>

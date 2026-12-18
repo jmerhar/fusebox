@@ -5,8 +5,20 @@
  * numbering themselves.
  */
 
-import { ApiError, type Api, type Device, type DeviceIn, type Panel, type PanelIn, type Row, type RowIn, type SiteDetail } from "./api";
-import { deviceBody, forKind, panelBody, rowBody } from "./bodies";
+import {
+  ApiError,
+  type Api,
+  type Device,
+  type DeviceIn,
+  type NodeIn,
+  type Panel,
+  type PanelIn,
+  type Row,
+  type RowIn,
+  type SiteDetail,
+  type SupplyNode,
+} from "./api";
+import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
 import { errorMessage } from "./errors";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
@@ -149,6 +161,23 @@ export class SiteEditor {
     await this.run(() => this.api.deleteDevice(device.id));
   }
 
+  /** Add supply equipment, and select it; answers whether it was added. */
+  async addNode(body: NodeIn): Promise<boolean> {
+    const node = await this.run(() => this.api.createNode(this.id, body));
+    if (node) this.select({ kind: "node", id: node.id });
+    return node !== undefined;
+  }
+
+  /** Change supply equipment: its stored fields with `changes` on top. */
+  saveNode(node: SupplyNode, changes: Partial<NodeIn>): Promise<unknown> {
+    return this.run(() => this.api.updateNode(node.id, { ...nodeBody(node), ...changes }));
+  }
+
+  /** Delete supply equipment; what it fed, or what was connected into it, loses its supply. */
+  async removeNode(node: SupplyNode): Promise<void> {
+    await this.run(() => this.api.deleteNode(node.id));
+  }
+
   /** Select something, or nothing. */
   select(selection: Selection): void {
     this.selection = selection;
@@ -162,6 +191,11 @@ export class SiteEditor {
   /** The device with `id`, if the site has it. */
   device(id: number): Device | undefined {
     return this.site?.devices.find((device) => device.id === id);
+  }
+
+  /** The node with `id`, if the site has it. */
+  node(id: number): SupplyNode | undefined {
+    return this.site?.nodes.find((node) => node.id === id);
   }
 
   /** The panel with `id`, if the site has it. */

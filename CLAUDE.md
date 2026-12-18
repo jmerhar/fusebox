@@ -48,8 +48,10 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
-                   PanelForm and SlotForm (a device added at a free module), CircuitTable.svelte
-                   (every device, edited inline)
+                   PanelForm, NodeForm and SlotForm (a device added at a free module),
+                   CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
+                   equipment), SupplySelect.svelte ("fed from", edged in the group's colour)
+                   and PhaseMap.svelte (three selects kept a permutation by lib/phases.ts)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a

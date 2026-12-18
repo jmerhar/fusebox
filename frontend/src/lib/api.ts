@@ -75,4 +75,7 @@ export class Api extends ApiClient {
   createDevice = (siteId: number, body: DeviceIn) => this.request<Device>("POST", `/sites/${siteId}/devices`, body);
   updateDevice = (id: number, body: DeviceIn) => this.request<Device>("PUT", `/devices/${id}`, body);
   deleteDevice = (id: number) => this.request<void>("DELETE", `/devices/${id}`);
+  createNode = (siteId: number, body: NodeIn) => this.request<SupplyNode>("POST", `/sites/${siteId}/nodes`, body);
+  updateNode = (id: number, body: NodeIn) => this.request<SupplyNode>("PUT", `/nodes/${id}`, body);
+  deleteNode = (id: number) => this.request<void>("DELETE", `/nodes/${id}`);
 }

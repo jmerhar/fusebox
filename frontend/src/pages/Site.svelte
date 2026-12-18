@@ -7,9 +7,9 @@
   import CircuitTable from "../components/CircuitTable.svelte";
   import Drawing from "../components/Drawing.svelte";
   import Inspector from "../components/Inspector.svelte";
+  import Nodes from "../components/Nodes.svelte";
   import type { Api } from "../lib/api";
   import { SiteEditor } from "../lib/editor.svelte";
-  import { NODE_KINDS } from "../lib/words";
 
   let { api, id, confirmDelete = (question: string) => confirm(question) }: {
     api: Api;
@@ -48,12 +48,5 @@
     <Inspector {editor} />
   </div>
   <CircuitTable {editor} />
-  {#if site.nodes.length > 0}
-    <h2>Supply</h2>
-    <ul class="list">
-      {#each site.nodes as node (node.id)}
-        <li><span class="what">{node.name || NODE_KINDS[node.kind]}{#if node.name}<small>{NODE_KINDS[node.kind]}</small>{/if}</span></li>
-      {/each}
-    </ul>
-  {/if}
+  <Nodes {editor} />
 {/if}

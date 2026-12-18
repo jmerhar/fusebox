@@ -45,7 +45,7 @@ describe("Site drawing", () => {
     expect(within(shed).getByText("No rows yet.")).toBeInTheDocument();
     expect(screen.getByText(/^Hall: a second power source is behind this panel/)).toBeInTheDocument();
     expect(screen.queryByText(/^Shed: a second power source/)).not.toBeInTheDocument();
-    expect(screen.getByText("Box")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Supply equipment" })).getByRole("button", { name: "Box" })).toBeInTheDocument();
   });
 
   it("selects a label, a row, a panel or a free module, and shows it in the inspector", async () => {
@@ -102,7 +102,7 @@ describe("Site drawing", () => {
   it("says when a site is empty", async () => {
     await open({ ...SITE_DETAIL, panels: [], devices: [], nodes: [] });
     expect(screen.getByText("No panels yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Supply" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^None yet: add the grid connection/)).toBeInTheDocument();
   });
 
   it("says when the site is not there", async () => {

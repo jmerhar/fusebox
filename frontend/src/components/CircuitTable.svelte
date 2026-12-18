@@ -1,6 +1,6 @@
 <!--
-  Every device across the site in rail order, for changing names, details, kinds, ratings and
-  phases in bulk: each cell is saved the moment it changes. What protects a device, with its
+  Every device across the site in rail order, for changing names, details, kinds, ratings,
+  supplies and phases in bulk: each cell is saved the moment it changes. What protects a device, with its
   group's colour, and its phase in the site's terms are the API's. Selecting a device's number
   selects it in the drawing and the inspector, and the row of the device selected there is
   marked. On a narrow screen each device's cells stack under their headings.
@@ -10,6 +10,7 @@
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { DEVICE_KINDS, deviceTitle } from "../lib/words";
+  import SupplySelect from "./SupplySelect.svelte";
 
   let { editor }: { editor: SiteEditor } = $props();
 
@@ -51,6 +52,7 @@
             <th scope="col">Details</th>
             <th scope="col">Kind</th>
             <th scope="col">Rating</th>
+            <th scope="col">Fed from</th>
             <th scope="col">Protected by</th>
             <th scope="col">Phase</th>
             <th scope="col">Site phase</th>
@@ -103,6 +105,15 @@
                   maxlength="20"
                   aria-label="Rating of {title}"
                   onchange={(event) => save(event, device, { rating: event.currentTarget.value }, device.rating)}
+                />
+              </td>
+              <td data-label="Fed from">
+                <SupplySelect
+                  {editor}
+                  record={device}
+                  self={{ kind: "device", id: device.id }}
+                  label="Supply of {title}"
+                  save={(supply) => editor.saveDevice(device, supply)}
                 />
               </td>
               <td data-label="Protected by">

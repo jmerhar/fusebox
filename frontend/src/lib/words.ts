@@ -32,3 +32,9 @@ export function deviceTitle(device: Device): string {
   const name = device.name !== device.display_label ? device.name : "";
   return [device.display_label, name].filter(Boolean).join(" ") || DEVICE_KINDS[device.kind];
 }
+
+/** The kinds of supply equipment that generate or store power, connected into the supply graph. */
+export const SOURCE_KINDS: readonly SupplyNode["kind"][] = ["inverter", "microinverters", "battery", "generator"];
+
+/** How a node is named: its name, else what kind it is. */
+export const nodeTitle = (node: SupplyNode): string => node.name || NODE_KINDS[node.kind];

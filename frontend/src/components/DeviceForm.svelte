@@ -1,7 +1,8 @@
 <!--
-  The selected device's fields, each saved the moment it changes, and its place on the rails:
-  moved a module at a time, made narrower or wider, or moved to another row. The API refuses an
-  overlap or a device past the rail's end, and the page says so.
+  The selected device's fields, each saved the moment it changes; its place on the rails, moved
+  a module at a time, made narrower or wider, or moved to another row; and its supply, with the
+  phase map of a crossed feed. The API refuses an overlap, a device past the rail's end or a
+  supply that would feed itself, and the page says so.
 -->
 <script lang="ts">
   import type { Device, DeviceIn } from "../lib/api";
@@ -9,6 +10,8 @@
   import { commit, commitChecked } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { DEVICE_KINDS } from "../lib/words";
+  import PhaseMap from "./PhaseMap.svelte";
+  import SupplySelect from "./SupplySelect.svelte";
 
   let { editor, device }: { editor: SiteEditor; device: Device } = $props();
 
@@ -76,6 +79,28 @@
       />
     </label>
   </div>
+</fieldset>
+
+<fieldset>
+  <legend>Supply</legend>
+  <label
+    >Fed from
+    <SupplySelect
+      {editor}
+      record={device}
+      self={{ kind: "device", id: device.id }}
+      label="Fed from"
+      save={(supply) => editor.saveDevice(device, supply)}
+    />
+  </label>
+  {#if device.supply_device_id !== null || device.supply_node_id !== null}
+    <PhaseMap
+      names={site.phase_names}
+      map={device.supply_phase_map}
+      disabled={editor.busy}
+      save={(map) => editor.saveDevice(device, { supply_phase_map: map })}
+    />
+  {/if}
 </fieldset>
 
 <label

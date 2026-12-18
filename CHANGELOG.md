@@ -30,6 +30,11 @@
   in place, with what protects each one in its group's colour and its phase in the site's
   terms; selecting in the table, the drawing or the inspector selects in all three, and on a
   phone each circuit's cells stack.
+- Supplies: what each device or piece of supply equipment is fed from (a source: connected
+  into), chosen from every device and node of the site in the inspector or the table, the
+  choice edged in the colour of the RCD protecting it; the phase map of a feed wired with its
+  phases crossed, as three selects that always name each phase once; and the supply equipment
+  listed, added, edited and removed.
 
 ### Fixed
 

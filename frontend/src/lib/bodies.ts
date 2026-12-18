@@ -3,7 +3,14 @@
  * the record's stored fields with the change on top, never its derived values.
  */
 
-import type { Device, DeviceIn, Panel, PanelIn, Row, RowIn } from "./api";
+import type { Device, DeviceIn, NodeIn, Panel, PanelIn, Row, RowIn, SupplyNode } from "./api";
+
+/** What a device or node is fed from, and how its phases are crossed on the way. */
+export interface SupplyIn {
+  supply_device_id: number | null;
+  supply_node_id: number | null;
+  supply_phase_map: Record<string, string> | null;
+}
 
 /** The kinds that take an RCD's fields: sensitivity, RCD type and their group's colour. */
 export const RESIDUAL_KINDS: readonly Device["kind"][] = ["rcd", "rcbo"];
@@ -50,6 +57,18 @@ export function forKind(body: DeviceIn): DeviceIn {
     spd_type: surge ? body.spd_type : null,
     spd_config: surge ? body.spd_config : null,
     spd_signalling: surge ? body.spd_signalling : false,
+  };
+}
+
+/** A node's stored fields, as its PUT body. */
+export function nodeBody(node: SupplyNode): NodeIn {
+  return {
+    kind: node.kind,
+    name: node.name,
+    details: node.details,
+    supply_device_id: node.supply_device_id,
+    supply_node_id: node.supply_node_id,
+    supply_phase_map: node.supply_phase_map,
   };
 }
 
