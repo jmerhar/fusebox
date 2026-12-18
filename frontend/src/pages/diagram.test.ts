@@ -195,7 +195,8 @@ describe("Diagram", () => {
 
     await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
     expect(pageRules()).toEqual(["@page { size: A4 portrait; margin: 10mm; }"]);
-    expect(document.querySelector(".print-only .sheet")!.getAttribute("style")).toContain("width: 190mm");
+    // The sheet is the page inside its margins, less a millimetre against rounding onto another.
+    expect(document.querySelector(".print-only .sheet")!.getAttribute("style")).toBe("width: 190mm; height: 276mm;");
     expect(document.querySelector(".print-only .list-sheet")).toHaveTextContent("Generator");
 
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));

@@ -22,6 +22,7 @@ import {
   deviceText,
   fit,
   nodeText,
+  printFooter,
   printPlan,
   refKey,
   textWidth,
@@ -317,11 +318,23 @@ group("printing", () => {
     }
   });
 
+  it("keeps room under the drawing for the footer as it wraps at the page's width", () => {
+    // Measured in Chrome with the longest site name and phase names: 25 mm on A4 portrait's
+    // 190 mm, 19 mm on the 277 mm and 400 mm of the others, with 2 mm to spare.
+    expect(PRINT_FOOTER).toEqual({ narrow: 27, wide: 21 });
+    expect(printFooter(190)).toBe(PRINT_FOOTER.narrow);
+    expect(printFooter(277)).toBe(PRINT_FOOTER.wide);
+    expect(printFooter(400)).toBe(PRINT_FOOTER.wide);
+    const portrait = printPlan({ ...DIAGRAM, width: 500, height: 1100 }, "A4");
+    expect(portrait).toMatchObject({ size: "A4 portrait", footer: PRINT_FOOTER.narrow, height: 297 - 2 * PRINT_MARGIN - PRINT_FOOTER.narrow });
+  });
+
   it("prints a diagram that fits on one page, no larger than the largest scale", () => {
     const plan = printPlan({ ...DIAGRAM, width: 700, height: 600 }, "A4");
     expect(plan.size).toBe("A4 landscape");
     expect(plan.pages).toEqual([{ x: 0, y: 0, width: 700, height: 600 }]);
-    expect(plan.scale).toBeCloseTo((210 - 2 * PRINT_MARGIN - PRINT_FOOTER) / 600);
+    expect(plan.footer).toBe(PRINT_FOOTER.wide);
+    expect(plan.scale).toBeCloseTo((210 - 2 * PRINT_MARGIN - PRINT_FOOTER.wide) / 600);
     expect(plan.width).toBe(297 - 2 * PRINT_MARGIN);
     const small = printPlan({ ...DIAGRAM, width: 100, height: 100 }, "A3");
     expect(small.scale).toBe(MAX_SCALE);
@@ -344,7 +357,7 @@ group("printing", () => {
     const [portrait, landscape] = (["portrait", "landscape"] as const).map((turn) => {
       const [pageWidth, pageHeight] = turn === "portrait" ? [210, 297] : [297, 210];
       const across = Math.ceil(tallSplit.width / ((pageWidth - 2 * PRINT_MARGIN) / MIN_SCALE));
-      return across * Math.ceil(tallSplit.height / ((pageHeight - 2 * PRINT_MARGIN - PRINT_FOOTER) / MIN_SCALE));
+      return across * Math.ceil(tallSplit.height / ((pageHeight - 2 * PRINT_MARGIN - printFooter(pageWidth - 2 * PRINT_MARGIN)) / MIN_SCALE));
     });
     expect([portrait, landscape]).toEqual([3, 4]);
     expect(printPlan(tallSplit, "A4")).toMatchObject({ size: "A4 portrait", scale: MIN_SCALE });

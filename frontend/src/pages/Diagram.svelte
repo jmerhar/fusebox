@@ -11,7 +11,6 @@
   import {
     LIVE_MARK,
     LIVE_MEANING,
-    PRINT_FOOTER,
     PRINT_MARGIN,
     SOURCES_NOTE,
     branchText,
@@ -187,10 +186,10 @@
     {#if printing}
       <div class="print-only">
         {#each diagram.boxes.length > 0 ? plan.pages : [] as page, index (index)}
-          <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + PRINT_FOOTER - 1}mm">
+          <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + plan.footer - 1}mm">
             <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
             <footer>
-              <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+              <p class="caption"><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
               {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
               {@render legend(site.phase_names)}
             </footer>
@@ -387,8 +386,19 @@
       line-height: 1.3;
     }
 
+    /* The drawing keeps its printed size; the footer has the room below it. */
+    .sheet :global(svg.wiring) {
+      flex-shrink: 0;
+    }
+
     .sheet footer p {
       margin: 1mm 0 0.5mm;
+    }
+
+    .sheet footer .caption {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .sources-note {

@@ -350,21 +350,29 @@ export function crop(diagram: Diagram, view: DiagramRect): Diagram {
 /** The paper the diagram prints on: its long and short sides in millimetres. */
 export const PAPER = { A4: [297, 210], A3: [420, 297] } as const;
 export type Paper = keyof typeof PAPER;
-/** The printed page's margin, and the room kept under the drawing for its caption and legend, in mm. */
+/** The printed page's margin, in mm. */
 export const PRINT_MARGIN = 10;
-export const PRINT_FOOTER = 14;
+/** The room kept under the drawing for its caption, warning and legend, in mm: more on a narrow
+ * page, where the legend wraps onto more lines. The longest site name and phase names measured
+ * in Chrome take 25 mm at 190 mm wide and 19 mm at 277 mm or wider, and these leave 2 mm over. */
+export const PRINT_FOOTER = { narrow: 27, wide: 21 } as const;
+
+/** The room kept under the drawing on a page whose printable width is `width` mm. */
+export const printFooter = (width: number): number => (width < 250 ? PRINT_FOOTER.narrow : PRINT_FOOTER.wide);
 /** The smallest and largest print scale, in millimetres per CSS pixel: at the smallest, the
  * smallest text in a box prints at about 5 pt. */
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 0.3;
 
 /** How the diagram prints on a paper size: the page's size and orientation for `@page`, the
- * scale, the area each page draws in (mm), and the part of the drawing each page shows. */
+ * scale, the area each page draws in and the room under it for the footer (mm), and the part of
+ * the drawing each page shows. */
 export interface PrintPlan {
   size: string;
   scale: number;
   width: number;
   height: number;
+  footer: number;
   pages: DiagramRect[];
 }
 
@@ -402,11 +410,12 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
   const plans = (["landscape", "portrait"] as const).map((orientation): PrintPlan => {
     const [pageWidth, pageHeight] = orientation === "landscape" ? [long, short] : [short, long];
     const width = pageWidth - 2 * PRINT_MARGIN;
-    const height = pageHeight - 2 * PRINT_MARGIN - PRINT_FOOTER;
+    const footer = printFooter(width);
+    const height = pageHeight - 2 * PRINT_MARGIN - footer;
     const size = `${paper} ${orientation}`;
     const whole = Math.min(width / diagram.width, height / diagram.height);
     if (whole >= MIN_SCALE) {
-      return { size, scale: Math.min(whole, MAX_SCALE), width, height, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
+      return { size, scale: Math.min(whole, MAX_SCALE), width, height, footer, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
     }
     // Boxes and phase labels are cut only where no cut between them will do: the layout puts
     // every box's top on one grid, which leaves room to cut across between any two rows of it.
@@ -430,7 +439,7 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
         }
       }
     }
-    return { size, scale: MIN_SCALE, width, height, pages };
+    return { size, scale: MIN_SCALE, width, height, footer, pages };
   });
   const [landscape, portrait] = plans as [PrintPlan, PrintPlan];
   if (portrait.pages.length !== landscape.pages.length) return portrait.pages.length < landscape.pages.length ? portrait : landscape;
