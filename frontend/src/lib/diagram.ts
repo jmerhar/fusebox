@@ -495,7 +495,7 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
     const height = pageHeight - 2 * PRINT_MARGIN - footer;
     const size = `${paper} ${orientation}`;
     const whole = Math.min(width / diagram.width, height / diagram.height);
-    if (whole >= SHRINK_SCALE) {
+    if (whole >= MIN_SCALE) {
       const pages = [{ x: 0, y: 0, width: diagram.width, height: diagram.height, row: 1, column: 1 }];
       return { size, scale: Math.min(whole, MAX_SCALE), width, height, footer, rows: 1, columns: 1, pages };
     }

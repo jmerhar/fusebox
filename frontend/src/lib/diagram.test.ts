@@ -454,6 +454,14 @@ group("printing", () => {
     for (const page of narrowed.pages) expect(page.width * narrowed.scale).toBeLessThanOrEqual(narrowed.width + 1e-9);
   });
 
+  it("shrinks a diagram a little too wide for one page onto it whole", () => {
+    // A4 landscape draws 277 mm across: 1460 pixels take 0.19 mm a pixel, under the smallest scale.
+    const far = { ...DIAGRAM.boxes[0]!, ref: { type: "node" as const, id: 99 }, rect: { ...DIAGRAM.boxes[0]!.rect, x: 1260 } };
+    const plan = printPlan({ ...DIAGRAM, width: 1460, height: 600, boxes: [...DIAGRAM.boxes, far] }, "A4");
+    expect(plan).toMatchObject({ size: "A4 landscape", rows: 1, columns: 1, pages: [{ x: 0, y: 0, width: 1460, height: 600 }] });
+    expect(plan.scale).toBeCloseTo(277 / 1460);
+  });
+
   it("prints on US Letter too", () => {
     expect(printPlan({ ...DIAGRAM, width: 700, height: 600 }, "Letter")).toMatchObject({ size: "Letter landscape", width: 279.4 - 2 * PRINT_MARGIN });
   });
