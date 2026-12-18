@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from ..models import DEFAULT_PHASE_NAMES
+from ..validation import MAX_PANELS, MAX_ROWS
 
 #: The largest id or position the API takes: well inside the integers SQLite stores, so a
 #: number past it is refused as invalid instead of failing when it is bound.
@@ -220,7 +221,7 @@ class RowIn(RowFields):
 class OrderIn(In):
     """A new order for a site's panels or a panel's rows: each of their ids once, first to last."""
 
-    ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(max_length=1000)
+    ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(max_length=max(MAX_PANELS, MAX_ROWS))
 
 
 class RowOut(Out):

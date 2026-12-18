@@ -362,7 +362,7 @@ export interface paths {
         /**
          * Create Row
          * @description Add a row to a panel, under the others unless a position is given, which moves the rows
-         *     from there on down one.
+         *     from there on down one; ``too_many_rows`` when the panel holds as many as a panel can.
          */
         post: operations["create_row_api_panels__panel_id__rows_post"];
         delete?: never;
@@ -665,7 +665,7 @@ export interface paths {
         /**
          * Create Panel
          * @description Add a panel to a site, last unless a position is given, which moves the panels from
-         *     there on down one.
+         *     there on down one; ``too_many_panels`` when the site holds as many as a site can.
          */
         post: operations["create_panel_api_sites__site_id__panels_post"];
         delete?: never;

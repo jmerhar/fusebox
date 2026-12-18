@@ -20,6 +20,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from ..validation import MAX_PANELS, MAX_ROWS
 from .schemas import (
     DeviceFields,
     In,
@@ -77,7 +78,7 @@ class RowDocument(RowFields, Strict):
 class PanelDocument(PanelFields, Strict):
     """A panel, with its rows from top to bottom."""
 
-    rows: list[RowDocument] = Field(default_factory=list, max_length=50)
+    rows: list[RowDocument] = Field(default_factory=list, max_length=MAX_ROWS)
 
 
 class NodeDocument(Supplied, NodeFields, Keyed):
@@ -102,7 +103,7 @@ class SiteDocument(Strict):
     format: Literal["fusebox-site"]
     version: Literal[1]
     site: SiteSettingsDocument
-    panels: list[PanelDocument] = Field(default_factory=list, max_length=100)
+    panels: list[PanelDocument] = Field(default_factory=list, max_length=MAX_PANELS)
     #: As many as a site holds (``validation.MAX_NODES``), which the import checks.
     nodes: list[NodeDocument] = Field(default_factory=list)
 

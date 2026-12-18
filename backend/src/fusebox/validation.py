@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from .models import Device, Node, Row
+from .models import Device, Node, Panel, Row
 from .state import SiteState
 from .topology import PROTECTIVE_KINDS, THREE_PHASE, Ref, Topology
 
@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 #: The most devices and the most supply nodes a site holds, each far more than a house has.
 MAX_DEVICES = 2000
 MAX_NODES = 200
+#: The most panels a site holds, and the most rows a panel holds.
+MAX_PANELS = 100
+MAX_ROWS = 50
 
 #: Fields that only some kinds of device carry, and those kinds.
 KIND_FIELDS: dict[str, frozenset[str]] = {
@@ -80,9 +83,16 @@ class Lookup:
         return self.state.topology()
 
 
-def check_room(state: SiteState, model: type[Device | Node]) -> None:
-    """The site has room for one more device (``too_many_devices``) or node
+def check_room(
+    state: SiteState, model: type[Panel | Row | Device | Node], panel_id: int | None = None
+) -> None:
+    """The site has room for one more panel (``too_many_panels``), row in the panel
+    ``panel_id`` (``too_many_rows``), device (``too_many_devices``) or node
     (``too_many_nodes``)."""
+    if model is Panel and len(state.panels) >= MAX_PANELS:
+        raise Invalid("too_many_panels")
+    if model is Row and panel_id is not None and len(state.panel_rows(panel_id)) >= MAX_ROWS:
+        raise Invalid("too_many_rows")
     if model is Device and len(state.devices) >= MAX_DEVICES:
         raise Invalid("too_many_devices")
     if model is Node and len(state.nodes) >= MAX_NODES:

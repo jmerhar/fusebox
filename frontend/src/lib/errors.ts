@@ -4,11 +4,14 @@ import { ApiError, Refusal, type Path } from "./api";
 import { fieldPlace } from "./places";
 
 /**
- * The most devices, and the most pieces of supply equipment, a site holds: the backend's
- * `validation.MAX_DEVICES` and `MAX_NODES`, which its test_refusals.py holds these to.
+ * The most devices, pieces of supply equipment and panels a site holds, and rows a panel holds:
+ * the backend's `validation.MAX_DEVICES`, `MAX_NODES`, `MAX_PANELS` and `MAX_ROWS`, which its
+ * test_refusals.py holds these to.
  */
 export const MAX_DEVICES = 2000;
 export const MAX_NODES = 200;
+export const MAX_PANELS = 100;
+export const MAX_ROWS = 50;
 
 /**
  * The sentence for each of the API's refusal codes; the backend's test_refusals.py checks that
@@ -46,6 +49,8 @@ const BY_CODE: Record<string, string> = {
   field_not_for_kind: "That kind of device does not take some of those details.",
   too_many_devices: `A site holds at most ${MAX_DEVICES} devices.`,
   too_many_nodes: `A site holds at most ${MAX_NODES} pieces of supply equipment.`,
+  too_many_panels: `A site holds at most ${MAX_PANELS} panels.`,
+  too_many_rows: `A panel holds at most ${MAX_ROWS} rows.`,
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
   prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",

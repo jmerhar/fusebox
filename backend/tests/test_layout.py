@@ -818,3 +818,30 @@ async def test_an_empty_phase_map_or_snapshot_is_stored_as_null(client, site, ap
         unmapped = select(func.count()).where(Device.supply_phase_map.is_(None))
         assert await db.scalar(unmapped) == 1
         assert await db.scalar(select(func.count()).where(Change.before.is_(None))) == 4
+
+
+async def test_a_site_holds_as_many_panels_and_a_panel_as_many_rows_as_they_can(
+    client, site, monkeypatch
+) -> None:
+    monkeypatch.setattr(validation, "MAX_PANELS", 2)
+    monkeypatch.setattr(validation, "MAX_ROWS", 1)
+    first = await site.panel()
+    await site.row(first["id"])
+    second = await site.panel()
+    full = await site.at()
+    panels = f"/api/sites/{site.site_id}/panels"
+    await refused(client.post(panels, json={"name": "P"}, params=full), 422, "too_many_panels")
+    rows = f"/api/panels/{first['id']}/rows"
+    await refused(client.post(rows, json={"modules": 12}, params=full), 422, "too_many_rows")
+    # Each panel counts its own rows.
+    await site.row(second["id"])
+
+
+async def test_a_site_at_every_limit_exports(client, user) -> None:
+    panels = [{"name": f"P{p}"} for p in range(validation.MAX_PANELS)]
+    panels[0]["rows"] = [{"modules": 1}] * validation.MAX_ROWS
+    document = {"format": "fusebox-site", "version": 1, "site": {"name": "Big"}, "panels": panels}
+    imported = await ok(client.post("/api/sites/import", json=document), 201)
+    exported = await ok(client.get(f"/api/sites/{imported['site']['id']}/export"))
+    assert len(exported["panels"]) == validation.MAX_PANELS
+    assert len(exported["panels"][0]["rows"]) == validation.MAX_ROWS

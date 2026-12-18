@@ -22,12 +22,10 @@ from fusebox.api.schemas import (
 )
 from fusebox.auth import SESSION_COOKIE
 from fusebox.config import Settings
-from fusebox.validation import MAX_DEVICES, MAX_NODES
+from fusebox.validation import MAX_DEVICES, MAX_NODES, MAX_PANELS
 
 BASE_URL = "http://fusebox.test"
 JSON = {"content-type": "application/json"}
-#: The most panels a document holds.
-MAX_PANELS = 100
 
 
 async def test_the_health_check_queries_the_database(client: httpx.AsyncClient) -> None:

@@ -10,7 +10,7 @@ from fastapi import APIRouter, status
 
 from ...history import Recorder, snapshot
 from ...models import Panel, Row
-from ...validation import check_row
+from ...validation import check_room, check_row
 from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep
 from ..editing import apply, arrange, load, load_holding, place, remove, renumber, reorder
 from ..schemas import OrderIn, PanelDetail, PanelIn, PanelOut, RowIn, RowOut
@@ -24,8 +24,9 @@ async def create_panel(
     site_id: PathId, body: PanelIn, revision: Revision, user: UserDep, db: DbDep
 ) -> PanelDetail:
     """Add a panel to a site, last unless a position is given, which moves the panels from
-    there on down one."""
+    there on down one; ``too_many_panels`` when the site holds as many as a site can."""
     state = await load(db, site_id, revision)
+    check_room(state, Panel)
     recorder = Recorder(db, user, state.site)
     panel = Panel(site_id=site_id)
     apply(panel, body, skip={"position"})
@@ -95,8 +96,9 @@ async def create_row(
     panel_id: PathId, body: RowIn, revision: Revision, user: UserDep, db: DbDep
 ) -> RowOut:
     """Add a row to a panel, under the others unless a position is given, which moves the rows
-    from there on down one."""
+    from there on down one; ``too_many_rows`` when the panel holds as many as a panel can."""
     state, panel = await load_holding(db, Panel, panel_id, revision)
+    check_room(state, Row, panel.id)
     recorder = Recorder(db, user, state.site)
     row = Row(panel_id=panel.id)
     apply(row, body, skip={"position"})
