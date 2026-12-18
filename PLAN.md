@@ -15,34 +15,36 @@ by" as free text, and data kept in a file and the browser's storage.
 
 - **Site:** one installation. Its phase names (L1–L3 by default, any three names allowed), its
   default sticker template, the label colour for each RCD group, and its display settings.
-- **Panel:** a board in the site, in order. Its module width in millimetres (17.5 by default),
-  and, when another panel feeds it, the device it is fed from and a **phase map**: which of the
-  feeding panel's phases arrives on each of its own. A sub-panel wired with two phases crossed is
-  then described as it is, and every circuit's phase is worked out in the site's terms.
+- **Panel:** a board in the site, in order: its module width in millimetres (17.5 by default)
+  and how it numbers its circuits.
 - **Row:** a DIN rail in a panel, in order: its number of modules and the height of the label
   zone under it.
 - **Device:** something on a row, at a module position, so many modules wide. A kind (breaker,
-  RCD, RCBO, surge protector, isolator, meter, terminal block, blank), poles, a rating, make and
-  model, a label (the short number or code printed on the sticker), a name, details, and:
-  - **protected by:** a link to the RCD or RCBO upstream, not text. It gives the colour band, the
-    "protects 1–4" line on an RCD, and what an RCD's trip switches off;
-  - **phase:** the busbar phase it sits on, as printed in its panel; the site phase follows from
-    the panel's phase map.
+  RCD, RCBO, surge protector, isolator, meter, terminal block), poles, a rating, make and model,
+  a label (the short number or code printed on the sticker), a name, details, and:
+  - **supply:** the device or supply node it is fed from, and, where a feed crosses phases, a
+    **phase map** saying which of the feeding side's phases arrives on each of its own. A device's
+    physical place and its supply are independent: a main switch can sit in one panel and feed a
+    backup unit that feeds every other panel;
+  - **phase:** the busbar phase it sits on, as printed in its panel.
+
+  The supply links form one graph, and everything else follows from it: the RCD or RCBO that
+  protects a circuit (its colour band, the "protects 1–4" line on an RCD, what an RCD's trip
+  switches off), each circuit's phase in the site's terms through any crossed feed, and what is
+  backed up or has a second power source behind it.
 - **Surge protector (SPD):** a device that protects no circuit downstream and is wired in
   parallel, so it takes no part in the protection links. Its type (1, 2, 1+2 or 3), configuration
   (1+1, 3+1 or 4+0) and whether it has a remote signalling contact are recorded; its sticker and
   the door map say how to read its status window and that a red window means a cartridge to
   replace.
-- **Supply equipment and connections:** what sits outside the panels but carries power to or
-  between them, as nodes: the grid connection and its meter, a main switch, a backup unit, an
-  inverter, microinverters, a battery, a sub-panel's feed cable. Each connection between two
-  nodes, devices or panels records its conductors (3-phase, single-phase), the switch or
-  breaker it runs through, and which terminals it lands on, so the whole path from the meter to
-  every circuit is described, not only the panels.
-- **Power sources and backup outputs:** what generates or stores (solar on an inverter or
-  microinverters, a battery, a generator) and the device it feeds in through, and which panels a
-  backup unit's backup output feeds. Every panel with a second power source behind it gets the
-  warning sticker and a line on the door map without being told.
+- **Supply nodes:** what sits outside the panels but carries power to or between them: the grid
+  connection, its meter, a backup unit, an inverter, microinverters, a battery, a generator. They
+  take part in the supply graph like devices, so the whole path from the grid to every circuit is
+  described, not only the panels.
+- **Power sources and backup units:** nodes that generate or store (an inverter,
+  microinverters, a battery, a generator) are connected into the graph where they feed in, and
+  everything downstream of a backup unit is backed up. Every panel with a second power source
+  behind it gets the warning sticker and a line on the door map without being told.
 - **Numbering:** each panel numbers its circuits (breakers and RCBOs) on its own, either in
   order along its rails or by module position, which is how many enclosures and installers'
   tables number them. RCDs are numbered apart (RCD 1, 2…), and switches, meters and surge
@@ -98,14 +100,15 @@ FastAPI backend over SQLite that serves a Svelte 5 interface, in one container.
 
 1. **Scaffold.** Render the template, remove what fusebox does not use, CI green, the image
    published.
-2. **Model and API.** Sites, panels, rows, devices, templates, the change history; protection
-   links and phase maps validated; the derived values (colour group, site phase, what an RCD
-   protects) computed in one place and tested.
+2. **Model and API.** Sites, panels, rows, devices, supply nodes, templates, the change history;
+   supply links and phase maps validated; the derived values (protecting device, colour group,
+   site phase, what an RCD protects, backed up, second source, numbering) computed in one place
+   and tested.
 3. **Editor.** The scaled panel view and the circuit table, editing rows and devices.
 4. **Printing.** Sticker sheets, the test print and the door map, with the prototype's layout and
    text fitting carried over; templates.
-5. **Wiring diagram.** Supply equipment and connections in the model, and the single-line
-   diagram generated from it, on screen and printed.
-6. **Import.** The prototype's data file and JSON export/import; feeds between panels.
+5. **Wiring diagram.** The single-line diagram generated from the supply graph, on screen and
+   printed.
+6. **Import.** The prototype's data file, and JSON export and import of a whole site.
 7. **First deployment.** On the author's home server, with a real installation imported and
    printed.
