@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..history import Recorder, snapshot
 from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate
 from ..state import SiteState, load_site
+from ..validation import Invalid
 
 
 def not_found() -> HTTPException:
@@ -82,6 +83,24 @@ def apply(record: Base, body: BaseModel, *, skip: Iterable[str] = ()) -> None:
     """Set ``record``'s columns from every field of ``body`` but those in ``skip``."""
     for key, value in body.model_dump(exclude=set(skip)).items():
         setattr(record, key, value)
+
+
+def reorder(
+    recorder: Recorder, entity: str, records: Iterable[Panel | Row], ids: list[int]
+) -> None:
+    """Put ``records`` in the order of ``ids``, numbering their positions from 0, and record
+    each one that moved.
+
+    ``ids`` must name each of ``records`` exactly once: 422 ``bad_order`` otherwise.
+    """
+    by_id = {record.id: record for record in records}
+    if len(ids) != len(by_id) or set(ids) != set(by_id):
+        raise Invalid("bad_order")
+    for position, ident in enumerate(ids):
+        record = by_id[ident]
+        before = snapshot(record)
+        record.position = position
+        recorder.updated(entity, record, before)
 
 
 def after_last(positions: Iterable[int]) -> int:

@@ -32,6 +32,7 @@ const BY_CODE: Record<string, string> = {
   supply_other_site: "That supply is not part of this site.",
   supply_cycle: "That supply would end up feeding itself.",
   row_other_site: "That row is not part of this site.",
+  bad_order: "The order has to name each of them once; reload the page and try again.",
   device_overlap: "That would overlap another device on the rail.",
   device_outside_row: "That would put a device past the end of its rail.",
   field_not_for_kind: "That kind of device does not take some of those details.",

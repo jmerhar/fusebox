@@ -29,12 +29,13 @@ backend/src/fusebox/
     deps.py        Services (built once per process), the request dependencies, get_or_404
     schemas.py     every request and response model; the interface's types come from these
     views.py       a site's records as responses, with their derived values
-    editing.py     what the writing routers share: lock, load, load_holding, apply a body,
-                   after_last, remove()
+    editing.py     what the writing routers share: lock, lock_template, load, load_holding,
+                   apply a body, reorder, after_last, remove()
     cookies.py     issuing and clearing the session cookie
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
-                   (panels and rows), devices.py (devices and nodes), templates.py
+                   (panels and rows, and their order), devices.py (devices and nodes),
+                   templates.py
   __main__.py      `python -m fusebox [--reload]`, through jigkit's serve
 backend/alembic/   migrations, run by jigkit's environment; bin/entrypoint.sh runs them before
                    the app starts. 0001 seeds the Avery L7168 template
@@ -107,7 +108,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `supply_cycle`, `bad_phase_map` (not a permutation of the site's phases, or a map without a
   supply), `bad_phase`, `bad_phase_names`, `device_overlap`, `device_outside_row`,
   `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
-  only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`.
+  only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`,
+  `bad_order` (a new order of panels or rows that does not name each of them once).
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
   `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails
@@ -132,6 +134,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it
   is" on update.
+- **A panel's or row's `position` is a sort key**, ties broken by id, so moving one past a
+  neighbour takes both. `PUT /sites/{id}/panels/order` and `PUT /panels/{id}/rows/order` take
+  every id in the new order and renumber them from 0 in one batch, which undo reverts whole;
+  the editor reorders through them.
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. `PUT /sites/{id}` sends the revision it read and is refused with
   409 `site_changed` when it differs, so a client holding old settings cannot rename phases

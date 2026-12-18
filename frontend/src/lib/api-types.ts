@@ -368,6 +368,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panels/{panel_id}/rows/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Rows
+         * @description Put a panel's rows in a new order, as one change: ``ids`` names each of them once.
+         *
+         *     422 ``bad_order`` when it leaves one out, names one twice, or names one of another panel.
+         */
+        put: operations["order_rows_api_panels__panel_id__rows_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rows/{row_id}": {
         parameters: {
             query?: never;
@@ -552,6 +574,28 @@ export interface paths {
          * @description Add a panel to a site, last unless a position is given.
          */
         post: operations["create_panel_api_sites__site_id__panels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/panels/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Panels
+         * @description Put a site's panels in a new order, as one change: ``ids`` names each of them once.
+         *
+         *     422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.
+         */
+        put: operations["order_panels_api_sites__site_id__panels_order_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -937,6 +981,14 @@ export interface components {
             } | null;
         };
         /**
+         * OrderIn
+         * @description A new order for a site's panels or a panel's rows: each of their ids once, first to last.
+         */
+        OrderIn: {
+            /** Ids */
+            ids: number[];
+        };
+        /**
          * PanelDetail
          * @description A panel with its rows, and whether it needs the second-power-source warning.
          */
@@ -981,6 +1033,27 @@ export interface components {
             numbering: "sequential" | "module";
             /** Position */
             position?: number | null;
+        };
+        /**
+         * PanelOut
+         * @description A panel of a site.
+         */
+        PanelOut: {
+            /** Id */
+            id: number;
+            /** Module Width Mm */
+            module_width_mm: number;
+            /** Name */
+            name: string;
+            /**
+             * Numbering
+             * @enum {string}
+             */
+            numbering: "sequential" | "module";
+            /** Position */
+            position: number;
+            /** Site Id */
+            site_id: number;
         };
         /**
          * PasskeyIn
@@ -1917,6 +1990,41 @@ export interface operations {
             };
         };
     };
+    order_rows_api_panels__panel_id__rows_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                panel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_row_api_rows__row_id__put: {
         parameters: {
             query?: never;
@@ -2309,6 +2417,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PanelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_panels_api_sites__site_id__panels_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelOut"][];
                 };
             };
             /** @description Validation Error */

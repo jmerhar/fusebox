@@ -6,8 +6,8 @@ from ...history import Recorder, snapshot
 from ...models import Panel, Row
 from ...validation import check_row
 from ..deps import DbDep, PathId, UserDep
-from ..editing import after_last, apply, load, load_holding, remove
-from ..schemas import PanelDetail, PanelIn, RowIn, RowOut
+from ..editing import after_last, apply, load, load_holding, remove, reorder
+from ..schemas import OrderIn, PanelDetail, PanelIn, PanelOut, RowIn, RowOut
 from ..views import panel_detail
 
 router = APIRouter(tags=["panels"])
@@ -29,6 +29,18 @@ async def create_panel(site_id: PathId, body: PanelIn, user: UserDep, db: DbDep)
     Recorder(db, user, state.site).created("panel", panel)
     state.panels.append(panel)
     return panel_detail(state, state.topology(), panel)
+
+
+@router.put("/sites/{site_id}/panels/order")
+async def order_panels(site_id: PathId, body: OrderIn, user: UserDep, db: DbDep) -> list[PanelOut]:
+    """Put a site's panels in a new order, as one change: ``ids`` names each of them once.
+
+    422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.
+    """
+    state = await load(db, site_id)
+    reorder(Recorder(db, user, state.site), "panel", state.panels, body.ids)
+    await db.flush()
+    return [PanelOut.model_validate(panel) for panel in sorted(state.panels, key=_place)]
 
 
 @router.put("/panels/{panel_id}")
@@ -76,6 +88,19 @@ async def create_row(panel_id: PathId, body: RowIn, user: UserDep, db: DbDep) ->
     return RowOut.model_validate(row)
 
 
+@router.put("/panels/{panel_id}/rows/order")
+async def order_rows(panel_id: PathId, body: OrderIn, user: UserDep, db: DbDep) -> list[RowOut]:
+    """Put a panel's rows in a new order, as one change: ``ids`` names each of them once.
+
+    422 ``bad_order`` when it leaves one out, names one twice, or names one of another panel.
+    """
+    state, panel = await load_holding(db, Panel, panel_id)
+    rows = state.panel_rows(panel.id)
+    reorder(Recorder(db, user, state.site), "row", rows, body.ids)
+    await db.flush()
+    return [RowOut.model_validate(row) for row in sorted(rows, key=_place)]
+
+
 @router.put("/rows/{row_id}")
 async def update_row(row_id: PathId, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
     """Change a row: its place in the panel, modules, label height, or whether it prints.
@@ -99,3 +124,8 @@ async def delete_row(row_id: PathId, user: UserDep, db: DbDep) -> None:
     await remove(db, state, recorder, state.row_devices(row.id))
     recorder.deleted("row", row)
     await db.delete(row)
+
+
+def _place(record: Panel | Row) -> tuple[int, int]:
+    """Where a panel or row comes among its siblings."""
+    return (record.position, record.id)

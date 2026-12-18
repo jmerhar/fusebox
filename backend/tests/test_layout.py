@@ -166,6 +166,58 @@ class TestPanelsAndRows:
         assert (await site.get())["panels"] == []
 
 
+class TestOrder:
+    async def test_panels_are_put_in_a_new_order_as_one_change(self, client, site) -> None:
+        a, b, c = [await site.panel(name) for name in ("A", "B", "C")]
+        revision = (await site.get())["revision"]
+        url = f"/api/sites/{site.site_id}/panels/order"
+        ordered = await ok(client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}))
+        assert [(p["name"], p["position"]) for p in ordered] == [("C", 0), ("A", 1), ("B", 2)]
+        whole = await site.get()
+        assert [p["name"] for p in whole["panels"]] == ["C", "A", "B"]
+        assert whole["revision"] == revision + 1
+        assert len({change["batch"] for change in (await site.changes())[:3]}) == 1
+
+        await site.undo()
+        assert [p["name"] for p in (await site.get())["panels"]] == ["A", "B", "C"]
+
+    async def test_rows_are_put_in_a_new_order_as_one_change(self, client, site) -> None:
+        panel = await site.panel()
+        top, middle, bottom = [await site.row(panel["id"], modules) for modules in (4, 6, 8)]
+        url = f"/api/panels/{panel['id']}/rows/order"
+        ordered = await ok(client.put(url, json={"ids": [bottom["id"], top["id"], middle["id"]]}))
+        assert [(r["modules"], r["position"]) for r in ordered] == [(8, 0), (4, 1), (6, 2)]
+        rows = (await site.get())["panels"][0]["rows"]
+        assert [r["id"] for r in rows] == [bottom["id"], top["id"], middle["id"]]
+
+        await site.undo()
+        rows = (await site.get())["panels"][0]["rows"]
+        assert [r["id"] for r in rows] == [top["id"], middle["id"], bottom["id"]]
+
+    async def test_the_same_order_records_nothing(self, client, site) -> None:
+        a, b = await site.panel("A"), await site.panel("B")
+        revision = (await site.get())["revision"]
+        url = f"/api/sites/{site.site_id}/panels/order"
+        await ok(client.put(url, json={"ids": [a["id"], b["id"]]}))
+        assert (await site.get())["revision"] == revision
+
+    async def test_an_order_must_name_each_one_once(self, client, site) -> None:
+        a, b = await site.panel("A"), await site.panel("B")
+        other = await Builder.new(client, "Other")
+        stranger = await other.panel("Elsewhere")
+        top = await site.row(a["id"])
+        elsewhere = await site.row(b["id"])
+        panels = f"/api/sites/{site.site_id}/panels/order"
+        rows = f"/api/panels/{a['id']}/rows/order"
+        for ids in ([a["id"]], [a["id"], b["id"], a["id"]], [a["id"], b["id"], stranger["id"]], []):
+            await refused(client.put(panels, json={"ids": ids}), 422, "bad_order")
+        await refused(client.put(panels, json={"ids": [a["id"], stranger["id"]]}), 422, "bad_order")
+        await refused(client.put(rows, json={"ids": [elsewhere["id"]]}), 422, "bad_order")
+        await refused(client.put(rows, json={"ids": [top["id"], top["id"]]}), 422, "bad_order")
+        await refused(client.put("/api/sites/99/panels/order", json={"ids": []}), 404, "not_found")
+        await refused(client.put("/api/panels/99/rows/order", json={"ids": []}), 404, "not_found")
+
+
 class TestDeviceRules:
     @pytest.fixture
     async def row(self, site) -> dict:

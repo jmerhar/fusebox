@@ -174,6 +174,12 @@ class RowIn(BaseModel):
     print: bool = True
 
 
+class OrderIn(BaseModel):
+    """A new order for a site's panels or a panel's rows: each of their ids once, first to last."""
+
+    ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(max_length=1000)
+
+
 class RowOut(Out):
     """A DIN rail in a panel, and the label zone under it."""
 

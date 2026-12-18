@@ -950,6 +950,26 @@
         "title": "NodeIn",
         "type": "object"
       },
+      "OrderIn": {
+        "description": "A new order for a site's panels or a panel's rows: each of their ids once, first to last.",
+        "properties": {
+          "ids": {
+            "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "OrderIn",
+        "type": "object"
+      },
       "PanelDetail": {
         "description": "A panel with its rows, and whether it needs the second-power-source warning.",
         "properties": {
@@ -1049,6 +1069,49 @@
           "name"
         ],
         "title": "PanelIn",
+        "type": "object"
+      },
+      "PanelOut": {
+        "description": "A panel of a site.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "module_width_mm": {
+            "title": "Module Width Mm",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "numbering": {
+            "enum": [
+              "sequential",
+              "module"
+            ],
+            "title": "Numbering",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "name",
+          "position",
+          "module_width_mm",
+          "numbering"
+        ],
+        "title": "PanelOut",
         "type": "object"
       },
       "PasskeyIn": {
@@ -2561,6 +2624,65 @@
         ]
       }
     },
+    "/api/panels/{panel_id}/rows/order": {
+      "put": {
+        "description": "Put a panel's rows in a new order, as one change: ``ids`` names each of them once.\n\n422 ``bad_order`` when it leaves one out, names one twice, or names one of another panel.",
+        "operationId": "order_rows_api_panels__panel_id__rows_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "panel_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Panel Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RowOut"
+                  },
+                  "title": "Response Order Rows Api Panels  Panel Id  Rows Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Rows",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
     "/api/rows/{row_id}": {
       "delete": {
         "description": "Delete a row and the devices on it; whatever else they fed loses its supply.",
@@ -3155,6 +3277,65 @@
           }
         },
         "summary": "Create Panel",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/panels/order": {
+      "put": {
+        "description": "Put a site's panels in a new order, as one change: ``ids`` names each of them once.\n\n422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.",
+        "operationId": "order_panels_api_sites__site_id__panels_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PanelOut"
+                  },
+                  "title": "Response Order Panels Api Sites  Site Id  Panels Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Panels",
         "tags": [
           "panels"
         ]
