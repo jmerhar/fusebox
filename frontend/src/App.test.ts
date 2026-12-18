@@ -85,7 +85,7 @@ describe("starting", () => {
     expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument();
   });
 
-  it("opens a site's outline from the list, and goes back", async () => {
+  it("opens a site's editor from the list, and goes back", async () => {
     const { api } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": ME, "GET /sites": [SITE], "GET /sites/3": SITE_DETAIL });
     render(App, { api, authenticator: fakeAuthenticator() });
 

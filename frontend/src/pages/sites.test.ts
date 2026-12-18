@@ -4,7 +4,7 @@ import { SITE, fakeApi, refuse } from "../testing";
 import Sites from "./Sites.svelte";
 
 describe("Sites", () => {
-  it("lists sites, linking each to its outline, and says when there are none", async () => {
+  it("lists sites, linking each to its editor, and says when there are none", async () => {
     render(Sites, { api: fakeApi({ "GET /sites": [SITE] }).api });
     expect(await screen.findByRole("link", { name: "Farmhouse" })).toHaveAttribute("href", "#/sites/3");
     expect(screen.getByText(/^Changed /)).toBeInTheDocument();

@@ -56,7 +56,7 @@ app ships as one container image.
 | `backend/src/fusebox/` | settings, models, the API's routes; `topology.py` derives everything that follows from a site's supply graph |
 | `backend/alembic/` | migrations, run by the container before it serves |
 | `backend/tests/` | pytest, against a throwaway database per test |
-| `frontend/src/` | the interface: `App.svelte`, `pages/`, `lib/` |
+| `frontend/src/` | the interface: `App.svelte`, `pages/`, `components/` (the editor's parts), `lib/` |
 | `frontend/icons/app-icon.svg` | the home-screen icon; `make app-icons` renders `frontend/public/icons/` |
 
 ## License
