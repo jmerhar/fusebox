@@ -533,6 +533,19 @@ class TestRefusals:
         device_named(document, "Lamp")["phase"] = "L1"
         await refused_at(client, document, "bad_phase", ["panels", 1, "rows", 0, "devices", 1])
 
+    async def test_a_phase_that_does_not_suit_the_device(self, client, document) -> None:
+        device_named(document, "Hob")["phase"] = "T"
+        await refused_at(
+            client, document, "supply_phase_mismatch", ["panels", 0, "rows", 0, "devices", 2]
+        )
+        device_named(document, "Hob")["poles"] = 3
+        await refused_at(client, document, "phase_poles", ["panels", 0, "rows", 0, "devices", 2])
+
+    async def test_a_device_fed_from_a_surge_protector(self, client, document) -> None:
+        spd = next(device for device in devices_of(document) if device["kind"] == "spd")
+        device_named(document, "Hob")["supply"] = spd["key"]
+        await refused_at(client, document, "supply_is_spd", ["panels", 0, "rows", 0, "devices", 2])
+
     async def test_overlapping_devices(self, client, document) -> None:
         device_named(document, "Hob")["position"] = 2
         await refused_at(client, document, "device_overlap", ["panels", 0, "rows", 0, "devices", 1])

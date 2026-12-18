@@ -452,20 +452,21 @@ class TestWhatIsSetRight:
     async def test_a_phase_is_checked_against_the_one_its_rcd_takes(self, client, user) -> None:
         text = data_file(
             [
-                circuit("RCD 1", "Brightline RC-4 40 A 30 mA 4P"),
+                circuit("RCD 1", "Brightline RC-4 40 A 30 mA 4P", prot="RCD 4"),
                 circuit("RCD 2", "Brightline RC-2 40 A 30 mA", prot="RCD 1"),
-                circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 4", phase="L1"),
-                circuit("RCD 4", "Brightline RC-2 40 A 30 mA"),
-                circuit("A1", prot="RCD 2", phase="L3"),
-                circuit("A2", prot="RCD 3", phase="L3"),
+                circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 2"),
+                circuit("RCD 4", "Brightline RC-2 40 A 30 mA", phase="L1"),
+                circuit("A1", prot="RCD 3", phase="L3"),
+                circuit("A2", prot="RCD 4", phase="L3"),
             ],
             [{"cells": "RCD 1*4, RCD 2*2, RCD 3*2, RCD 4*2, A1, A2"}],
         )
         site, report = await imported_site(client, text)
-        # RCD 2 takes its phase from RCD 1, on all three, so A1 may be on any; RCD 4 says none.
+        # RCD 3 takes its phase from RCD 2, which takes RCD 1's, all three for its four poles,
+        # so A1 may be on any; A2 is fed from RCD 4 itself.
         assert [device["phase"] for device in site["devices"][-2:]] == ["L3", None]
         assert report[-1] == (
-            "A2: its phase L3 is not that of RCD 3, L1, which it is fed from; it takes L1."
+            "A2: its phase L3 is not that of RCD 4, L1, which it is fed from; it takes L1."
         )
 
 
