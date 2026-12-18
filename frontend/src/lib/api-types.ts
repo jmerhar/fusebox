@@ -459,7 +459,8 @@ export interface paths {
         get: operations["get_site_api_sites__site_id__get"];
         /**
          * Update Site
-         * @description Change a site's settings.
+         * @description Change a site's settings, from the revision read: 409 ``site_changed`` when the site
+         *     has changed since.
          *
          *     Renaming a phase renames it, by its place among the three, on every device and in every
          *     phase map, recorded with the site's change.
@@ -1120,6 +1121,8 @@ export interface components {
             panels: components["schemas"]["PanelDetail"][];
             /** Phase Names */
             phase_names: string[];
+            /** Revision */
+            revision: number;
             /** Show Details */
             show_details: boolean;
             /** Show Phase */
@@ -1177,6 +1180,8 @@ export interface components {
             name: string;
             /** Phase Names */
             phase_names: string[];
+            /** Revision */
+            revision: number;
             /** Show Details */
             show_details: boolean;
             /** Show Phase */
@@ -1188,6 +1193,35 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * SiteUpdate
+         * @description A site's settings as changed, from the revision the client read.
+         */
+        SiteUpdate: {
+            /** Default Template Id */
+            default_template_id?: number | null;
+            /** Name */
+            name: string;
+            /** Phase Names */
+            phase_names?: string[];
+            /** Revision */
+            revision: number;
+            /**
+             * Show Details
+             * @default true
+             */
+            show_details: boolean;
+            /**
+             * Show Phase
+             * @default true
+             */
+            show_phase: boolean;
+            /**
+             * Show Rating
+             * @default true
+             */
+            show_rating: boolean;
         };
         /**
          * TemplateIn
@@ -2092,7 +2126,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SiteIn"];
+                "application/json": components["schemas"]["SiteUpdate"];
             };
         };
         responses: {

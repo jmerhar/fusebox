@@ -52,6 +52,14 @@ class Builder:
         body = {"kind": kind, **fields}
         return await ok(self.client.post(f"/api/sites/{self.site_id}/nodes", json=body), 201)
 
+    async def put(self, client: httpx.AsyncClient | None = None, **fields: Any) -> httpx.Response:
+        """PUT the site's settings as ``fields``, from the revision it is at now, through
+        ``client`` (the builder's own by default)."""
+        browser = client or self.client
+        revision = (await ok(browser.get(f"/api/sites/{self.site_id}")))["revision"]
+        body = {"revision": revision, **fields}
+        return await browser.put(f"/api/sites/{self.site_id}", json=body)
+
     async def get(self) -> dict:
         """The whole site."""
         return await ok(self.client.get(f"/api/sites/{self.site_id}"))

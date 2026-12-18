@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { Api, Site, SiteIn } from "../lib/api";
+  import { ApiError, type Api, type Site, type SiteUpdate } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
 
@@ -19,10 +19,10 @@
   let newName = $state("");
   let busy = $state(false);
 
-  /** A site's settings as the API takes them back, with a new name. */
-  function renamed(site: Site, to: string): SiteIn {
-    const { phase_names, show_details, show_phase, show_rating, default_template_id } = site;
-    return { name: to, phase_names, show_details, show_phase, show_rating, default_template_id };
+  /** A site's settings as the API takes them back, with a new name, from the revision read. */
+  function renamed(site: Site, to: string): SiteUpdate {
+    const { phase_names, show_details, show_phase, show_rating, default_template_id, revision } = site;
+    return { name: to, phase_names, show_details, show_phase, show_rating, default_template_id, revision };
   }
 
   /** Fetch the list of sites, or say why it could not be fetched. */
@@ -36,7 +36,10 @@
     }
   }
 
-  /** Run a change, then show the list as it now stands, or say why the change failed. */
+  /**
+   * Run a change, then show the list as it now stands, or say why the change failed; a change
+   * refused because the site changed meanwhile reloads the list, so a retry starts from it.
+   */
   async function change(action: () => Promise<unknown>): Promise<void> {
     busy = true;
     error = "";
@@ -44,6 +47,7 @@
       await action();
       await load();
     } catch (failure) {
+      if (failure instanceof ApiError && failure.message === "site_changed") await load();
       error = errorMessage(failure);
     } finally {
       busy = false;

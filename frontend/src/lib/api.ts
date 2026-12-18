@@ -14,6 +14,7 @@ export type Passkey = Schemas["PasskeyOut"];
 export type SessionOut = Schemas["SessionOut"];
 export type Site = Schemas["SiteOut"];
 export type SiteIn = Schemas["SiteIn"];
+export type SiteUpdate = Schemas["SiteUpdate"];
 export type SiteDetail = Schemas["SiteDetail"];
 export type Panel = Schemas["PanelDetail"];
 export type Row = Schemas["RowOut"];
@@ -51,6 +52,7 @@ export class Api extends ApiClient {
   site = (id: number) => this.request<SiteDetail>("GET", `/sites/${id}`);
   /** A new site: its name, and any settings that are not to take the API's defaults. */
   createSite = (body: Pick<SiteIn, "name"> & Partial<SiteIn>) => this.request<Site>("POST", "/sites", body);
-  updateSite = (id: number, body: SiteIn) => this.request<Site>("PUT", `/sites/${id}`, body);
+  /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
+  updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
 }

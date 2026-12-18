@@ -54,6 +54,7 @@ export const SITE: Site = {
   show_phase: true,
   show_rating: true,
   default_template_id: 1,
+  revision: 4,
   created_at: "2026-10-18T14:05:00Z",
   updated_at: "2026-10-18T14:05:00Z",
 };

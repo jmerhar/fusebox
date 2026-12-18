@@ -1356,6 +1356,10 @@
             "title": "Phase Names",
             "type": "array"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "show_details": {
             "title": "Show Details",
             "type": "boolean"
@@ -1382,6 +1386,7 @@
           "show_phase",
           "show_rating",
           "default_template_id",
+          "revision",
           "created_at",
           "updated_at",
           "panels",
@@ -1480,6 +1485,10 @@
             "title": "Phase Names",
             "type": "array"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "show_details": {
             "title": "Show Details",
             "type": "boolean"
@@ -1506,10 +1515,72 @@
           "show_phase",
           "show_rating",
           "default_template_id",
+          "revision",
           "created_at",
           "updated_at"
         ],
         "title": "SiteOut",
+        "type": "object"
+      },
+      "SiteUpdate": {
+        "description": "A site's settings as changed, from the revision the client read.",
+        "properties": {
+          "default_template_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Template Id"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phase_names": {
+            "items": {
+              "maxLength": 20,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Phase Names",
+            "type": "array"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "show_details": {
+            "default": true,
+            "title": "Show Details",
+            "type": "boolean"
+          },
+          "show_phase": {
+            "default": true,
+            "title": "Show Phase",
+            "type": "boolean"
+          },
+          "show_rating": {
+            "default": true,
+            "title": "Show Rating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "revision"
+        ],
+        "title": "SiteUpdate",
         "type": "object"
       },
       "TemplateIn": {
@@ -2790,7 +2861,7 @@
         ]
       },
       "put": {
-        "description": "Change a site's settings.\n\nRenaming a phase renames it, by its place among the three, on every device and in every\nphase map, recorded with the site's change.",
+        "description": "Change a site's settings, from the revision read: 409 ``site_changed`` when the site\nhas changed since.\n\nRenaming a phase renames it, by its place among the three, on every device and in every\nphase map, recorded with the site's change.",
         "operationId": "update_site_api_sites__site_id__put",
         "parameters": [
           {
@@ -2809,7 +2880,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SiteIn"
+                "$ref": "#/components/schemas/SiteUpdate"
               }
             }
           },

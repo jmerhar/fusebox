@@ -112,6 +112,7 @@ def upgrade() -> None:
         sa.Column("show_phase", sa.Boolean(), nullable=False),
         sa.Column("show_rating", sa.Boolean(), nullable=False),
         sa.Column("default_template_id", sa.Integer(), nullable=True),
+        sa.Column("revision", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
         sa.ForeignKeyConstraint(

@@ -125,6 +125,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it
   is" on update.
+- **A site's `revision` counts every recorded batch** to it or anything in it (once per
+  `Recorder`) and every undo. `PUT /sites/{id}` sends the revision it read and is refused with
+  409 `site_changed` when it differs, so a client holding old settings cannot rename phases
+  back; the Sites page reloads its list on that refusal. The revision is not part of a
+  snapshot (`history.MAINTAINED`), so undo never winds it back.
 - **The supply foreign keys form a cycle** (device → node → device). The node's FK to device is
   `use_alter`, which keeps SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
   Nullable JSON columns use `none_as_null` so None is SQL NULL.

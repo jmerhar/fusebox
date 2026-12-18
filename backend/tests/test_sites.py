@@ -21,7 +21,12 @@ class TestSites:
         changed = await ok(
             client.put(
                 f"/api/sites/{made['id']}",
-                json={"name": "Farmhouse", "show_phase": False, "default_template_id": 1},
+                json={
+                    "name": "Farmhouse",
+                    "show_phase": False,
+                    "default_template_id": 1,
+                    "revision": made["revision"],
+                },
             )
         )
         assert (changed["name"], changed["show_phase"], changed["default_template_id"]) == (
@@ -70,9 +75,7 @@ class TestSites:
         body = {"name": "x", "default_template_id": 99}
         await refused(client.post("/api/sites", json=body), 422, "template_not_found")
         site = await Builder.new(client)
-        await refused(
-            client.put(f"/api/sites/{site.site_id}", json=body), 422, "template_not_found"
-        )
+        await refused(site.put(**body), 422, "template_not_found")
 
     async def test_renaming_phases_renames_them_everywhere(self, client, user) -> None:
         site = await Builder.new(client)
@@ -86,7 +89,7 @@ class TestSites:
         switch = await site.node("switch", supply_node_id=grid["id"], supply_phase_map=crossed)
 
         body = {"name": "Test house", "phase_names": ["R", "S", "T"]}
-        await ok(client.put(f"/api/sites/{site.site_id}", json=body))
+        await ok(site.put(**body))
 
         whole = await site.get()
         by_id = {d["id"]: d for d in whole["devices"]}
@@ -111,6 +114,48 @@ class TestSites:
         first = (await ok(client.get("/api/sites")))[0]["updated_at"]
         await site.panel()
         assert (await ok(client.get("/api/sites")))[0]["updated_at"] > first
+
+
+class TestRevision:
+    async def test_every_batch_of_changes_to_a_site_counts(self, client, user) -> None:
+        site = await Builder.new(client)
+        assert (await site.get())["revision"] == 1
+        panel = await site.panel("Hall")
+        assert (await site.get())["revision"] == 2
+        await ok(client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}))
+        assert (await site.get())["revision"] == 2
+        await site.undo()
+        assert (await ok(client.get("/api/sites")))[0]["revision"] == 3
+        assert (await ok(site.put(name="Barn")))["revision"] == 4
+        assert (await ok(site.put(name="Barn")))["revision"] == 4
+        # Deleting a panel with a row and a device on it is three changes in one batch.
+        row = await site.row((await site.panel("Loft"))["id"])
+        await site.device(row["id"], 0)
+        await ok(client.delete(f"/api/panels/{row['panel_id']}"), 204)
+        assert (await site.get())["revision"] == 8
+
+    async def test_a_put_from_an_older_revision_is_refused(self, client, user) -> None:
+        site = await Builder.new(client)
+        read = await site.get()
+        await site.panel()
+        url = f"/api/sites/{site.site_id}"
+
+        stale = {"name": "Barn", "phase_names": ["R", "S", "T"], "revision": read["revision"]}
+        await refused(client.put(url, json=stale), 409, "site_changed")
+        assert (await client.put(url, json={"name": "Barn"})).status_code == 422
+        whole = await site.get()
+        assert (whole["name"], whole["phase_names"]) == ("Test house", ["L1", "L2", "L3"])
+
+    async def test_undoing_a_site_change_does_not_wind_the_revision_back(self, client, user):
+        site = await Builder.new(client)
+        await ok(site.put(name="Barn", phase_names=["R", "S", "T"]))
+        await site.undo()
+
+        whole = await site.get()
+        assert (whole["phase_names"], whole["revision"]) == (["L1", "L2", "L3"], 3)
+        stale = {"name": "Barn", "phase_names": ["R", "S", "T"], "revision": 2}
+        await refused(client.put(f"/api/sites/{site.site_id}", json=stale), 409, "site_changed")
+        assert all("revision" not in (c["after"] or {}) for c in await site.changes())
 
 
 class TestHistory:
@@ -211,7 +256,7 @@ class TestUndo:
 
     async def test_undoes_a_site_update(self, client, user) -> None:
         site = await Builder.new(client)
-        await ok(client.put(f"/api/sites/{site.site_id}", json={"name": "Renamed"}))
+        await ok(site.put(name="Renamed"))
 
         await site.undo()
         assert (await site.get())["name"] == "Test house"
@@ -219,7 +264,7 @@ class TestUndo:
     async def test_a_template_deleted_since_is_left_unset(self, client, user) -> None:
         template = await ok(client.post("/api/templates", json=SMALL_SHEET), 201)
         site = await Builder.new(client, default_template_id=template["id"])
-        await ok(client.put(f"/api/sites/{site.site_id}", json={"name": "Renamed"}))
+        await ok(site.put(name="Renamed"))
         await ok(client.delete(f"/api/templates/{template['id']}"), 204)
 
         await site.undo()
@@ -257,6 +302,6 @@ async def test_sites_are_shared_by_everyone(client: httpx.AsyncClient, user, app
         db.add(User(name="Bea", login="bea", password_hash=hash_password(PASSWORD)))
     async with new_client() as bea:
         await ok(bea.post("/api/auth/login", json={"login": "bea", "password": PASSWORD}))
-        await ok(bea.put(f"/api/sites/{site.site_id}", json={"name": "Ours"}))
+        await ok(site.put(bea, name="Ours"))
         assert [s["name"] for s in await ok(bea.get("/api/sites"))] == ["Ours"]
     assert [c["user_name"] for c in await site.changes()] == ["Bea", "Ana"]

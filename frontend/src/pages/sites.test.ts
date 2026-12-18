@@ -49,7 +49,30 @@ describe("Sites", () => {
       show_phase: true,
       show_rating: true,
       default_template_id: 1,
+      revision: 4,
     });
+  });
+
+  it("reloads a site that changed meanwhile, so the rename can be tried again", async () => {
+    let changed = false;
+    const { api, calls } = fakeApi({
+      "GET /sites": () => (changed ? [{ ...SITE, name: "Old barn", revision: 5 }] : [SITE]),
+      "PUT /sites/3": (body: unknown) =>
+        (body as { revision: number }).revision === 5
+          ? { ...SITE, name: "Barn", revision: 6 }
+          : ((changed = true), refuse(409, "site_changed")),
+    });
+    render(Sites, { api });
+    await fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "Barn" } });
+    await fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Someone else changed this site meanwhile/);
+    expect(calls.filter((call) => call.method === "GET")).toHaveLength(2);
+    expect(screen.getByLabelText("Name")).toHaveValue("Barn");
+    await fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    await waitFor(() => expect(screen.queryByLabelText("Name")).not.toBeInTheDocument());
+    expect(calls.filter((call) => call.method === "PUT").map((call) => (call.body as { revision: number }).revision)).toEqual([4, 5]);
   });
 
   it("deletes a site once confirmed", async () => {

@@ -124,6 +124,14 @@ class SiteIn(BaseModel):
         return _stripped(value)
 
 
+class SiteUpdate(SiteIn):
+    """A site's settings as changed, from the revision the client read."""
+
+    #: The site's ``revision`` as read; a site changed since is refused with 409
+    #: ``site_changed``.
+    revision: int = Field(ge=0)
+
+
 class SiteOut(Out):
     """A site's settings."""
 
@@ -134,6 +142,8 @@ class SiteOut(Out):
     show_phase: bool
     show_rating: bool
     default_template_id: int | None
+    #: Counts every batch of changes to the site or anything in it, and every undo.
+    revision: int
     created_at: datetime
     updated_at: datetime
 

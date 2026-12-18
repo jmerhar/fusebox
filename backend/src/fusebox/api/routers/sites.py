@@ -9,7 +9,7 @@ from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
 from ..deps import DbDep, PathId, UserDep, get_or_404
 from ..editing import apply, load, lock
-from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut
+from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
 router = APIRouter(tags=["sites"])
@@ -50,8 +50,9 @@ async def get_site(site_id: PathId, db: DbDep) -> SiteDetail:
 
 
 @router.put("/sites/{site_id}")
-async def update_site(site_id: PathId, body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
-    """Change a site's settings.
+async def update_site(site_id: PathId, body: SiteUpdate, user: UserDep, db: DbDep) -> SiteOut:
+    """Change a site's settings, from the revision read: 409 ``site_changed`` when the site
+    has changed since.
 
     Renaming a phase renames it, by its place among the three, on every device and in every
     phase map, recorded with the site's change.
@@ -59,10 +60,12 @@ async def update_site(site_id: PathId, body: SiteIn, user: UserDep, db: DbDep) -
     await _check(db, body)
     state = await load(db, site_id)
     site = state.site
+    if body.revision != site.revision:
+        raise HTTPException(status.HTTP_409_CONFLICT, "site_changed")
     recorder = Recorder(db, user, site)
     _rename_phases(state, recorder, dict(zip(site.phase_names, body.phase_names, strict=True)))
     before = snapshot(site)
-    apply(site, body)
+    apply(site, body, skip={"revision"})
     recorder.updated("site", site, before)
     await db.flush()
     return SiteOut.model_validate(site)

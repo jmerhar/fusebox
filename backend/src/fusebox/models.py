@@ -120,6 +120,10 @@ class Site(TimestampMixin, Base):
     default_template_id: Mapped[int | None] = mapped_column(
         ForeignKey("sticker_template.id"), nullable=True, index=True
     )
+    #: Counts the batches of changes recorded to the site and its contents, and the undos; a
+    #: client sends the revision it read with a change to the settings, so it cannot overwrite
+    #: a change it has not seen.
+    revision: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Panel(Base):

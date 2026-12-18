@@ -61,5 +61,5 @@ async def test_a_template_a_site_uses_cannot_be_deleted(client, user) -> None:
     site = await Builder.new(client, default_template_id=1)
 
     await refused(client.delete("/api/templates/1"), 409, "template_in_use")
-    await ok(client.put(f"/api/sites/{site.site_id}", json={"name": "Test house"}))
+    await ok(site.put(name="Test house"))
     await ok(client.delete("/api/templates/1"), 204)

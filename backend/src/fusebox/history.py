@@ -26,8 +26,9 @@ MODELS: dict[str, type[Base]] = {
     "device": Device,
     "node": Node,
 }
-#: Columns the ORM keeps itself, which a snapshot leaves out and undo leaves alone.
-MAINTAINED = frozenset({"created_at", "updated_at"})
+#: Columns kept apart from what a record holds, which a snapshot leaves out and undo leaves
+#: alone: the ORM's timestamps, and the site's revision, which only ever counts up.
+MAINTAINED = frozenset({"created_at", "updated_at", "revision"})
 
 
 class NothingToUndo(Exception):
@@ -45,13 +46,14 @@ def snapshot(record: Base) -> dict[str, Any]:
 
 class Recorder:
     """Records one request's changes to a site, as one batch, and marks the site changed when
-    anything is recorded."""
+    anything is recorded: its ``updated_at``, and its ``revision`` once for the batch."""
 
     def __init__(self, db: AsyncSession, user: User | None, site: Site) -> None:
         self.db = db
         self.user_id = user.id if user else None
         self.site = site
         self.batch = uuid.uuid4().hex
+        self.counted = False
 
     def created(self, entity: str, record: Base) -> None:
         """Record that ``record`` was made; it must have its id."""
@@ -77,6 +79,9 @@ class Recorder:
     ) -> None:
         """Add the change row."""
         self.site.updated_at = utcnow()
+        if not self.counted:
+            self.site.revision += 1
+            self.counted = True
         self.db.add(
             Change(
                 site_id=self.site.id,
@@ -94,7 +99,8 @@ class Recorder:
 async def undo(db: AsyncSession, site: Site) -> list[Change]:
     """Revert the newest batch of ``site``'s changes not yet undone, and mark it undone.
 
-    Undo records nothing new; the batch's changes are marked undone and stay in the history.
+    Undo records nothing new; the batch's changes are marked undone and stay in the history,
+    and the site's revision counts the undo.
     The site's own creation is where undo stops (``NothingToUndo``); deleting a site removes
     it and its history.
     """
@@ -118,6 +124,7 @@ async def undo(db: AsyncSession, site: Site) -> list[Change]:
         change.undone = True
         await db.flush()
     site.updated_at = utcnow()
+    site.revision += 1
     return list(batch)
 
 

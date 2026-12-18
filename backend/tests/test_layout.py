@@ -452,7 +452,7 @@ async def test_numbers_past_the_databases_range_are_refused(client, site) -> Non
         ("POST", f"/api/panels/{panel['id']}/rows", {"modules": 3, "position": huge}, "position"),
         ("PUT", f"/api/rows/{row['id']}", {"modules": 12, "position": huge}, "position"),
         ("POST", "/api/sites", template, "default_template_id"),
-        ("PUT", f"/api/sites/{site.site_id}", template, "default_template_id"),
+        ("PUT", f"/api/sites/{site.site_id}", template | {"revision": 1}, "default_template_id"),
     ):  # fmt: skip
         response = await client.request(method, path, json=body)
         assert response.status_code == 422, (method, path)
