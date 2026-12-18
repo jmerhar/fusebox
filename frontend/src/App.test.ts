@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import App from "./App.svelte";
+import { DIAGRAM, DIAGRAM_SITE } from "./diagram-testing";
 import { ME, SITE, SITE_DETAIL, fakeApi, fakeAuthenticator, refuse } from "./testing";
 
 afterEach(() => {
@@ -94,6 +95,24 @@ describe("starting", () => {
     expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
     await fireEvent.click(screen.getByRole("link", { name: "All sites" }));
     expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument();
+  });
+
+  it("opens a site's wiring diagram from its page, and goes back", async () => {
+    const { api } = fakeApi({
+      "GET /setup": { required: false },
+      "GET /auth/me": ME,
+      "GET /sites/3": DIAGRAM_SITE,
+      "GET /sites/3/diagram": DIAGRAM,
+    });
+    location.hash = "#/sites/3";
+    render(App, { api, authenticator: fakeAuthenticator() });
+
+    await fireEvent.click(await screen.findByRole("link", { name: "Wiring diagram" }));
+    expect(await screen.findByRole("heading", { name: "Wiring diagram" })).toBeInTheDocument();
+    expect(location.hash).toBe("#/sites/3/diagram");
+    expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
+    await fireEvent.click(screen.getAllByRole("link", { name: "Farmhouse" })[0]!);
+    expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
   });
 
   it("switches the theme from the account's menu", async () => {

@@ -17,6 +17,7 @@ describe("Site drawing", () => {
   it("draws each panel's rows to scale, with every device's label from the API's values", async () => {
     const { calls } = await open();
     expect(calls[0]!.path).toBe("/sites/3");
+    expect(screen.getByRole("link", { name: "Wiring diagram" })).toHaveAttribute("href", "#/sites/3/diagram");
 
     const hall = screen.getByRole("region", { name: "Hall" });
     expect(within(hall).getByRole("button", { name: "Row 1 of Hall" })).toBeInTheDocument();

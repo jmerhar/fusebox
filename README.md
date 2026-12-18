@@ -10,10 +10,10 @@ installation, all from one model of it.
 the model of an installation and its API; a Sites page that lists sites, exports a site as JSON
 and imports one, or the single-page prototype's `data.js`, as a new site; the editor, which
 draws a site's panels to scale with their labels and edits panels, rows, devices, their
-supplies and the supply equipment, with a circuit table, undo and the change history; and
-printing: sticker sheets for any template, a plain-paper test print and the circuit map for the
-door. The wiring diagram comes next; [PLAN.md](PLAN.md) describes what it will do and the
-milestones on the way.
+supplies and the supply equipment, with a circuit table, undo and the change history; printing:
+sticker sheets for any template, a plain-paper test print and the circuit map for the door; and
+each site's single-line wiring diagram, generated from its supply graph, on screen and printed
+on A4 or A3. [PLAN.md](PLAN.md) describes what it will do and the milestones on the way.
 
 ## Running it
 

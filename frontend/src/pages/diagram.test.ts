@@ -1,0 +1,149 @@
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
+import { fakeApi, refuse } from "../testing";
+import Diagram from "./Diagram.svelte";
+
+/** The diagram page for site 3, answered from the made-up site and its diagram. */
+function open(answers = {}, print = vi.fn()) {
+  const fake = fakeApi({ "GET /sites/3": DIAGRAM_SITE, "GET /sites/3/diagram": DIAGRAM, ...answers });
+  const view = render(Diagram, { api: fake.api, id: 3, print });
+  return { ...fake, ...view, print };
+}
+
+/** The @page rules the page has put in the document's head. */
+const pageRules = () => [...document.head.querySelectorAll("style[data-diagram-page]")].map((style) => style.textContent);
+
+describe("Diagram", () => {
+  it("draws every box the API placed, with its text, and every line", async () => {
+    const { calls } = open();
+
+    expect(await screen.findByRole("heading", { name: "Wiring diagram" })).toBeInTheDocument();
+    expect(calls.map((call) => call.path).sort()).toEqual(["/sites/3", "/sites/3/diagram"]);
+    expect(screen.getAllByRole("link", { name: "Farmhouse" })[0]).toHaveAttribute("href", "#/sites/3");
+    const drawing = screen.getAllByRole("img", { name: "Wiring diagram of Farmhouse" })[0]!;
+    expect(drawing).toHaveAttribute("viewBox", "0 0 700 600");
+
+    const boxes = [...drawing.querySelectorAll(".box")];
+    expect(boxes.map((box) => box.getAttribute("data-key"))).toEqual(["device:20", "device:21", "device:22", "node:30", "node:31", "node:32"]);
+    const rcd = boxes[0]!;
+    expect(rcd.getAttribute("transform")).toBe("translate(46 304)");
+    expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
+    expect(rcd.querySelector(".band")).toHaveAttribute("fill", "#e8a33d");
+    expect(rcd.querySelector(".live-mark")).not.toBeNull();
+    expect(rcd.querySelector("title")!.textContent).toContain("Can be live from a power source");
+    expect(boxes[3]!.querySelector(".live-mark")).not.toBeNull();
+    expect(boxes[5]!.classList.contains("source")).toBe(true);
+    expect(boxes[3]!.querySelector(".band")).toBeNull();
+
+    const edges = [...drawing.querySelectorAll(".edge")];
+    expect(edges.map((edge) => [edge.getAttribute("data-parent"), edge.getAttribute("data-child"), edge.classList[1]])).toEqual([
+      ["node:31", "device:20", "cable"],
+      ["device:20", "device:21", "wire"],
+      ["device:20", "device:22", "wire"],
+      ["node:30", "node:31", "cable"],
+      ["node:31", "node:32", "source"],
+    ]);
+    expect(edges[0]!.querySelector(".sheath")).toHaveAttribute("points", "138,240 138,304");
+    expect(edges[1]!.querySelector(".sheath")).toBeNull();
+    const crossed = edges[0]!.querySelector("text.crossed")!;
+    expect(crossed.firstChild!.textContent).toBe("L3→L1 L1→L3");
+    expect(crossed).toHaveAttribute("x", "132");
+    expect(crossed).toHaveAttribute("text-anchor", "end");
+    expect(drawing.querySelectorAll(".backed-up")).toHaveLength(2);
+  });
+
+  it("lists what is not connected to a grid connection", async () => {
+    open();
+
+    const section = await screen.findByRole("region", { name: "Not connected" });
+    expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["3 · Spare · Breaker · Hall", "Generator"]);
+  });
+
+  it("zooms in and out within bounds", async () => {
+    open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    const zoom = screen.getByRole("status", { name: "Zoom" });
+    const drawing = () => screen.getAllByRole("img", { name: "Wiring diagram of Farmhouse" })[0]!;
+    expect(zoom).toHaveTextContent("100%");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(zoom).toHaveTextContent("125%");
+    expect(drawing()).toHaveAttribute("width", "875");
+    for (let i = 0; i < 5; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(zoom).toHaveTextContent("200%");
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
+    for (let i = 0; i < 10; i++) await fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(zoom).toHaveTextContent("25%");
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    expect(drawing()).toHaveAttribute("height", "150");
+  });
+
+  it("fits the width of the view, never past full size", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(350);
+    try {
+      open();
+      await screen.findByRole("heading", { name: "Wiring diagram" });
+      const zoom = screen.getByRole("status", { name: "Zoom" });
+      expect(zoom).toHaveTextContent("50%");
+      await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Fit width" }));
+      expect(zoom).toHaveTextContent("50%");
+      width.mockReturnValue(5000);
+      await fireEvent.click(screen.getByRole("button", { name: "Fit width" }));
+      expect(zoom).toHaveTextContent("100%");
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it("sets the printed page from the paper chosen, and prints", async () => {
+    const { print, unmount } = open();
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    expect(pageRules()).toEqual(["@page { size: A3 landscape; margin: 10mm; }"]);
+    expect(screen.getByText(/Prints on one page, A3 landscape/)).toBeInTheDocument();
+    const sheets = () => [...document.querySelectorAll(".print-only .sheet > svg")];
+    expect(sheets()).toHaveLength(1);
+    expect(sheets()[0]).toHaveAttribute("viewBox", "0 0 700 600");
+    expect(sheets()[0]).toHaveAttribute("width", "210mm");
+
+    await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
+    expect(pageRules()).toEqual(["@page { size: A4 landscape; margin: 10mm; }"]);
+    expect(document.querySelector(".print-only .sheet")!.getAttribute("style")).toContain("width: 277mm");
+    expect(document.querySelector(".print-only .list-sheet")).toHaveTextContent("Generator");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(print).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(pageRules()).toEqual([]);
+  });
+
+  it("numbers the printed pages of a diagram too large for one", async () => {
+    const box = DIAGRAM.boxes[3]!;
+    const large = { ...DIAGRAM, width: 4000, boxes: [...DIAGRAM.boxes, { ...box, ref: { type: "node", id: 33 }, rect: { ...box.rect, x: 3700 } }] };
+    open({ "GET /sites/3/diagram": large });
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+
+    expect(screen.getByText(/Prints on 2 pages/)).toBeInTheDocument();
+    const footers = [...document.querySelectorAll(".print-only .sheet footer p")].map((footer) => footer.textContent);
+    expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 2", "Farmhouse · wiring diagram · page 2 of 2"]);
+  });
+
+  it("says when nothing is connected to a grid connection yet", async () => {
+    open({ "GET /sites/3/diagram": { width: 32, height: 32, boxes: [], edges: [], regions: [], unconnected: [] } });
+
+    expect(await screen.findByText(/Nothing is connected to a grid connection yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Not connected" })).not.toBeInTheDocument();
+    expect(document.querySelector(".print-only .list-sheet")).toBeNull();
+  });
+
+  it("says when the site is not there", async () => {
+    open({ "GET /sites/3": refuse(404, "not_found"), "GET /sites/3/diagram": refuse(404, "not_found") });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+    expect(pageRules()).toEqual([]);
+  });
+});

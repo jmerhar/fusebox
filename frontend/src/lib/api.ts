@@ -29,6 +29,11 @@ export type Template = Schemas["TemplateOut"];
 export type SiteDocument = Schemas["SiteDocument"];
 export type ImportResult = Schemas["ImportResult"];
 export type TemplateIn = Schemas["TemplateIn"];
+export type Diagram = Schemas["DiagramOut"];
+export type DiagramBox = Schemas["DiagramBox"];
+export type DiagramEdge = Schemas["DiagramEdge"];
+export type DiagramRef = Schemas["DiagramRef"];
+export type DiagramRect = Schemas["DiagramRect"];
 
 /** How many changes a page of a site's history holds. */
 export const CHANGES_PAGE = 50;
@@ -70,6 +75,8 @@ export class Api extends ApiClient {
   /** Change a site's settings, from the revision read; refused with `site_changed` if it moved on. */
   updateSite = (id: number, body: SiteUpdate) => this.request<Site>("PUT", `/sites/${id}`, body);
   deleteSite = (id: number) => this.request<void>("DELETE", `/sites/${id}`);
+  /** A site's single-line diagram, laid out by the API. */
+  diagram = (id: number) => this.request<Diagram>("GET", `/sites/${id}/diagram`);
   /** The whole site as a document, which imports as a copy of it. */
   exportSite = (id: number) => this.request<SiteDocument>("GET", `/sites/${id}/export`);
   /** A new site from an exported document. */

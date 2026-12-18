@@ -1,0 +1,184 @@
+import { describe as group, expect, it } from "vitest";
+import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
+import { device } from "../testing";
+import type { Diagram } from "./api";
+import {
+  CHAR_WIDTH,
+  FONT,
+  INSIDE,
+  MAX_SCALE,
+  MIN_SCALE,
+  PRINT_FOOTER,
+  PRINT_MARGIN,
+  boxLines,
+  crossedText,
+  cuts,
+  describe,
+  deviceText,
+  fit,
+  nodeText,
+  printPlan,
+  refKey,
+  textWidth,
+  unconnectedText,
+} from "./diagram";
+
+group("fitting text", () => {
+  it("measures the monospaced face, counting wide characters twice", () => {
+    expect(textWidth("Oven", 10)).toBe(4 * 10 * CHAR_WIDTH);
+    expect(textWidth("炉", 10)).toBe(2 * 10 * CHAR_WIDTH);
+  });
+
+  it("keeps text that fits and cuts what does not, ending in an ellipsis", () => {
+    expect(fit("Kitchen", 7 * 6, 10)).toBe("Kitchen");
+    expect(fit("Kitchen sockets", 8 * 6, 10)).toBe("Kitchen…");
+    expect(textWidth(fit("Kitchen sockets", 8 * 6, 10), 10)).toBeLessThanOrEqual(8 * 6);
+    expect(fit("Kitchen sockets", 3, 10)).toBe("");
+    // A cut never leaves a space before the ellipsis.
+    expect(fit("Two words", 5 * 6, 10)).toBe("Two…");
+  });
+});
+
+group("what a box says", () => {
+  it("gives a circuit its label, phase, name and rating", () => {
+    const breaker = device({ id: 1, row_id: 1, position: 0, kind: "breaker", name: "Oven", display_label: "4", rating: "B16", site_phase: "L2" });
+    expect(deviceText(breaker, "")).toEqual({ heading: "", title: "4", phase: "L2", name: "Oven", detail: "B16" });
+  });
+
+  it("gives an RCD and an RCBO their rating, sensitivity and type, and names the incoming device's panel", () => {
+    const rcd = device({ id: 1, row_id: 1, position: 0, kind: "rcd", display_label: "RCD 1", rating: "40 A", sensitivity_ma: 30, rcd_type: "A", poles: 4 });
+    expect(deviceText(rcd, "Hall")).toEqual({ heading: "Hall", title: "RCD 1", phase: "", name: "", detail: "40 A · 30 mA · type A" });
+    const rcbo = device({ id: 2, row_id: 1, position: 0, kind: "rcbo", name: "Charger", display_label: "8", rating: "B32", sensitivity_ma: 30, poles: 2 });
+    expect(deviceText(rcbo, "").detail).toBe("B32 · 30 mA · 2P");
+  });
+
+  it("gives a surge protector its type and configuration, and its kind under its name", () => {
+    const spd = device({ id: 1, row_id: 1, position: 0, kind: "spd", name: "Surge", display_label: "Surge", spd_type: "1+2", spd_config: "3+1", spd_signalling: true });
+    expect(deviceText(spd, "")).toMatchObject({ title: "Surge", name: "Surge protector", detail: "Type 1+2 · 3+1 · signal" });
+    const bare = device({ id: 2, row_id: 1, position: 0, kind: "spd", display_label: "" });
+    expect(deviceText(bare, "")).toMatchObject({ title: "Surge protector", name: "", detail: "" });
+  });
+
+  it("calls a node by its name and kind, and marks a source", () => {
+    expect(nodeText(DIAGRAM_SITE.nodes[1]!)).toEqual({ heading: "", title: "Backup box", phase: "", name: "Backup unit", detail: "" });
+    expect(nodeText(DIAGRAM_SITE.nodes[2]!)).toEqual({ heading: "", title: "Battery", phase: "", name: "", detail: "Power source" });
+  });
+
+  it("places the lines right of the symbol, lower under a heading, with the phase at the right", () => {
+    const width = 184;
+    const lines = boxLines({ heading: "Hall", title: "RCD 1", phase: "3-phase", name: "", detail: "40 A" }, width);
+    expect(lines.map((line) => [line.part, line.text, line.y, line.anchor])).toEqual([
+      ["heading", "Hall", 13, "start"],
+      ["title", "RCD 1", 29, "start"],
+      ["phase", "3-phase", 29, "end"],
+      ["detail", "40 A", 61, "start"],
+    ]);
+    expect(lines.find((line) => line.part === "phase")!.x).toBe(width - INSIDE.right);
+    expect(lines.filter((line) => line.anchor === "start").every((line) => line.x === INSIDE.textX)).toBe(true);
+    const plain = boxLines({ heading: "", title: "1", phase: "", name: "Oven", detail: "" }, width);
+    expect(plain.map((line) => [line.part, line.y])).toEqual([["title", 21], ["name", 39]]);
+  });
+
+  it("keeps the title clear of the phase beside it", () => {
+    const width = 184;
+    const lines = boxLines({ heading: "", title: "A very long label for this", phase: "L3", name: "", detail: "" }, width);
+    const title = lines.find((line) => line.part === "title")!;
+    const phase = lines.find((line) => line.part === "phase")!;
+    expect(title.text.endsWith("…")).toBe(true);
+    expect(title.x + textWidth(title.text, FONT.title)).toBeLessThan(phase.x - textWidth(phase.text, FONT.phase));
+  });
+});
+
+group("describing the drawn elements", () => {
+  it("words every box the API placed, naming the panel only over an incoming device", () => {
+    const drawn = describe(DIAGRAM_SITE, DIAGRAM);
+    expect(drawn.map((item) => item.key)).toEqual(["device:20", "device:21", "device:22", "node:30", "node:31", "node:32"]);
+    const rcd = drawn[0]!;
+    expect(rcd.text.heading).toBe("Hall");
+    expect(drawn[1]!.text.heading).toBe("");
+    expect(rcd.colour).toBe("#e8a33d");
+    expect(rcd.live).toBe(true);
+    expect(rcd.tooltip).toBe("Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nCan be live from a power source");
+    expect(drawn.find((item) => item.key === "node:32")!.source).toBe(true);
+    expect(drawn.find((item) => item.key === "node:31")!.source).toBe(false);
+  });
+
+  it("leaves out a box for an element the site no longer has", () => {
+    const stale: Diagram = { ...DIAGRAM, boxes: [...DIAGRAM.boxes, { ref: { type: "device", id: 99 }, rect: DIAGRAM.boxes[0]!.rect, placement: "tree" }] };
+    expect(describe(DIAGRAM_SITE, stale)).toHaveLength(DIAGRAM.boxes.length);
+  });
+
+  it("says a crossed feed's phases as the supply's phase, then the phase it arrives on", () => {
+    expect(crossedText(DIAGRAM.edges[0]!)).toBe("L3→L1 L1→L3");
+    expect(refKey({ type: "node", id: 4 })).toBe("node:4");
+  });
+
+  it("names what is not connected, with its kind and panel", () => {
+    expect(unconnectedText(DIAGRAM_SITE, { type: "device", id: 23 })).toBe("3 · Spare · Breaker · Hall");
+    expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 33 })).toBe("Generator");
+    expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 31 })).toBe("Backup box · Backup unit");
+    expect(unconnectedText(DIAGRAM_SITE, { type: "device", id: 99 })).toBe("");
+    expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 99 })).toBe("");
+  });
+});
+
+group("printing", () => {
+  it("cuts a length only where no box is, and only when it must", () => {
+    expect(cuts([[0, 10]], 50, 100)).toEqual([0, 50]);
+    // The cut falls at the start of the box that would not fit, not through it.
+    expect(cuts([[0, 40], [50, 90], [100, 140]], 140, 70)).toEqual([0, 50, 100, 140]);
+    // Where the limit falls in a gap, the cut is there.
+    expect(cuts([[0, 40], [50, 90], [100, 140]], 140, 95)).toEqual([0, 95, 140]);
+    // In a gap reaching past the limit, the cut is at the limit.
+    expect(cuts([[0, 40], [200, 240]], 240, 100)).toEqual([0, 100, 200, 240]);
+    // A box longer than a page is cut where it must be.
+    expect(cuts([[0, 250]], 250, 100)).toEqual([0, 100, 200, 250]);
+  });
+
+  it("prints a diagram that fits on one page, no larger than the largest scale", () => {
+    const plan = printPlan(DIAGRAM, "A4");
+    expect(plan.size).toBe("A4 landscape");
+    expect(plan.pages).toEqual([{ x: 0, y: 0, width: 700, height: 600 }]);
+    expect(plan.scale).toBeCloseTo((210 - 2 * PRINT_MARGIN - PRINT_FOOTER) / 600);
+    expect(plan.width).toBe(297 - 2 * PRINT_MARGIN);
+    const small = printPlan({ ...DIAGRAM, width: 100, height: 100 }, "A3");
+    expect(small.scale).toBe(MAX_SCALE);
+  });
+
+  it("turns the page when that fits the diagram on fewer pages, or larger on as many", () => {
+    const bottom = { ref: { type: "node" as const, id: 99 }, rect: { x: 46, y: 1400, width: 184, height: 72 }, placement: "tree" as const };
+    const tall = printPlan({ ...DIAGRAM, width: 600, height: 1500, boxes: [...DIAGRAM.boxes, bottom] }, "A3");
+    expect(tall.size).toBe("A3 portrait");
+    // On landscape it needs two pages: boxes at the top and at the bottom.
+    expect(tall.pages).toHaveLength(1);
+    // Both orientations fit this on one page; portrait prints it larger.
+    expect(printPlan({ ...DIAGRAM, width: 600, height: 1500 }, "A3")).toMatchObject({ size: "A3 portrait", pages: [{ height: 1500 }] });
+  });
+
+  it("splits a large diagram across pages between its boxes, at the smallest scale, leaving out empty pages", () => {
+    const box = (x: number, y: number) => ({ ref: { type: "device" as const, id: x * 1000 + y }, rect: { x, y, width: 184, height: 72 }, placement: "tree" as const });
+    const wide: Diagram = {
+      ...DIAGRAM,
+      width: 4000,
+      height: 1000,
+      boxes: [box(40, 40), box(1300, 40), box(2600, 40), box(40, 900 - 72)],
+      edges: [{ ...DIAGRAM.edges[0]!, label: { x: 3800, y: 500, width: 100, height: 24 } }],
+    };
+    const plan = printPlan(wide, "A4");
+    expect(plan.scale).toBe(MIN_SCALE);
+    for (const page of plan.pages) {
+      expect(page.width * plan.scale).toBeLessThanOrEqual(plan.width + 1e-9);
+      expect(page.height * plan.scale).toBeLessThanOrEqual(plan.height + 1e-9);
+      for (const { rect } of wide.boxes) {
+        const cutAcross = rect.x < page.x + page.width && page.x + page.width < rect.x + rect.width;
+        const cutDown = rect.y < page.y + page.height && page.y + page.height < rect.y + rect.height;
+        expect(cutAcross || cutDown).toBe(false);
+      }
+    }
+    // Every box is on a page, and no page is empty.
+    for (const { rect } of wide.boxes) {
+      expect(plan.pages.some((page) => rect.x >= page.x && rect.x + rect.width <= page.x + page.width && rect.y >= page.y && rect.y + rect.height <= page.y + page.height)).toBe(true);
+    }
+    expect(plan.pages.length).toBeLessThan(Math.ceil(4000 / (plan.width / MIN_SCALE)) * Math.ceil(1000 / (plan.height / MIN_SCALE)));
+  });
+});

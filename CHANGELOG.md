@@ -61,3 +61,10 @@
   isolation instructions the owner writes; and a door map with every panel drawn small, the RCD
   groups, the table of every device (one line each) and tips, which keeps a margin on every page
   it runs onto and names the panel with a label wherever more than one panel has devices.
+- A single-line wiring diagram of each site, generated from its supply graph: the grid
+  connection and meter at the top, switches, a backup unit with its power sources beside it,
+  each panel's incoming device, RCDs branching into their circuits (label, name, rating and
+  phase), RCBOs and surge protectors with their own symbols, feeds between places drawn as
+  cables with the phases they cross, what a backup unit keeps supplied shaded, and what a power
+  source can keep live marked; anything not connected to a grid connection is listed apart. It
+  zooms and drags on screen and prints on A4 or A3, over several pages when it is large.

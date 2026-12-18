@@ -43,7 +43,7 @@
   onMount(() => void editor.load());
 </script>
 
-<p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a></p>
+<p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/diagram">Wiring diagram</a></p>
 {#if editor.error}<p role="alert" class="alert bad editor-alert">{editor.error}</p>{/if}
 {#if editor.stale}
   <div role="alert" class="alert bad editor-alert stale">

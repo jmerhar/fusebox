@@ -1,0 +1,306 @@
+/**
+ * What the wiring diagram needs beyond the layout the API sends: the words in each box, cut to
+ * fit it, the symbol for each kind, the label of a crossed feed, and how the drawing is split
+ * into printed pages. Every fact about the installation comes from the API; this only words and
+ * arranges it.
+ */
+
+import type { Device, Diagram, DiagramBox, DiagramEdge, DiagramRect, DiagramRef, SiteDetail, SupplyNode } from "./api";
+import { DEVICE_KINDS, NODE_KINDS } from "./words";
+
+/** The width of a character of the diagram's monospaced face, as a share of its size. */
+export const CHAR_WIDTH = 0.6;
+
+/** The sizes of the diagram's text, in CSS pixels. */
+export const FONT = { heading: 9, title: 12, name: 11, detail: 10, phase: 11, label: 10 } as const;
+
+/** Where things sit inside a box, in CSS pixels from its top-left corner. */
+export const INSIDE = {
+  /** The width of the colour band of the box's group, down its left side. */
+  band: 5,
+  /** The kind's symbol: its corner and size. */
+  symbolX: 10,
+  symbolY: 8,
+  symbol: 20,
+  /** Where the text starts, and the space kept free on the right. */
+  textX: 36,
+  right: 8,
+  /** The mark of something a power source can keep live, under the symbol: its size, and its
+   * distance from the box's bottom. */
+  badge: 14,
+  badgeInset: 6,
+} as const;
+
+/** A key naming an element across the API's lists: "device:12" or "node:3". */
+export const refKey = (ref: DiagramRef): string => `${ref.type}:${ref.id}`;
+
+/** How many character widths `char` takes: two for the wide scripts and emoji, else one. */
+const columns = (char: string): number => (char.codePointAt(0)! >= 0x2e80 ? 2 : 1);
+
+/** How wide `text` is at `size` in the monospaced face. */
+export const textWidth = (text: string, size: number): number =>
+  Array.from(text).reduce((sum, char) => sum + columns(char), 0) * size * CHAR_WIDTH;
+
+/** `text` cut to fit `width` at `size` in the monospaced face, ending in "…" when cut. */
+export function fit(text: string, width: number, size: number): string {
+  if (textWidth(text, size) <= width) return text;
+  const room = width - textWidth("…", size);
+  let kept = "";
+  for (const char of Array.from(text)) {
+    if (textWidth(kept + char, size) > room) break;
+    kept += char;
+  }
+  return room < 0 ? "" : `${kept.trimEnd()}…`;
+}
+
+/** What a box says, before it is fitted: an incoming device's panel above, its label and phase,
+ * its name, and a line of ratings. */
+export interface BoxText {
+  heading: string;
+  title: string;
+  phase: string;
+  name: string;
+  detail: string;
+}
+
+/** One line of text in a box, fitted and placed. */
+export interface Line {
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  part: "heading" | "title" | "phase" | "name" | "detail";
+  anchor: "start" | "end";
+}
+
+/** An element as the diagram draws it. */
+export interface Drawn {
+  key: string;
+  box: DiagramBox;
+  kind: string;
+  /** A power source (an inverter, a battery…). */
+  source: boolean;
+  /** Something a power source can keep live with its supply switched off. */
+  live: boolean;
+  colour: string | null;
+  text: BoxText;
+  lines: Line[];
+  /** Everything the box says, uncut, for a tooltip. */
+  tooltip: string;
+}
+
+/** The kinds of supply equipment that generate or store power. */
+const SOURCE_KINDS = new Set(["inverter", "microinverters", "battery", "generator"]);
+
+/** The line of ratings under a device's name: what its kind is rated by. */
+function ratings(device: Device): string {
+  const parts =
+    device.kind === "spd"
+      ? [device.spd_type && `Type ${device.spd_type}`, device.spd_config, device.spd_signalling ? "signal" : ""]
+      : [
+          device.rating,
+          device.sensitivity_ma === null ? "" : `${device.sensitivity_ma} mA`,
+          device.rcd_type ? `type ${device.rcd_type}` : "",
+          device.poles > 1 && device.kind !== "rcd" ? `${device.poles}P` : "",
+        ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** What a device's box says; `panel` names its panel when it is the panel's incoming device. */
+export function deviceText(device: Device, panel: string): BoxText {
+  const kind = DEVICE_KINDS[device.kind];
+  const name = device.name && device.name !== device.display_label ? device.name : "";
+  const fallback = device.kind === "breaker" || device.display_label.includes(kind) ? "" : kind;
+  return {
+    heading: panel,
+    title: device.display_label || kind,
+    phase: device.site_phase ?? "",
+    name: name || (device.display_label ? fallback : ""),
+    detail: ratings(device),
+  };
+}
+
+/** What a node's box says. */
+export function nodeText(node: SupplyNode): BoxText {
+  const kind = NODE_KINDS[node.kind];
+  return {
+    heading: "",
+    title: node.name || kind,
+    phase: "",
+    name: node.name ? kind : "",
+    detail: SOURCE_KINDS.has(node.kind) ? "Power source" : "",
+  };
+}
+
+/** A box's text fitted into a box `width` wide, right of its symbol and the mark under it. */
+export function boxLines(text: BoxText, width: number): Line[] {
+  const right = width - INSIDE.right;
+  const room = right - INSIDE.textX;
+  // The baselines of the lines, lower when a heading takes the top one.
+  const rows = text.heading ? { heading: 13, title: 29, name: 45, detail: 61 } : { heading: 0, title: 21, name: 39, detail: 57 };
+  const lines: Line[] = [];
+  const add = (part: Line["part"], value: string, y: number, width: number, anchor: Line["anchor"] = "start") => {
+    const fitted = fit(value, width, FONT[part]);
+    if (fitted) lines.push({ text: fitted, x: anchor === "end" ? right : INSIDE.textX, y, size: FONT[part], part, anchor });
+  };
+  add("heading", text.heading, rows.heading, room);
+  const phase = fit(text.phase, room / 2, FONT.phase);
+  add("phase", phase, rows.title, room / 2, "end");
+  add("title", text.title, rows.title, room - (phase ? textWidth(phase, FONT.phase) + 6 : 0));
+  add("name", text.name, rows.name, room);
+  add("detail", text.detail, rows.detail, room);
+  return lines.sort((a, b) => a.y - b.y || (a.anchor === "start" ? -1 : 1));
+}
+
+/** Every drawn element of `site`, in the order the API lists the boxes. */
+export function describe(site: SiteDetail, diagram: Diagram): Drawn[] {
+  const devices = new Map(site.devices.map((device) => [device.id, device]));
+  const nodes = new Map(site.nodes.map((node) => [node.id, node]));
+  const panels = new Map(site.panels.flatMap((panel) => panel.rows.map((row) => [row.id, panel.name] as const)));
+  const incoming = new Set(diagram.edges.filter((edge) => edge.kind === "cable").map((edge) => refKey(edge.child)));
+  return diagram.boxes.flatMap((box): Drawn[] => {
+    const key = refKey(box.ref);
+    const element = box.ref.type === "device" ? devices.get(box.ref.id) : nodes.get(box.ref.id);
+    if (!element) return [];
+    const text =
+      box.ref.type === "device"
+        ? deviceText(element as Device, incoming.has(key) ? (panels.get((element as Device).row_id) ?? "") : "")
+        : nodeText(element as SupplyNode);
+    const live = element.second_source;
+    return [
+      {
+        key,
+        box,
+        kind: element.kind,
+        source: box.ref.type === "node" && SOURCE_KINDS.has(element.kind),
+        live,
+        colour: element.group_colour,
+        text,
+        lines: boxLines(text, box.rect.width),
+        tooltip: [text.heading, text.title, text.phase, text.name, text.detail, live ? "Can be live from a power source" : ""]
+          .filter(Boolean)
+          .join("\n"),
+      },
+    ];
+  });
+}
+
+/** What the label of a crossed feed says: each supply phase and the phase it arrives on. */
+export const crossedText = (edge: DiagramEdge): string =>
+  edge.crossed.map((pair) => `${pair.supply}→${pair.own}`).join(" ");
+
+/** What an element not connected to a grid connection is called in the list of them. */
+export function unconnectedText(site: SiteDetail, ref: DiagramRef): string {
+  if (ref.type === "device") {
+    const device = site.devices.find((each) => each.id === ref.id);
+    if (!device) return "";
+    const panel = site.panels.find((each) => each.rows.some((row) => row.id === device.row_id));
+    const text = deviceText(device, "");
+    return [text.title, text.name, DEVICE_KINDS[device.kind], panel?.name].filter(Boolean).join(" · ");
+  }
+  const node = site.nodes.find((each) => each.id === ref.id);
+  return node ? [node.name, NODE_KINDS[node.kind]].filter(Boolean).join(" · ") : "";
+}
+
+/** Each kind's symbol, as SVG path data in a 20 × 20 box, drawn as a line. */
+export const SYMBOLS: Record<string, string> = {
+  grid: "M10 1 L4 19 M10 1 L16 19 M3 6 H17 M6.5 11 H13.5 M5.3 15 H14.7",
+  meter: "M18 10 A8 8 0 1 1 2 10 A8 8 0 1 1 18 10 M10 11 L14 6 M6 14 H14",
+  backup_unit: "M2 3 H18 V17 H2 Z M5 8 H13 M11 6 L13 8 L11 10 M15 12 H7 M9 10 L7 12 L9 14",
+  switch: "M10 1 V7 M10 19 V13 M10 13 L5 6",
+  isolator: "M10 1 V7 M10 19 V13 M10 13 L5 6 M8 7 H12",
+  breaker: "M10 1 V7 M10 19 V13 M10 13 L5 6 M8.5 5.5 L11.5 8.5 M11.5 5.5 L8.5 8.5",
+  rcd: "M10 1 V7 M10 19 V13 M10 13 L5 6 M14.5 16 A4.5 2 0 1 1 5.5 16 A4.5 2 0 1 1 14.5 16",
+  rcbo: "M10 1 V7 M10 19 V13 M10 13 L5 6 M8.5 5.5 L11.5 8.5 M11.5 5.5 L8.5 8.5 M14.5 16 A4.5 2 0 1 1 5.5 16 A4.5 2 0 1 1 14.5 16",
+  spd: "M10 1 V4 M6 4 H14 V12 H6 Z M11 5.5 L8.5 8 H11.5 L9 10.5 M10 12 V15 M5 15 H15 M7 17 H13 M9 19 H11",
+  inverter: "M2 2 H18 V18 H2 Z M2 18 L18 2 M4 7 Q5.5 4.5 7 7 T10 7 M10.5 13 H16 M10.5 15.5 H16",
+  microinverters: "M1 3 H11 V13 H1 Z M1 13 L11 3 M9 7 H19 V17 H9 Z M9 17 L19 7",
+  battery: "M10 1 V6 M4 6 H16 M7 9 H13 M4 12 H16 M7 15 H13 M10 15 V19",
+  generator: "M18 10 A8 8 0 1 1 2 10 A8 8 0 1 1 18 10 M5.5 10 Q7.75 5.5 10 10 T14.5 10",
+  terminal: "M7 10 A2 2 0 1 1 3 10 A2 2 0 1 1 7 10 M17 10 A2 2 0 1 1 13 10 A2 2 0 1 1 17 10 M7 10 H13",
+  other: "M3 3 H17 V17 H3 Z",
+};
+
+/** The mark of something a power source can keep live: a lightning bolt, filled, in a 14 × 14 box. */
+export const LIVE_MARK = "M8.5 0.5 L2.5 8 H6.5 L5.5 13.5 L11.5 6 H7.5 Z";
+
+/** The paper the diagram prints on: its long and short sides in millimetres. */
+export const PAPER = { A4: [297, 210], A3: [420, 297] } as const;
+export type Paper = keyof typeof PAPER;
+/** The printed page's margin, and the room kept under the drawing for its caption and legend, in mm. */
+export const PRINT_MARGIN = 10;
+export const PRINT_FOOTER = 14;
+/** The smallest and largest print scale, in millimetres per CSS pixel: at the smallest, the
+ * smallest text in a box prints at about 5 pt. */
+export const MIN_SCALE = 0.2;
+export const MAX_SCALE = 0.3;
+
+/** How the diagram prints on a paper size: the page's size and orientation for `@page`, the
+ * scale, the area each page draws in (mm), and the part of the drawing each page shows. */
+export interface PrintPlan {
+  size: string;
+  scale: number;
+  width: number;
+  height: number;
+  pages: DiagramRect[];
+}
+
+/**
+ * Where to cut a length into parts no longer than `most`, preferring cuts between `spans`
+ * (the extents of the boxes along that axis) so that no box is cut: the boundaries, from 0 to
+ * `length`.
+ */
+export function cuts(spans: [number, number][], length: number, most: number): number[] {
+  const inside = (at: number) => spans.some(([start, end]) => start < at && at < end);
+  const boundaries = [0];
+  let start = 0;
+  while (length - start > most) {
+    const limit = start + most;
+    const candidates = [limit, ...spans.map(([begin]) => begin)].filter((at) => at > start && at <= limit && !inside(at));
+    const cut = candidates.length > 0 ? Math.max(...candidates) : limit;
+    boundaries.push(cut);
+    start = cut;
+  }
+  boundaries.push(length);
+  return boundaries;
+}
+
+/** How `diagram` prints on `paper`: one page at a readable scale when it fits, else as few pages
+ * as the two orientations allow, cut between boxes, leaving out pages with nothing on them. */
+export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
+  const [long, short] = PAPER[paper];
+  const plans = (["landscape", "portrait"] as const).map((orientation): PrintPlan => {
+    const [pageWidth, pageHeight] = orientation === "landscape" ? [long, short] : [short, long];
+    const width = pageWidth - 2 * PRINT_MARGIN;
+    const height = pageHeight - 2 * PRINT_MARGIN - PRINT_FOOTER;
+    const size = `${paper} ${orientation}`;
+    const whole = Math.min(width / diagram.width, height / diagram.height);
+    if (whole >= MIN_SCALE) {
+      return { size, scale: Math.min(whole, MAX_SCALE), width, height, pages: [{ x: 0, y: 0, width: diagram.width, height: diagram.height }] };
+    }
+    const rects = diagram.boxes.map((box) => box.rect);
+    const xs = cuts(
+      [...rects, ...diagram.edges.flatMap((edge) => (edge.label ? [edge.label] : []))].map((r) => [r.x, r.x + r.width]),
+      diagram.width,
+      width / MIN_SCALE,
+    );
+    const ys = cuts(
+      rects.map((r) => [r.y, r.y + r.height]),
+      diagram.height,
+      height / MIN_SCALE,
+    );
+    const pages: DiagramRect[] = [];
+    for (let row = 0; row + 1 < ys.length; row++) {
+      for (let column = 0; column + 1 < xs.length; column++) {
+        const page = { x: xs[column]!, y: ys[row]!, width: xs[column + 1]! - xs[column]!, height: ys[row + 1]! - ys[row]! };
+        if (rects.some((r) => r.x < page.x + page.width && page.x < r.x + r.width && r.y < page.y + page.height && page.y < r.y + r.height)) {
+          pages.push(page);
+        }
+      }
+    }
+    return { size, scale: MIN_SCALE, width, height, pages };
+  });
+  const [landscape, portrait] = plans as [PrintPlan, PrintPlan];
+  if (portrait.pages.length !== landscape.pages.length) return portrait.pages.length < landscape.pages.length ? portrait : landscape;
+  return portrait.scale > landscape.scale ? portrait : landscape;
+}

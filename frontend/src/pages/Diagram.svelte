@@ -1,0 +1,335 @@
+<!--
+  @component
+  A site's wiring diagram page: the diagram on screen, scrolled or dragged around and zoomed,
+  with its legend and the elements not connected to a grid connection; and, for the browser's
+  print view, the same diagram on A4 or A3 pages, split between boxes when it does not fit one
+  page at a readable size.
+-->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Api, Diagram, SiteDetail } from "../lib/api";
+  import { LIVE_MARK, PRINT_FOOTER, PRINT_MARGIN, printPlan, refKey, unconnectedText, type Paper } from "../lib/diagram";
+  import { errorMessage } from "../lib/errors";
+  import { pannable } from "../lib/pan";
+  import WiringDiagram from "../lib/WiringDiagram.svelte";
+
+  let { api, id, print = () => window.print() }: { api: Api; id: number; print?: () => void } = $props();
+
+  /** How far the view zooms in and out, and the step between. */
+  const ZOOM = { least: 0.25, most: 2, step: 1.25 };
+
+  let site = $state<SiteDetail | null>(null);
+  let diagram = $state<Diagram | null>(null);
+  let error = $state("");
+  let zoom = $state(1);
+  let paper = $state<Paper>("A3");
+  let viewport = $state<HTMLElement | null>(null);
+
+  const plan = $derived(diagram ? printPlan(diagram, paper) : null);
+
+  /** Zoom by `factor`, within the bounds. */
+  function zoomBy(factor: number): void {
+    zoom = Math.min(ZOOM.most, Math.max(ZOOM.least, zoom * factor));
+  }
+
+  /** Zoom so the whole width of the diagram fits the view, but never past full size. */
+  function fitWidth(): void {
+    if (diagram && viewport && viewport.clientWidth > 0) {
+      zoom = Math.min(1, Math.max(ZOOM.least, viewport.clientWidth / diagram.width));
+    }
+  }
+
+  // The browser's print view takes its page size and orientation from @page, which only a
+  // stylesheet can set; this one lives while the page is open.
+  $effect(() => {
+    if (!plan) return;
+    const style = document.createElement("style");
+    style.dataset.diagramPage = "";
+    style.textContent = `@page { size: ${plan.size}; margin: ${PRINT_MARGIN}mm; }`;
+    document.head.append(style);
+    return () => style.remove();
+  });
+
+  onMount(async () => {
+    try {
+      [site, diagram] = await Promise.all([api.site(id), api.diagram(id)]);
+    } catch (failure) {
+      error = errorMessage(failure);
+    }
+  });
+
+  $effect(() => {
+    if (viewport) fitWidth();
+  });
+</script>
+
+{#snippet legend()}
+  <ul class="legend">
+    <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="sheath" x1="1" y1="5" x2="27" y2="5" /><line class="core" x1="1" y1="5" x2="27" y2="5" /></svg>Cable between places</li>
+    <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="wire" x1="1" y1="5" x2="27" y2="5" /></svg>Wiring inside a panel</li>
+    <li><svg viewBox="0 0 28 10" aria-hidden="true"><line class="source" x1="1" y1="5" x2="27" y2="5" /></svg>A power source's connection</li>
+    <li><span class="swatch shade" aria-hidden="true"></span>Kept supplied by the backup unit</li>
+    <li><svg viewBox="0 0 14 14" aria-hidden="true"><path class="live" d={LIVE_MARK} /></svg>Can be live from a power source with its supply off</li>
+    <li><strong class="crossed">L3→L1</strong>Phases crossed: the supply's phase, then the phase it arrives on</li>
+    <li><span class="swatch band" aria-hidden="true"></span>The colour band of its RCD group</li>
+    <li><span class="small-caps">Panel</span>Above a label: the panel it is in, for a panel's incoming device</li>
+  </ul>
+{/snippet}
+
+<div class="diagram-page">
+  <p class="screen-only"><a href="#/sites/{id}">{site ? site.name : "Back to the site"}</a></p>
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if site && diagram && plan}
+    <div class="screen-only">
+      <h1>Wiring diagram</h1>
+      <div class="toolbar">
+        <button type="button" class="secondary small" aria-label="Zoom out" disabled={zoom <= ZOOM.least} onclick={() => zoomBy(1 / ZOOM.step)}>−</button>
+        <output aria-label="Zoom">{Math.round(zoom * 100)}%</output>
+        <button type="button" class="secondary small" aria-label="Zoom in" disabled={zoom >= ZOOM.most} onclick={() => zoomBy(ZOOM.step)}>+</button>
+        <button type="button" class="secondary small" onclick={fitWidth}>Fit width</button>
+        <label class="paper">Paper
+          <select bind:value={paper}>
+            <option value="A4">A4</option>
+            <option value="A3">A3</option>
+          </select>
+        </label>
+        <button type="button" class="small" onclick={() => print()}>Print</button>
+      </div>
+      <p class="muted">
+        Prints on {plan.pages.length === 1 ? "one page" : `${plan.pages.length} pages`}, {plan.size}. Print at 100% (actual
+        size) with background graphics on.
+      </p>
+      {#if diagram.boxes.length === 0}
+        <p class="muted">Nothing is connected to a grid connection yet: add one, and feed the rest of the installation from it.</p>
+      {:else}
+        <div class="view" bind:this={viewport} use:pannable>
+          <WiringDiagram {diagram} {site} width={String(diagram.width * zoom)} height={String(diagram.height * zoom)} />
+        </div>
+      {/if}
+      {@render legend()}
+      {#if diagram.unconnected.length > 0}
+        <section aria-labelledby="unconnected">
+          <h2 id="unconnected">Not connected</h2>
+          <p class="muted">Their supply does not lead to a grid connection, so the diagram leaves them out.</p>
+          <ul class="list">
+            {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
+          </ul>
+        </section>
+      {/if}
+    </div>
+    <div class="print-only">
+      {#each plan.pages as page, index (index)}
+        <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + PRINT_FOOTER - 1}mm">
+          <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
+          <footer>
+            <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+            {@render legend()}
+          </footer>
+        </section>
+      {/each}
+      {#if diagram.unconnected.length > 0}
+        <section class="sheet list-sheet">
+          <h2>{site.name} · not connected to a grid connection</h2>
+          <ul>
+            {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
+          </ul>
+        </section>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .toolbar output {
+    min-width: 3.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .paper {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0 0.5rem;
+  }
+
+  .view {
+    overflow: auto;
+    max-height: calc(100vh - 14rem);
+    min-height: 12rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    cursor: grab;
+    touch-action: pan-x pan-y;
+  }
+
+  .view:global(.panning) {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    padding: 0;
+    margin: 0.75rem 0;
+    list-style: none;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .legend li {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .legend svg {
+    width: 1.75rem;
+    height: 0.75rem;
+    overflow: visible;
+  }
+
+  .legend svg:has(.live) {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+
+  .legend line {
+    stroke: var(--text);
+    stroke-width: 1.5;
+  }
+
+  .legend .sheath {
+    stroke-width: 5;
+  }
+
+  .legend .core {
+    stroke: var(--surface);
+  }
+
+  .legend .source {
+    stroke: var(--warning);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+  }
+
+  .legend .live {
+    fill: var(--warning);
+    stroke: var(--text);
+    stroke-width: 0.6;
+  }
+
+  .legend .crossed {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: var(--text);
+  }
+
+  .swatch {
+    display: inline-block;
+    width: 1.25rem;
+    height: 0.75rem;
+    border-radius: 2px;
+  }
+
+  .swatch.shade {
+    background: var(--positive-bg);
+    border: 1px solid var(--line);
+  }
+
+  .swatch.band {
+    width: 0.35rem;
+    background: #e8a33d;
+  }
+
+  .small-caps {
+    font-size: 0.7em;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .print-only {
+    display: none;
+  }
+
+  @media print {
+    .screen-only {
+      display: none;
+    }
+
+    .print-only {
+      display: block;
+    }
+
+    :global(body:has(.diagram-page)) {
+      background: #ffffff;
+      color: #1d2321;
+    }
+
+    :global(body:has(.diagram-page) .app-bar) {
+      display: none;
+    }
+
+    :global(body:has(.diagram-page) main) {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .sheet {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      break-inside: avoid;
+    }
+
+    .sheet + .sheet {
+      break-before: page;
+    }
+
+    .sheet footer {
+      font-size: 7pt;
+      line-height: 1.3;
+    }
+
+    .sheet footer p {
+      margin: 1mm 0 0.5mm;
+    }
+
+    .sheet .legend {
+      gap: 0 4mm;
+      margin: 0;
+      font-size: 6.5pt;
+      color: #4b5652;
+    }
+
+    .legend line,
+    .legend .live {
+      stroke: #1d2321;
+    }
+
+    .legend .core {
+      stroke: #ffffff;
+    }
+
+    .swatch.shade {
+      background: #e3f1e8;
+    }
+
+    .list-sheet {
+      display: block;
+      height: auto;
+      font-size: 10pt;
+    }
+  }
+</style>

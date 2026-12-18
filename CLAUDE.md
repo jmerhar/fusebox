@@ -55,9 +55,11 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>,
-                   #/sites/<id>/print, #/account
+                   #/sites/<id>/print, #/sites/<id>/diagram, #/account
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Print.svelte (sticker sheets, test print, door map), Account.svelte
+                   editor), Print.svelte (sticker sheets, test print, door map), Diagram.svelte
+                   (the wiring diagram: zoom, drag, legend, the unconnected list, and its print
+                   pages), Account.svelte
   src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
@@ -84,7 +86,11 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
   src/lib/download.ts  saving a file the interface made (an export) on the person's device
+  src/lib/WiringDiagram.svelte  draws the API's laid-out diagram as SVG, whole or a part of it
+  src/lib/diagram.ts the diagram's words, text fitting, symbols, and how it splits into pages
+  src/lib/pan.ts   dragging a scrolled view around
   src/testing.ts   a stand-in API answering by method and path, and a sample site
+  src/diagram-testing.ts  a sample site with supply links and its laid-out diagram
   openapi.json     the API's schema, committed so `make contract` can prove it current
 bin/               the scripts the Makefile and CI run that are fusebox's own
 devtools.toml      the shared scripts fetched from jmerhar/devtools into .devtools/ (gitignored)
@@ -292,6 +298,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the result with the models, and checks the seed, so a model change without a migration
   (`make revision M="..."`) fails there. Until the first deployment, the initial migration is
   regenerated instead of adding new ones.
+- **The diagram prints from the browser like the stickers.** `printPlan` (in `diagram.ts`) puts
+  it on one A4 or A3 page, in whichever orientation prints it larger, when that keeps it at
+  0.2 mm per CSS pixel or more (its smallest text near 5 pt); otherwise it splits it into pages
+  at that scale, cut between boxes, and leaves out pages with nothing on them. The page sets
+  `@page` with a stylesheet it adds to the head while it is open.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
   never a plain `npm install`; `make lint` and CI check it.
