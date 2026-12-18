@@ -20,6 +20,7 @@ it for a circuit placed there, or ``["panel", name]``.
 """
 
 import json
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from pydantic.fields import FieldInfo
 
 from ..models import DEFAULT_PHASE_NAMES
-from ..topology import PROTECTIVE_KINDS, THREE_PHASE, Topology
+from ..topology import PROTECTIVE_KINDS, THREE_PHASE, THREE_PHASE_POLES, Topology
 from ..validation import Invalid
 from .document import FORMAT, VERSION, SiteDocument
 from .schemas import DeviceFields, PanelFields, RowFields, SiteFields
@@ -53,6 +54,8 @@ CURVE = re.compile(r"\b([BCD])\s?(\d{1,2})\b")
 AMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?A\b")
 MILLIAMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?mA\b", re.IGNORECASE)
 POLES = re.compile(r"\b([1-4])\s?-?\s?pole\b|\b([1-4])P\b", re.IGNORECASE)
+#: A surge protector's type ("Type 2", "type 1+2", "T2").
+SPD_TYPE = re.compile(r"\b(?:type|t)\s?(1\s?\+\s?2|[123])\b", re.IGNORECASE)
 #: What the prototype takes out of ``prot`` before reading it: each bracketed aside.
 BRACKETED = re.compile(r"\([^()]*\)")
 #: The longest text a circuit's field may hold; the API keeps less, and the rest is cut.
@@ -64,6 +67,9 @@ NO_LABEL = "(no label)"
 type Place = list[str | int]
 #: How the report names the fields whose text it cuts to fit.
 FIELD_WORDS = {"label": "label", "name": "name", "details": "details", "make_model": "device text"}
+#: The kinds of device the report lists when nothing in the file feeds them: those that head
+#: the circuits behind them.
+HEADS = frozenset({"rcd", "rcbo", "isolator"})
 
 
 class Lenient(BaseModel):
@@ -212,6 +218,18 @@ def rcd_number(text: str, pattern: re.Pattern[str]) -> int | None:
     return int(found.group(1)) if found else None
 
 
+def spd_type(device: str) -> str | None:
+    """The surge protector type the device text gives ("Type 2" is "2"), or None."""
+    found = SPD_TYPE.search(device)
+    return re.sub(r"\s", "", found.group(1)) if found else None
+
+
+def millimetres(value: float) -> str:
+    """A length from the file as the report says it: "18.0 mm", or "not a number" for one that
+    is not finite."""
+    return f"{value} mm" if math.isfinite(value) else "not a number"
+
+
 class Mapper:
     """Builds the document for one file, noting in ``report`` what it cannot carry over."""
 
@@ -318,7 +336,9 @@ class Mapper:
         if usable(PanelFields, "module_width_mm", width):
             return width
         default = PanelFields.model_fields["module_width_mm"].default
-        self.report.append(f"The module width {width} mm is not usable; panels have {default} mm.")
+        self.report.append(
+            f"The module width, {millimetres(width)}, is not usable; panels have {default} mm."
+        )
         return default
 
     def row(self, index: int, layout: RowLayout, placed: dict[str, dict[str, Any]]) -> dict:
@@ -354,7 +374,8 @@ class Mapper:
         if not usable(RowFields, "label_height_mm", height):
             height = RowFields.model_fields["label_height_mm"].default
             self.report.append(
-                f"Row {index}: the label height {layout.h} mm is not usable; it has {height} mm."
+                f"Row {index}: the label height, {millimetres(layout.h)}, is not usable; "
+                f"it has {height} mm."
             )
         return {
             "modules": max(position, 1),
@@ -386,20 +407,32 @@ class Mapper:
         if sensitivity is not None and not usable(DeviceFields, "sensitivity_ma", sensitivity):
             self.report.append(f"{ident}: its sensitivity of {sensitivity} mA was not kept.")
             sensitivity = None
+        count = poles(text, 2 if kind == "rcd" else 1)
+        phase = self.phase(ident, circuit.phase.strip())
+        if phase == THREE_PHASE:
+            # All three phases take three poles at least, whatever the text says.
+            count = max(count, THREE_PHASE_POLES)
+        elif phase is not None and count >= THREE_PHASE_POLES:
+            self.report.append(
+                f"{ident}: its phase {phase} is one phase, but it has {count} poles; "
+                "it was left unset."
+            )
+            phase = None
         self.devices += 1
         return {
             "key": f"d{self.devices}",
             "position": position,
             "span": span,
             "kind": kind,
-            "poles": poles(text, 2 if kind == "rcd" else 1),
+            "poles": count,
             "rating": rating(text),
             "sensitivity_ma": sensitivity,
+            "spd_type": spd_type(text) if kind == "spd" else None,
             "make_model": self.cut(ident, "make_model", text),
             "label": self.cut(ident, "label", ident),
             "name": self.cut(ident, "name", name),
             "details": self.cut(ident, "details", details),
-            "phase": self.phase(ident, circuit.phase.strip()),
+            "phase": phase,
             "_circuit": circuit,
         }
 
@@ -419,11 +452,8 @@ class Mapper:
         """Feed each device from the RCD its ``prot`` names, noting any other protection it
         names that is not its own, and any link that would close a loop of RCDs feeding each
         other."""
-        rcds = {}
-        for device in placed.values():
-            number = rcd_number(device["_circuit"].id, RCD_ID)
-            if number is not None:
-                rcds.setdefault(number, device)
+        rcds = self.rcds(placed)
+        reported = set()
         for device in placed.values():
             circuit: Circuit = device["_circuit"]
             prot = BRACKETED.sub("", circuit.prot).strip()
@@ -434,6 +464,7 @@ class Mapper:
                     f"{circuit.id}: protected by “{circuit.prot}”, which is fed through "
                     f"{circuit.id} itself; set what it is fed from in the editor."
                 )
+                reported.add(circuit.id)
             elif supply is not None and supply is not device:
                 device["supply"] = supply["key"]
                 device["_supply"] = supply
@@ -446,6 +477,52 @@ class Mapper:
                     f"{circuit.id}: protected by “{circuit.prot}”, which is not another "
                     "of the file's RCDs; set what it is fed from in the editor."
                 )
+                reported.add(circuit.id)
+        unfed = [
+            device["_circuit"].id
+            for device in placed.values()
+            if device["kind"] in HEADS and "supply" not in device
+            and device["_circuit"].id not in reported
+        ]  # fmt: skip
+        if unfed:
+            each = "it is" if len(unfed) == 1 else "each is"
+            self.report.append(
+                f"Nothing in the file feeds {words(unfed)}; set what {each} fed from in the editor."
+            )
+        for device in placed.values():
+            self.match_supply_phase(device)
+
+    def rcds(self, placed: dict[str, dict[str, Any]]) -> dict[int, dict[str, Any]]:
+        """The file's devices by the RCD number in their id ("RCD 2"), noting each that has the
+        number of one before it, which keeps the number."""
+        rcds: dict[int, dict[str, Any]] = {}
+        for device in placed.values():
+            ident = device["_circuit"].id
+            number = rcd_number(ident, RCD_ID)
+            if number is None:
+                continue
+            first = rcds.setdefault(number, device)
+            if first is not device:
+                self.report.append(
+                    f"{ident} has the same number as {first['_circuit'].id}; protection and "
+                    f"colours naming RCD {number} go to {first['_circuit'].id}."
+                )
+        return rcds
+
+    def match_supply_phase(self, device: dict[str, Any]) -> None:
+        """Leave a device's phase unset, noting it, when it is a single phase other than the
+        single phase of the RCD it is fed from, so it takes that one."""
+        phase = device["phase"]
+        theirs = supply_phase(device.get("_supply"))
+        if phase in (None, THREE_PHASE) or theirs in (None, THREE_PHASE) or phase == theirs:
+            return
+        circuit: Circuit = device["_circuit"]
+        supply: Circuit = device["_supply"]["_circuit"]
+        self.report.append(
+            f"{circuit.id}: its phase {phase} is not that of {supply.id}, {theirs}, which it is "
+            f"fed from; it takes {theirs}."
+        )
+        device["phase"] = None
 
     def settings(self, placed: dict[str, dict[str, Any]]) -> None:
         """Carry the RCDs' colours over, the "Own RCD" colour to every RCBO and the printer offset
@@ -454,7 +531,7 @@ class Mapper:
         for device in placed.values():
             number = rcd_number(device["_circuit"].id, RCD_ID)
             if number is not None and device["kind"] in PROTECTIVE_KINDS:
-                by_number[number] = device
+                by_number.setdefault(number, device)
         for group, colour in self.data.cfg.colors.items():
             number = rcd_number(group, RCD_ID)
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", colour):
@@ -484,7 +561,8 @@ class Mapper:
                 self.nudge[field] = offset
             else:
                 self.report.append(
-                    f"The printer offset of {offset} mm {way} is not usable; it was left at 0 mm."
+                    f"The printer offset {way}, {millimetres(offset)}, is not usable; "
+                    "it was left at 0 mm."
                 )
 
     def unnumber(self, document: dict[str, Any]) -> None:
@@ -515,6 +593,24 @@ class Mapper:
                 device["label"] = None
             del device["_circuit"]
             device.pop("_supply", None)
+
+
+def supply_phase(supply: dict[str, Any] | None) -> str | None:
+    """The phase of a device of the document being made, as its own or "3-phase" for three
+    poles or more, else as the device it is fed from is on; None when nothing says. The links
+    made close no loop."""
+    while supply is not None:
+        if supply["phase"] is not None:
+            return supply["phase"]
+        if supply["poles"] >= THREE_PHASE_POLES:
+            return THREE_PHASE
+        supply = supply.get("_supply")
+    return None
+
+
+def words(items: Sequence[str]) -> str:
+    """``items`` as a list in a sentence: "A", "A and B", "A, B and C"."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 def feeds(device: dict[str, Any], supply: dict[str, Any]) -> bool:

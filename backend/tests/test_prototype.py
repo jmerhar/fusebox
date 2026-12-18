@@ -124,10 +124,12 @@ class TestCottage:
             "S1": ("breaker", "B16", 1, None),
             "S2": ("breaker", "B6", 1, None),
             "S3": ("breaker", "B10", 1, None),
-            "SPD": ("spd", "", 1, None),
+            # A surge protector on all three phases takes three poles at least.
+            "SPD": ("spd", "", 3, None),
             "PATH-LAMPS-NORTH-SID": ("breaker", "B6", 1, None),
         }
         assert devices["K4"]["make_model"] == "Brightline MB-3 C20 3-pole"
+        assert devices["SPD"]["spd_type"] == "2"
         assert len(devices["S3"]["make_model"]) == 100
 
     async def test_names_details_and_phases(self, cottage) -> None:
@@ -207,6 +209,8 @@ class TestCottage:
             "is fed from in the editor.",
             "S3: protected by “RCD 9”, which is not another of the file's RCDs; set what it is "
             "fed from in the editor.",
+            "Nothing in the file feeds K5, K6, RCD 1, RCD 2 and SW; set what each is fed from in "
+            "the editor.",
             "The colour of No RCD has no RCD to go on; it was not kept.",
             "The colour of Other, “grey”, is not a colour as #rrggbb; it was not kept.",
             "The colour of RCD 7 has no RCD to go on; it was not kept.",
@@ -218,7 +222,7 @@ class TestCottage:
         assert (cottage[0]["nudge_x_mm"], cottage[0]["nudge_y_mm"]) == (1.5, 0)
         site, report = await imported_site(client, data_file([], [{}], offX=-20, offY=20.5))
         assert (site["nudge_x_mm"], site["nudge_y_mm"]) == (-20, 0)
-        assert report == ["The printer offset of 20.5 mm down is not usable; it was left at 0 mm."]
+        assert report == ["The printer offset down, 20.5 mm, is not usable; it was left at 0 mm."]
 
     async def test_the_import_exports_like_any_site(self, client, cottage) -> None:
         site, _ = cottage
@@ -262,19 +266,22 @@ class TestSmallFiles:
         # A row without cells still holds a module, as a rail does.
         assert site["panels"][0]["rows"][1]["modules"] == 1
         assert report == [
-            "Row 1: the label height 0.0 mm is not usable; it has 57.0 mm.",
-            "Row 2: the label height 301.0 mm is not usable; it has 57.0 mm.",
-            "The module width 0.0 mm is not usable; panels have 17.5 mm.",
+            "Row 1: the label height, 0.0 mm, is not usable; it has 57.0 mm.",
+            "Row 2: the label height, 301.0 mm, is not usable; it has 57.0 mm.",
+            "The module width, 0.0 mm, is not usable; panels have 17.5 mm.",
         ]
         site, report = await imported_site(client, data_file([], [{}], mw=101))
         assert site["panels"][0]["module_width_mm"] == 17.5
-        assert report == ["The module width 101.0 mm is not usable; panels have 17.5 mm."]
+        assert report == ["The module width, 101.0 mm, is not usable; panels have 17.5 mm."]
 
     async def test_a_sensitivity_past_the_limit_is_left_out(self, client, user) -> None:
         text = data_file([circuit("RCD 1", "Brightline RC-2 40 A 20000 mA")], [{"cells": "RCD 1"}])
         site, report = await imported_site(client, text)
         assert (site["devices"][0]["kind"], site["devices"][0]["sensitivity_ma"]) == ("rcd", None)
-        assert report == ["RCD 1: its sensitivity of 20000 mA was not kept."]
+        assert report == [
+            "RCD 1: its sensitivity of 20000 mA was not kept.",
+            "Nothing in the file feeds RCD 1; set what it is fed from in the editor.",
+        ]
 
     async def test_numbers_too_long_to_be_one_are_not_read_as_one(self, client, user) -> None:
         huge = "9" * 5000
@@ -303,7 +310,7 @@ class TestSmallFiles:
         )
         site, report = await imported_site(client, text)
         assert (site["devices"][0]["kind"], site["devices"][0]["colour"]) == ("rcbo", "#aabbcc")
-        assert report == []
+        assert report == ["Nothing in the file feeds RCD 1; set what it is fed from in the editor."]
 
     async def test_a_panel_name_too_long_is_cut(self, client, user) -> None:
         long = "Workshop " * 15
@@ -334,6 +341,7 @@ class TestSmallFiles:
             "is fed from in the editor.",
             "A1: protected by “Own”, which is not another of the file's RCDs; set what it is fed "
             "from in the editor.",
+            "Nothing in the file feeds RCD 1; set what it is fed from in the editor.",
         ]
 
     async def test_hostile_cells_and_protection_are_read_in_linear_time(self, client, user) -> None:
@@ -386,6 +394,79 @@ class TestSmallFiles:
         )
         site, _ = await imported_site(client, text)
         assert [device["label"] for device in site["devices"]] == [None, None, "3"]
+
+
+class TestWhatIsSetRight:
+    async def test_lengths_that_are_not_numbers_are_said_to_be(self, client, user) -> None:
+        cfg = '{"mw": NaN, "offX": Infinity, "rows": [{"h": -Infinity}]}'
+        text = f'window.METERKAST_DATA = {{"circuits": [], "cfg": {cfg}}};'
+        _, report = await imported_site(client, text)
+        assert report == [
+            "Row 1: the label height, not a number, is not usable; it has 57.0 mm.",
+            "The printer offset across, not a number, is not usable; it was left at 0 mm.",
+            "The module width, not a number, is not usable; panels have 17.5 mm.",
+        ]
+
+    async def test_rcds_of_the_same_number_keep_the_first(self, client, user) -> None:
+        text = data_file(
+            [
+                circuit("RCD 1", "Brightline RC-2 40 A 30 mA"),
+                circuit("RCD01", "Brightline RC-2 40 A 30 mA"),
+                circuit("A1", prot="RCD 1"),
+            ],
+            [{"cells": "RCD 1*2, RCD01*2, A1"}],
+            colors={"RCD 1": "#aabbcc"},
+        )
+        site, report = await imported_site(client, text)
+        first, second, a1 = site["devices"]
+        assert a1["supply_device_id"] == first["id"]
+        assert (first["colour"], second["colour"]) == ("#aabbcc", None)
+        assert report == [
+            "RCD01 has the same number as RCD 1; protection and colours naming RCD 1 go to RCD 1.",
+            "Nothing in the file feeds RCD 1 and RCD01; set what each is fed from in the editor.",
+        ]
+
+    async def test_phases_that_do_not_suit_the_device(self, client, user) -> None:
+        text = data_file(
+            [
+                circuit("RCD 1", "Brightline RC-2 40 A 30 mA", phase="L2"),
+                circuit("A1", prot="RCD 1", phase="L3"),
+                circuit("A2", prot="RCD 1", phase="L2"),
+                circuit("SW", "Brightline IS-4 63 A 4-pole switch", phase="L1"),
+                circuit("SPD", "Brightline surge protector T1+2", phase="3-phase"),
+            ],
+            [{"cells": "RCD 1*2, A1, A2, SW*4, SPD*4"}],
+        )
+        site, report = await imported_site(client, text)
+        _, a1, a2, switch, spd = site["devices"]
+        # A circuit on another phase than its RCD's takes the RCD's.
+        assert (a1["phase"], a1["printed_phase"], a2["phase"]) == (None, "L2", "L2")
+        assert (switch["phase"], switch["poles"]) == (None, 4)
+        assert (spd["phase"], spd["poles"], spd["spd_type"]) == ("3-phase", 3, "1+2")
+        assert report == [
+            "SW: its phase L1 is one phase, but it has 4 poles; it was left unset.",
+            "Nothing in the file feeds RCD 1 and SW; set what each is fed from in the editor.",
+            "A1: its phase L3 is not that of RCD 1, L2, which it is fed from; it takes L2.",
+        ]
+
+    async def test_a_phase_is_checked_against_the_one_its_rcd_takes(self, client, user) -> None:
+        text = data_file(
+            [
+                circuit("RCD 1", "Brightline RC-4 40 A 30 mA 4P"),
+                circuit("RCD 2", "Brightline RC-2 40 A 30 mA", prot="RCD 1"),
+                circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 4", phase="L1"),
+                circuit("RCD 4", "Brightline RC-2 40 A 30 mA"),
+                circuit("A1", prot="RCD 2", phase="L3"),
+                circuit("A2", prot="RCD 3", phase="L3"),
+            ],
+            [{"cells": "RCD 1*4, RCD 2*2, RCD 3*2, RCD 4*2, A1, A2"}],
+        )
+        site, report = await imported_site(client, text)
+        # RCD 2 takes its phase from RCD 1, on all three, so A1 may be on any; RCD 4 says none.
+        assert [device["phase"] for device in site["devices"][-2:]] == ["L3", None]
+        assert report[-1] == (
+            "A2: its phase L3 is not that of RCD 3, L1, which it is fed from; it takes L1."
+        )
 
 
 class TestRefusals:
