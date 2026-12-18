@@ -621,7 +621,7 @@ describe("Editing a panel", () => {
     expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
 
     await enter("Name", "Hallway");
-    expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", position: null, module_width_mm: 17.5, numbering: "sequential" } });
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", position: null, module_width_mm: 17.5, numbering: "sequential", cupboard: "" } });
     await enter("Module width (mm)", "18");
     expect(writes()[1]!.body).toMatchObject({ module_width_mm: 18 });
     await fireEvent.change(field("Numbering"), { target: { value: "module" } });
@@ -697,7 +697,7 @@ describe("Editing a panel", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await settle();
-    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", position: null, module_width_mm: 17.5, numbering: "sequential" } });
+    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", position: null, module_width_mm: 17.5, numbering: "sequential", cupboard: "" } });
     expect(await screen.findByRole("region", { name: "Loft" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Panel Loft" })).toHaveAttribute("aria-pressed", "true"));
     expect(name.value).toBe("");
@@ -771,7 +771,7 @@ describe("Changes in quick succession", () => {
     void fireEvent.change(field("Module width (mm)"));
     await waitFor(() => expect(writes()).toHaveLength(2));
     await settle();
-    expect(writes()[1]!.body).toEqual({ name: "Hallway", position: null, module_width_mm: 18, numbering: "sequential" });
+    expect(writes()[1]!.body).toEqual({ name: "Hallway", position: null, module_width_mm: 18, numbering: "sequential", cupboard: "" });
 
     await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hallway" }));
     await settle();
