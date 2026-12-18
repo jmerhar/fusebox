@@ -18,12 +18,13 @@ curl -O https://raw.githubusercontent.com/jmerhar/fusebox/main/docker-compose.ym
 docker compose up -d
 ```
 
-No image is published yet; until one is, build and start it from a clone of this repository
-with `make up`.
+No release is published yet, so the `0.1` tag the compose file names does not exist. Until one
+is, set `image:` to `ghcr.io/jmerhar/fusebox:edge`, the build of the latest commit on `main`, or
+build and start it from a clone of this repository with `make up`.
 
 - **`data` is created first** because Docker would otherwise create it as root. The container
-  runs as user 1000:1000; if that user cannot write `data`, put `APP_UID=$(id -u)` and
-  `APP_GID=$(id -g)` in a `.env` file beside the compose file.
+  runs as user 1000:1000; if that user cannot write `data`, give it your own ids in a `.env`
+  file beside the compose file: `printf 'APP_UID=%s\nAPP_GID=%s\n' "$(id -u)" "$(id -g)" > .env`.
 - **It listens on `127.0.0.1:8000`.** Put a reverse proxy that terminates TLS in front of it to
   reach it from elsewhere, and set `PUBLIC_URL` to the address it serves the app at.
 

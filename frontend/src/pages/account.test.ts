@@ -8,9 +8,9 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-function account(answers: Record<string, unknown>, me = ME) {
+function account(answers: Record<string, unknown>) {
   const { api, calls } = fakeApi({ "GET /auth/passkeys": [], ...answers });
-  render(Account, { api, authenticator: fakeAuthenticator(), me });
+  render(Account, { api, authenticator: fakeAuthenticator(), me: ME });
   return { calls };
 }
 
@@ -50,7 +50,6 @@ describe("Account", () => {
     await fireEvent.submit(screen.getByRole("button", { name: "Change the password" }).closest("form")!);
     expect(await screen.findByRole("alert")).toHaveTextContent("The current password is not right.");
   });
-
 
   it("lists the passkeys, or says why it could not", async () => {
     account({ "GET /auth/passkeys": [{ id: 1, label: "Phone", created_at: "2026-10-18T14:05:00Z", last_used_at: null }] });
