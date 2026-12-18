@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { device, SITE_DETAIL } from "../../testing";
 import type { Device } from "../api";
-import { NO_GROUP_COLOUR } from "../drawing";
+import { INK, NO_GROUP_COLOUR } from "../drawing";
 import { equipment, legend, mapRows, table, tips } from "./doormap";
 import { TWO_PANELS, WITH_SOURCES } from "./testing";
 
@@ -17,10 +17,10 @@ describe("mapRows", () => {
     const [top, bottom] = mapRows(SITE_DETAIL, hall);
     expect(top!.number).toBe(1);
     expect(top!.cells.slice(0, 4)).toEqual([
-      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", name: "", free: false },
-      { position: 2, span: 1, band: "1", colour: "#e8a33d", name: "", free: false },
-      { position: 3, span: 2, band: "Hob", colour: "#e8a33d", name: "", free: false },
-      { position: 5, span: 1, band: "", colour: "", name: "", free: true },
+      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
+      { position: 2, span: 1, band: "1", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
+      { position: 3, span: 2, band: "Hob", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
+      { position: 5, span: 1, band: "", colour: "", ink: "", name: "", free: true },
     ]);
     expect(top!.cells).toHaveLength(3 + 7);
     expect(bottom!.cells.map((cell) => [cell.position, cell.band || null])).toEqual([
@@ -32,7 +32,13 @@ describe("mapRows", () => {
       [6, null],
       [7, null],
     ]);
-    expect(bottom!.cells[2]!.colour).toBe(NO_GROUP_COLOUR);
+    expect(bottom!.cells[2]!).toMatchObject({ colour: NO_GROUP_COLOUR, ink: INK.light });
+  });
+
+  it("draws each row as long as its modules beside the panel's widest row", () => {
+    const [top, bottom] = mapRows(SITE_DETAIL, hall);
+    expect([top!.row.modules, bottom!.row.modules]).toEqual([12, 8]);
+    expect([top!.share, bottom!.share]).toEqual([1, 8 / 12]);
   });
 
   it("names a device wider than a module when its name is not already its label", () => {
@@ -83,7 +89,7 @@ describe("door map on a site of more than one panel", () => {
 });
 
 describe("table", () => {
-  it("lists every device in rail order with its details, equipment, protecting RCD and site phase", () => {
+  it("lists every device in rail order with its details, equipment, protecting RCD and phase", () => {
     const groups = table(SITE_DETAIL);
     // One panel has devices, so the table has no headings and the empty Shed none at all.
     expect(groups.map((group) => [group.panel.name, group.heading])).toEqual([["Hall", ""]]);
@@ -97,7 +103,8 @@ describe("table", () => {
         rcd: "–",
         phase: "3-phase",
       },
-      { colour: "#e8a33d", label: "1", name: "Kitchen", details: "", equipment: "Breaker B16", rcd: "RCD 1", phase: "L3" },
+      // Its sticker prints L1, which a crossed feed brings from the grid's L3.
+      { colour: "#e8a33d", label: "1", name: "Kitchen", details: "", equipment: "Breaker B16", rcd: "RCD 1", phase: "L1 (site L3)" },
       { colour: "#e8a33d", label: "Hob", name: "Hob", details: "Induction", equipment: "Breaker 3P", rcd: "RCD 1", phase: "3-phase" },
       { colour: "#5b6770", label: "3", name: "Garden", details: "", equipment: "RCBO C10 30 mA", rcd: "own", phase: "L2" },
       {

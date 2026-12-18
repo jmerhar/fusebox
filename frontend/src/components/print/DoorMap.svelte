@@ -1,7 +1,7 @@
 <!--
   The door map: an A4 page for a sleeve inside the cupboard door, with each panel drawn small
-  and coloured by RCD group, the legend, the table of every device (one line each, long text cut
-  short), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
+  and coloured by RCD group (each row as long as its modules beside the panel's widest), the
+  legend, the table of every device (long text wrapped), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
   site that runs onto more pages keeps it on every one, and no panel, table line, legend entry
   or tip is split between two pages. On screen the margin is padding around the page.
 -->
@@ -17,19 +17,19 @@
 <div class="page map" style:--margin="{MAP_MARGIN_MM}mm">
   <h1>{site.name}: circuit map</h1>
   <p class="sub">Updated {date} · the colour shows which RCD protects a circuit</p>
-  <div class="panels">
+  <div class="boards">
     {#each site.panels as panel (panel.id)}
       <section aria-label="Panel {panel.name}">
         <h2>{panel.name}</h2>
-        {#each mapRows(site, panel) as { row, number, cells } (row.id)}
+        {#each mapRows(site, panel) as { row, number, share, cells } (row.id)}
           <p class="rn">Row {number}</p>
-          <div class="row">
+          <div class="row" style:width="{share * 100}%">
             {#each cells as cell (cell.position)}
               {#if cell.free}
                 <div class="cell free" style:flex={cell.span}></div>
               {:else}
                 <div class="cell" style:flex={cell.span}>
-                  <div class="b" style:background={cell.colour}>{cell.band}</div>
+                  <div class="b" style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
                   {#if cell.name}<div class="n">{cell.name}</div>{/if}
                 </div>
               {/if}
@@ -105,7 +105,7 @@
     break-after: avoid;
   }
 
-  .panels {
+  .boards {
     margin-bottom: 1mm;
     column-gap: 6mm;
     columns: 2;
@@ -129,6 +129,7 @@
 
   .row {
     display: flex;
+    box-sizing: border-box;
     height: 10mm;
     margin-bottom: 1.2mm;
     border: 0.3mm solid #222;
@@ -224,12 +225,11 @@
 
   th,
   td {
-    overflow: hidden;
     padding: 0.1mm 1.2mm;
     border-bottom: 0.2mm solid #d2d2d2;
     text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    vertical-align: top;
+    overflow-wrap: anywhere;
   }
 
   th {

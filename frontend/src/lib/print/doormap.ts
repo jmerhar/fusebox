@@ -1,11 +1,12 @@
 /**
  * The door map's content: each panel's rows drawn small, a legend of the colour groups, the
  * table of every device, and the tips. Every derived value it shows (labels, colours, what an
- * RCD protects, the protecting device, the site phase, the warnings) comes from the API.
+ * RCD protects, the protecting device, the printed and site phases, the warnings) comes from the API.
  */
 
 import type { Device, Panel, Row, SiteDetail } from "../api";
-import { cells, labelFace, NO_GROUP_COLOUR } from "../drawing";
+import { phaseText } from "../diagram";
+import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
 import { labelIn, labelsByPanel, manyPanels, protectsText } from "../labels";
 import { DEVICE_KINDS } from "../words";
 import { warnings } from "./warning";
@@ -20,6 +21,8 @@ export interface MapCell {
   /** The number or code in the coloured band; "" for a free module. */
   band: string;
   colour: string;
+  /** The band's text colour (`inkOn`). */
+  ink: string;
   /** The name, shown only where the cell is wider than one module. */
   name: string;
   free: boolean;
@@ -29,6 +32,8 @@ export interface MapCell {
 export interface MapRow {
   row: Row;
   number: number;
+  /** Its width as a share of the panel's widest row, by modules, so a short rail draws short. */
+  share: number;
   cells: MapCell[];
 }
 
@@ -49,6 +54,7 @@ export interface TableLine {
   equipment: string;
   /** The RCD or RCBO protecting it: its label, "own" for an RCBO, "–" for none. */
   rcd: string;
+  /** The phase its label prints, with the grid connection's name for it where the two differ. */
   phase: string;
 }
 
@@ -69,11 +75,16 @@ export interface Tip {
 /** The device with this id. */
 const deviceOf = (site: SiteDetail, id: number) => site.devices.find((device) => device.id === id);
 
-/** A panel's rows as the door map draws them: every device, and every free module hatched. */
+/**
+ * A panel's rows as the door map draws them: every device, and every free module hatched, each
+ * row as wide as its modules make it beside the panel's widest.
+ */
 export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
+  const widest = Math.max(1, ...panel.rows.map((row) => row.modules));
   return panel.rows.map((row, index) => ({
     row,
     number: index + 1,
+    share: row.modules / widest,
     cells: cells(
       row,
       site.devices.filter((device) => device.row_id === row.id),
@@ -84,10 +95,11 @@ export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
             span: device.span,
             band: device.display_label,
             colour: device.group_colour ?? NO_GROUP_COLOUR,
+            ink: inkOn(device.group_colour ?? NO_GROUP_COLOUR),
             name: device.span > 1 && device.name !== device.display_label ? device.name : "",
             free: false,
           }
-        : { position, span: 1, band: "", colour: "", name: "", free: true },
+        : { position, span: 1, band: "", colour: "", ink: "", name: "", free: true },
     ),
   }));
 }
@@ -135,7 +147,8 @@ export function equipment(device: Device): string {
 /**
  * The table of every device in rail order, panel by panel, with its details as its label shows
  * them, leaving out panels with nothing in them. The protecting RCD names its panel when it is
- * in another one.
+ * in another one, and the phase is the one its sticker prints, followed by the grid
+ * connection's name for it behind a crossed feed: "L1 (site L2)".
  */
 export function table(site: SiteDetail): TableGroup[] {
   const detailed = { ...site, show_details: true };
@@ -159,7 +172,7 @@ export function table(site: SiteDetail): TableGroup[] {
             details: face.details === face.name ? "" : face.details,
             equipment: equipment(device),
             rcd,
-            phase: device.site_phase ?? "",
+            phase: phaseText(device),
           };
         }),
     ),

@@ -41,6 +41,8 @@ describe("Print stickers", () => {
     ]);
     const labels = [...document.querySelectorAll(".pc .lbl")].map((label) => label.textContent?.replace(/\s+/g, " ").trim());
     expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "RCD 1 Hob Induction 3-phase"]);
+    // The light orange band takes dark ink.
+    expect(document.querySelector<HTMLElement>(".pc .lbl .bd")!.style.color).toBe("rgb(17, 17, 17)");
     const warning = screen.getByRole("note", { name: "Warning sticker for Hall" });
     expect(warning).toHaveTextContent("Second power sources: Home battery and inverter");
     expect(warning).toHaveTextContent("the backup unit keeps it live.");
@@ -261,7 +263,12 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByRole("heading", { name: "Farmhouse: circuit map" })).toBeInTheDocument();
     expect(screen.getByText("Updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
     const hall = screen.getByRole("region", { name: "Panel Hall" });
-    expect(hall.querySelectorAll(".row")).toHaveLength(2);
+    // The panels lie in the door map's own two columns, not the editor's row of plates.
+    expect(hall.parentElement).toHaveClass("boards");
+    expect(document.querySelector(".map .panels")).toBeNull();
+    // The 8-module row draws two thirds as long as the 12-module one; light bands take dark ink.
+    expect([...hall.querySelectorAll<HTMLElement>(".row")].map((row) => row.style.width)).toEqual(["100%", `${(8 / 12) * 100}%`]);
+    expect(hall.querySelector<HTMLElement>(".b")!.style.color).toBe("rgb(17, 17, 17)");
     // Seven free modules on the top row and five on the bottom, hatched; no wide cell needs its
     // name under its label, which already is the name.
     expect(hall.querySelectorAll(".cell.free")).toHaveLength(12);
@@ -285,6 +292,8 @@ describe("Print test page, door map and instructions", () => {
     await fireEvent.click(screen.getByLabelText("Door map"));
     expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Hall", "Shed"]);
     expect(screen.getByText("Shed · RCD 1: protects 1")).toBeInTheDocument();
+    // The Hall's RCD 1 also protects the Shed's 2, which its line names with its panel.
+    expect(screen.getByText("Protects 1, Hob; Shed · 2")).toBeInTheDocument();
   });
 
   it("counts the instructions' characters against what a sticker holds legibly", async () => {
