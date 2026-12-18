@@ -91,7 +91,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         prefix=API_PREFIX,
     )
     # Each route that acts on an account asks for the session itself (SessionDep or UserDep);
-    # setup and the two logins are the only routes open without one.
+    # setup, the two logins and logout are the only routes here open without one, as is the
+    # health route above.
     for router in (setup.router, auth.router, passkeys.router, passkeys.login, account.router):
         app.include_router(router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names

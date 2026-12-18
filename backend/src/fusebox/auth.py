@@ -1,8 +1,9 @@
-"""Passwords, sessions and the login throttle, on jigkit.auth.
+"""Passwords and sessions, on jigkit.auth.
 
-jigkit hashes passwords (Argon2id, at least ten characters), keeps sessions as hashed tokens with
-a sliding expiry, and throttles failed logins per address. Sessions here belong to users, and
-passwords are hashed and checked off the event loop, a few at a time.
+jigkit hashes passwords (Argon2id, at least ten characters) and keeps sessions as hashed tokens
+with a sliding expiry. Sessions here belong to users, and passwords are hashed and checked off
+the event loop, a few at a time. The login throttle, jigkit's ``LoginThrottle``, is one of the
+process's ``Services`` (``api/deps.py``).
 """
 
 from datetime import timedelta

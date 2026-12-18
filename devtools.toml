@@ -33,7 +33,7 @@ svg = "frontend/icons/app-icon.svg"
 out = "frontend/public/icons"
 background = "#2f6f5e"
 
-# Every check `make lint` runs.
+# Every check devtools' lint script runs; `make lint` runs ESLint on the interface after them.
 [lint]
 checks = ["shellcheck", "ruff", "lockfile", "version", "compose", "devtools", "python"]
 ruff = "backend/.venv/bin/ruff"

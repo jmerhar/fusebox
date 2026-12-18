@@ -3,9 +3,9 @@
     python -m fusebox [--reload]
 
 jigkit's ``serve`` keeps the logging configured here (the stream, and a rotating file in the data
-directory) instead of uvicorn's own handlers, and
-believes X-Forwarded-For and X-Forwarded-Proto only from ``FORWARDED_ALLOW_IPS``: they decide
-the client address the login throttle counts and the session cookie's Secure flag.
+directory) instead of uvicorn's own handlers, and believes X-Forwarded-For and X-Forwarded-Proto
+only from ``FORWARDED_ALLOW_IPS``: they decide the client address the login throttle counts and
+the session cookie's Secure flag.
 """
 
 import sys

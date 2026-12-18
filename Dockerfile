@@ -33,8 +33,9 @@ COPY backend/alembic ./alembic
 COPY --from=frontend /build/dist ./web
 COPY bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# The commit the image was built from, shown in the interface's footer beside the version, which
-# names only the last release. Declared late, so a new commit does not invalidate the layers above.
+# The commit the image was built from, which /api/health answers with beside the version, since
+# the version names only the last release. Declared late, so a new commit does not invalidate the
+# layers above.
 ARG REVISION=""
 ENV REVISION=$REVISION
 

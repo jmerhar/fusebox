@@ -1,8 +1,8 @@
 /**
  * The words of the second-power-source warning, for each panel the API says needs one: which
  * sources are behind it, named from the site's supply nodes, and whether a backup unit with a
- * source keeps it live, from the panel's own derived values. Isolation instructions are the owner's, printed as
- * written; nothing here makes up a procedure.
+ * source keeps it live, from the panel's own derived values. Isolation instructions are the
+ * owner's, printed as written; nothing here makes up a procedure.
  */
 
 import type { Panel, SiteDetail, SupplyNode } from "../api";

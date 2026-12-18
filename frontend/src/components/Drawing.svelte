@@ -1,6 +1,6 @@
 <!--
-  A site's panels drawn to scale, as the prototype's panel preview: each panel a plate, each row a
-  DIN rail with its devices and the label strip under it. Sizes are millimetres, and the whole
+  A site's panels drawn to scale: each panel a plate, each row a DIN rail with its devices and
+  the label strip under it. Sizes are millimetres, and the whole
   drawing is zoomed to fit its frame down to MIN_SCALE, under which the frame scrolls sideways.
   The panel and row titles, the labels and the free modules are buttons that select them.
 -->
