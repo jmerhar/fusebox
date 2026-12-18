@@ -1,4 +1,4 @@
-"""Sites, their history, and undo. Every site is shared by everyone who can log in."""
+"""Sites, their history, and undo."""
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select

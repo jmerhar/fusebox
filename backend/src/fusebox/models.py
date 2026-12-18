@@ -106,7 +106,7 @@ class StickerTemplate(Base):
 
 
 class Site(TimestampMixin, Base):
-    """One installation, shared by everyone who can log in."""
+    """One installation, with its panels, supply nodes and history."""
 
     __tablename__ = "site"
 
