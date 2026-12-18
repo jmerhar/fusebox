@@ -30,6 +30,11 @@ class SiteState:
         """The derived values of the site as it stands, including any unsaved change."""
         return Topology(self.site.phase_names, self.panels, self.rows, self.devices, self.nodes)
 
+    def find[T: (Panel, Row, Device, Node)](self, model: type[T], ident: int) -> T | None:
+        """The site's panel, row, device or node (by ``model``) with id ``ident``, or None."""
+        records = {Panel: self.panels, Row: self.rows, Device: self.devices, Node: self.nodes}
+        return next((record for record in records[model] if record.id == ident), None)
+
     def panel_rows(self, panel_id: int) -> list[Row]:
         """A panel's rows, in order."""
         return sorted(

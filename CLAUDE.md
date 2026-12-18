@@ -29,7 +29,8 @@ backend/src/fusebox/
     deps.py        Services (built once per process), the request dependencies, get_or_404
     schemas.py     every request and response model; the interface's types come from these
     views.py       a site's records as responses, with their derived values
-    editing.py     what the writing routers share: load, apply a body, after_last, remove()
+    editing.py     what the writing routers share: lock, load, load_holding, apply a body,
+                   after_last, remove()
     cookies.py     issuing and clearing the session cookie
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
@@ -84,6 +85,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   checks it with `validation.py` against the whole, and answers with derived values recomputed
   from the same state. Sites are small; do not optimise this into partial loads without a
   reason, because the cycle and overlap checks need the whole.
+- **Writes to a site run one at a time.** A write's first statement takes SQLite's write lock
+  (`editing.lock`, a no-op `UPDATE site` on its site), and only then does it read anything it
+  checks; `editing.load` and `load_holding` do both, and undo calls `lock`. A second write waits
+  for the first to commit and validates against what it left, so two writes that are each
+  valid alone cannot together leave a cycle or an overlap, and concurrent undos revert one
+  batch each. A new write to a site loads through these, never through `get_or_404` and a load
+  of its own; creating a site needs no lock, and reads take none. `test_concurrency.py` holds
+  writes after their reads to prove it.
 - **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
   are stable, and `errors.ts` gives a sentence to each one the interface can meet: `supply_both`,
   `supply_other_site` (any device or node not of this site, missing ones included),

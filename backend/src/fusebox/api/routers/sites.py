@@ -5,10 +5,10 @@ from sqlalchemy import select
 
 from ...history import NothingToUndo, Recorder, snapshot, undo
 from ...models import Change, Site, StickerTemplate, User
-from ...state import SiteState
+from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
 from ..deps import DbDep, UserDep, get_or_404
-from ..editing import apply, load
+from ..editing import apply, load, lock
 from ..schemas import ChangeOut, SiteDetail, SiteIn, SiteOut
 from ..views import site_detail
 
@@ -46,7 +46,7 @@ async def create_site(body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
 @router.get("/sites/{site_id}")
 async def get_site(site_id: int, db: DbDep) -> SiteDetail:
     """The whole site, with every derived value, for the editor."""
-    return site_detail(await load(db, site_id))
+    return site_detail(await load_site(db, await get_or_404(db, Site, site_id)))
 
 
 @router.put("/sites/{site_id}")
@@ -107,7 +107,7 @@ async def undo_change(site_id: int, db: DbDep) -> list[ChangeOut]:
     The changes come back marked undone. 409 ``nothing_to_undo`` when only the site's own
     creation is left.
     """
-    site = await get_or_404(db, Site, site_id)
+    site = await lock(db, site_id)
     try:
         changes = await undo(db, site)
     except NothingToUndo:

@@ -5,8 +5,8 @@ from fastapi import APIRouter, status
 from ...history import Recorder, snapshot
 from ...models import Panel, Row
 from ...validation import check_row
-from ..deps import DbDep, UserDep, get_or_404
-from ..editing import after_last, apply, load, remove
+from ..deps import DbDep, UserDep
+from ..editing import after_last, apply, load, load_holding, remove
 from ..schemas import PanelDetail, PanelIn, RowIn, RowOut
 from ..views import panel_detail
 
@@ -34,8 +34,7 @@ async def create_panel(site_id: int, body: PanelIn, user: UserDep, db: DbDep) ->
 @router.put("/panels/{panel_id}")
 async def update_panel(panel_id: int, body: PanelIn, user: UserDep, db: DbDep) -> PanelDetail:
     """Change a panel: its name, place among the site's panels, module width or numbering."""
-    panel = await get_or_404(db, Panel, panel_id)
-    state = await load(db, panel.site_id)
+    state, panel = await load_holding(db, Panel, panel_id)
     before = snapshot(panel)
     apply(panel, body, skip={"position"} if body.position is None else ())
     Recorder(db, user, state.site).updated("panel", panel, before)
@@ -47,8 +46,7 @@ async def update_panel(panel_id: int, body: PanelIn, user: UserDep, db: DbDep) -
 async def delete_panel(panel_id: int, user: UserDep, db: DbDep) -> None:
     """Delete a panel with its rows and the devices on them; whatever else they fed loses its
     supply."""
-    panel = await get_or_404(db, Panel, panel_id)
-    state = await load(db, panel.site_id)
+    state, panel = await load_holding(db, Panel, panel_id)
     recorder = Recorder(db, user, state.site)
     rows = state.panel_rows(panel.id)
     row_ids = {row.id for row in rows}
@@ -64,8 +62,7 @@ async def delete_panel(panel_id: int, user: UserDep, db: DbDep) -> None:
 @router.post("/panels/{panel_id}/rows", status_code=status.HTTP_201_CREATED)
 async def create_row(panel_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowOut:
     """Add a row to a panel, under the others unless a position is given."""
-    panel = await get_or_404(db, Panel, panel_id)
-    state = await load(db, panel.site_id)
+    state, panel = await load_holding(db, Panel, panel_id)
     row = Row(panel_id=panel.id)
     apply(row, body, skip={"position"})
     row.position = (
@@ -85,9 +82,7 @@ async def update_row(row_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowO
 
     It cannot shrink past a device on it: 422 ``device_outside_row``.
     """
-    row = await get_or_404(db, Row, row_id)
-    panel = await get_or_404(db, Panel, row.panel_id)
-    state = await load(db, panel.site_id)
+    state, row = await load_holding(db, Row, row_id)
     before = snapshot(row)
     apply(row, body, skip={"position"} if body.position is None else ())
     check_row(state, row)
@@ -99,9 +94,7 @@ async def update_row(row_id: int, body: RowIn, user: UserDep, db: DbDep) -> RowO
 @router.delete("/rows/{row_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_row(row_id: int, user: UserDep, db: DbDep) -> None:
     """Delete a row and the devices on it; whatever else they fed loses its supply."""
-    row = await get_or_404(db, Row, row_id)
-    panel = await get_or_404(db, Panel, row.panel_id)
-    state = await load(db, panel.site_id)
+    state, row = await load_holding(db, Row, row_id)
     recorder = Recorder(db, user, state.site)
     await remove(db, state, recorder, state.row_devices(row.id))
     recorder.deleted("row", row)

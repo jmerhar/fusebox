@@ -1,0 +1,156 @@
+"""Writes to one site arriving together: each is checked against the state it commits on, so
+two that are each valid alone cannot together break a rule, and undos revert one batch each.
+
+Each test holds every write, once it has read what it checks, until the others have read too or
+a moment has passed (``hold``). Writes that read without the site's lock all read the old state
+and then all write, which is the interleaving these tests exist to refuse; writes that take the
+lock first wait for it instead, and the hold only costs them the moment.
+"""
+
+import asyncio
+import contextvars
+from collections.abc import Callable
+from contextlib import suppress
+
+import pytest
+from helpers import Builder, ok
+from test_layout import put_device
+
+from fusebox import history
+from fusebox.api import editing
+
+#: How long a held write waits for the others to catch up, in seconds.
+HOLD = 0.3
+
+
+@pytest.fixture
+async def site(client, user) -> Builder:
+    """An empty site."""
+    return await Builder.new(client)
+
+
+@pytest.fixture
+async def row(site) -> dict:
+    """A row of twelve modules in the site's one panel."""
+    return await site.row((await site.panel())["id"], 12)
+
+
+@pytest.fixture
+def hold(monkeypatch) -> Callable[[object, str, int], None]:
+    """Hold the coroutine function ``name`` of ``target`` after it returns, until ``count`` calls
+    have returned or ``HOLD`` seconds have passed; calls after the ``count``th pass at once."""
+
+    def wrap(target: object, name: str, count: int) -> None:
+        """Hold ``target.name`` for ``count`` calls."""
+        original = getattr(target, name)
+        arrived = 0
+        everyone = asyncio.Event()
+
+        async def held(*args, **kwargs):
+            """The original call, then the wait for the others."""
+            nonlocal arrived
+            result = await original(*args, **kwargs)
+            arrived += 1
+            if arrived >= count:
+                everyone.set()
+            with suppress(TimeoutError):
+                await asyncio.wait_for(everyone.wait(), HOLD)
+            return result
+
+        monkeypatch.setattr(target, name, held)
+
+    return wrap
+
+
+def refusals(responses) -> list[tuple[int, str | None]]:
+    """Each response's status, and the refusal code of those refused, sorted by status."""
+    return sorted(
+        (r.status_code, r.json()["detail"] if r.status_code == 422 else None) for r in responses
+    )
+
+
+async def test_two_feeds_that_would_close_a_cycle(client, site, row, hold) -> None:
+    a = await site.device(row["id"], 0)
+    b = await site.device(row["id"], 1)
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        put_device(client, a, supply_device_id=b["id"]),
+        put_device(client, b, supply_device_id=a["id"]),
+    )
+    assert refusals(responses) == [(200, None), (422, "supply_cycle")]
+    supplies = [d["supply_device_id"] for d in (await site.get())["devices"]]
+    assert supplies.count(None) == 1
+
+
+async def test_two_devices_moved_to_the_same_place(client, site, row, hold) -> None:
+    a = await site.device(row["id"], 0)
+    b = await site.device(row["id"], 1)
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        put_device(client, a, position=5), put_device(client, b, position=5)
+    )
+    assert refusals(responses) == [(200, None), (422, "device_overlap")]
+    assert sorted(d["position"] for d in (await site.get())["devices"]) in ([0, 5], [1, 5])
+
+
+async def test_a_row_shrunk_while_a_device_moves_to_its_end(client, site, row, hold) -> None:
+    device = await site.device(row["id"], 0)
+    hold(editing, "load_site", 2)
+    responses = await asyncio.gather(
+        put_device(client, device, position=11),
+        client.put(f"/api/rows/{row['id']}", json={"modules": 8}),
+    )
+    assert refusals(responses) == [(200, None), (422, "device_outside_row")]
+    whole = await site.get()
+    assert whole["devices"][0]["position"] < whole["panels"][0]["rows"][0]["modules"]
+
+
+async def test_a_feed_set_while_its_supply_is_deleted(client, site, row, monkeypatch) -> None:
+    rcd = await site.device(row["id"], 0, "rcd", span=2)
+    breaker = await site.device(row["id"], 2)
+    loaded, deleted = asyncio.Event(), asyncio.Event()
+    putting = contextvars.ContextVar("putting", default=False)
+    original = editing.load_site
+
+    async def load_site(*args):
+        """Load the site; the PUT then waits for the delete to answer, or for ``HOLD``."""
+        state = await original(*args)
+        if putting.get():
+            loaded.set()
+            with suppress(TimeoutError):
+                await asyncio.wait_for(deleted.wait(), HOLD)
+        return state
+
+    async def delete():
+        """Delete the RCD once the PUT has read the site, and say so."""
+        await asyncio.wait_for(loaded.wait(), HOLD)
+        response = await client.delete(f"/api/devices/{rcd['id']}")
+        deleted.set()
+        return response
+
+    async def put():
+        """Feed the breaker from the RCD."""
+        putting.set(True)
+        return await put_device(client, breaker, supply_device_id=rcd["id"])
+
+    monkeypatch.setattr(editing, "load_site", load_site)
+    responses = await asyncio.gather(delete(), put())
+    assert refusals(responses) in (
+        [(200, None), (204, None)],
+        [(204, None), (422, "supply_other_site")],
+    )
+    [left] = (await site.get())["devices"]
+    assert left["supply_device_id"] is None
+
+
+async def test_undos_together_revert_one_batch_each(client, site, row, hold) -> None:
+    device = await site.device(row["id"], 0)
+    for name in ("one", "two", "three"):
+        device = await ok(put_device(client, device, name=name))
+    hold(history, "_revert", 3)
+    responses = await asyncio.gather(*(site.undo() for _ in range(3)))
+    assert len({changes[0]["batch"] for changes in responses}) == 3
+    assert (await site.get())["devices"][0]["name"] == ""
+    changes = await site.changes()
+    assert [c["undone"] for c in changes[:4]] == [True, True, True, False]
+    assert [c["action"] for c in changes[:4]] == ["update", "update", "update", "create"]

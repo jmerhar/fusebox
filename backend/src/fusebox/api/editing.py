@@ -1,19 +1,66 @@
-"""What the routers that change a site share: loading it, applying a body, and deleting."""
+"""What the routers that change a site share: locking and loading it, applying a body, and
+deleting.
+
+Writes to one site run one at a time. A write's first statement takes SQLite's write lock
+(``lock``), before it reads anything it checks, so it validates against the state it commits
+on: a second write to any site waits for the first to commit, then reads what that left.
+"""
 
 from collections.abc import Iterable
 
+from fastapi import HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..history import Recorder, snapshot
-from ..models import Base, Device, Node, Site
+from ..models import Base, Device, Node, Panel, Row, Site
 from ..state import SiteState, load_site
-from .deps import get_or_404
+
+
+def not_found() -> HTTPException:
+    """The 404 for a record that is not there."""
+    return HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+
+
+async def lock(db: AsyncSession, site_id: int) -> Site:
+    """Take the database's write lock for this transaction, and return the site as it stands.
+
+    The statement changes nothing, and is a write only so that SQLite takes its lock: any other
+    write waits here until this transaction ends. 404 when the site is not there.
+    """
+    taken = await db.execute(text("UPDATE site SET id = id WHERE id = :id"), {"id": site_id})
+    if taken.rowcount == 0:  # type: ignore[attr-defined]
+        raise not_found()
+    return await db.get_one(Site, site_id)
 
 
 async def load(db: AsyncSession, site_id: int) -> SiteState:
-    """The whole site, or a 404."""
-    return await load_site(db, await get_or_404(db, Site, site_id))
+    """The whole site, under the write lock, or a 404."""
+    return await load_site(db, await lock(db, site_id))
+
+
+async def load_holding[T: (Panel, Row, Device, Node)](
+    db: AsyncSession, model: type[T], ident: int
+) -> tuple[SiteState, T]:
+    """The whole site that holds a panel, row, device or node, under the write lock, and that
+    record; a 404 when either is not there.
+
+    Only the site's id is read before the lock, and a record never moves to another site, so
+    the record returned is the one the locked load found.
+    """
+    if model is Row:
+        owner = select(Panel.site_id).join(Row, Row.panel_id == Panel.id).where(Row.id == ident)
+    else:
+        owner = select(model.site_id).where(model.id == ident)  # type: ignore[attr-defined]
+    site_id = await db.scalar(owner)
+    if site_id is None:
+        raise not_found()
+    state = await load(db, site_id)
+    record = state.find(model, ident)
+    if record is None:
+        raise not_found()
+    return state, record
 
 
 def apply(record: Base, body: BaseModel, *, skip: Iterable[str] = ()) -> None:
