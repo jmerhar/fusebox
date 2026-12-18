@@ -32,16 +32,21 @@ from .schemas import DeviceFields, PanelFields, RowFields
 ASSIGNMENT = re.compile(r"window\.METERKAST_DATA\s*=\s*")
 #: A cell: a circuit's id, and its span after a star.
 SPAN = re.compile(r"^(.*?)\s*\*\s*(\d+)$")
+#: The most digits a number in the file is read with; a longer one is no RCD's number, rating or
+#: sensitivity, and a span that long is wider than any rail.
+DIGITS = 6
+#: The span given to a cell whose span has more than ``DIGITS`` digits: wider than any rail.
+BEYOND_ANY_RAIL = 10**DIGITS
 #: The cells that leave a module empty.
 GAPS = frozenset({"_", "-"})
 #: An RCD's id in the prototype, "RCD 2", and the same at the start of ``prot``.
-RCD_ID = re.compile(r"^RCD\s*(\d+)$", re.IGNORECASE)
-RCD_PROT = re.compile(r"^RCD\s*(\d+)", re.IGNORECASE)
+RCD_ID = re.compile(rf"^RCD\s*(\d{{1,{DIGITS}}})$", re.IGNORECASE)
+RCD_PROT = re.compile(rf"^RCD\s*(\d{{1,{DIGITS}}})(?!\d)", re.IGNORECASE)
 #: A breaker's curve and rating ("B16"), a plain current ("40 A"), a sensitivity ("30 mA"), and
 #: a number of poles ("4-pole", "3P").
 CURVE = re.compile(r"\b([BCD])\s?(\d{1,2})\b")
-AMPS = re.compile(r"\b(\d+)\s?A\b")
-MILLIAMPS = re.compile(r"\b(\d+)\s?mA\b", re.IGNORECASE)
+AMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?A\b")
+MILLIAMPS = re.compile(rf"\b(\d{{1,{DIGITS}}})\s?mA\b", re.IGNORECASE)
 POLES = re.compile(r"\b([1-4])\s?-?\s?pole\b|\b([1-4])P\b", re.IGNORECASE)
 #: Text the prototype writes for "nothing here".
 NOTHING = frozenset({"", "-"})
@@ -111,7 +116,8 @@ def parse(text: str) -> Prototype:
     except json.JSONDecodeError as failure:
         line = text[: assignment.end()].count("\n") + failure.lineno
         raise Invalid("prototype_unreadable", at=("line", line)) from None
-    except RecursionError:
+    except RecursionError, ValueError:
+        # Nested deeper than the stack, or a number with more digits than Python converts.
         raise Invalid("prototype_unreadable") from None
     try:
         return Prototype.model_validate(data)
@@ -127,7 +133,9 @@ def cells(text: str) -> list[tuple[str, int]]:
             continue
         spanned = SPAN.match(cell)
         if spanned:
-            parsed.append((spanned.group(1).strip(), max(1, int(spanned.group(2)))))
+            count = spanned.group(2)
+            span = max(1, int(count)) if len(count) <= DIGITS else BEYOND_ANY_RAIL
+            parsed.append((spanned.group(1).strip(), span))
         else:
             parsed.append((cell, 1))
     return parsed

@@ -255,6 +255,25 @@ class TestSmallFiles:
         assert (site["devices"][0]["kind"], site["devices"][0]["sensitivity_ma"]) == ("rcd", None)
         assert report == ["RCD 1: its sensitivity of 20000 mA was not kept."]
 
+    async def test_numbers_too_long_to_be_one_are_not_read_as_one(self, client, user) -> None:
+        huge = "9" * 5000
+        text = data_file(
+            [
+                circuit(f"RCD {huge}", f"Brightline RCD {huge} A {huge} mA"),
+                circuit("A1", prot=f"RCD {huge}"),
+                circuit("A2", prot="RCD 1234567"),
+            ],
+            [{"cells": f"RCD {huge}*2, A1, A2"}],
+        )
+        site, report = await imported_site(client, text)
+        rcd, a1, a2 = site["devices"]
+        assert (rcd["kind"], rcd["rating"], rcd["sensitivity_ma"]) == ("rcd", "", None)
+        assert rcd["label"] == f"RCD {huge}"[:20]
+        assert a1["supply_device_id"] is a2["supply_device_id"] is None
+        unfed = "which is not another of the file's RCDs; set what it is fed from in the editor."
+        assert f"A1: protected by “RCD {huge}”, {unfed}" in report
+        assert f"A2: protected by “RCD 1234567”, {unfed}" in report
+
     async def test_an_rcd_described_as_an_rcbo_keeps_its_colour(self, client, user) -> None:
         text = data_file(
             [circuit("RCD 1", "Brightline B16 30 mA (RCBO)")],
@@ -340,6 +359,15 @@ class TestRefusals:
     async def test_a_row_too_long_for_a_rail(self, client) -> None:
         text = data_file([circuit("A1")], [{"cells": "A1*201"}])
         await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+
+    async def test_a_number_too_long_to_read(self, client) -> None:
+        text = 'window.METERKAST_DATA = {"cfg": {"mw": ' + "9" * 5000 + "}};"
+        await self.refused(client, text, None)
+
+    async def test_a_span_too_long_to_read(self, client) -> None:
+        for span in ("9" * 5000, "1000000"):
+            text = data_file([circuit("A1")], [{"cells": f"A1*{span}"}])
+            await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
 
     async def test_data_nested_too_deep_to_read(self, client, monkeypatch) -> None:
         # How deep the parser gets before giving up depends on the stack it runs on, so the
