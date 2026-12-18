@@ -454,6 +454,17 @@ group("printing", () => {
     for (const page of narrowed.pages) expect(page.width * narrowed.scale).toBeLessThanOrEqual(narrowed.width + 1e-9);
   });
 
+  it("tries steps under the smallest scale, where the exact fit still cuts before a box", () => {
+    const at = (x: number, id: number) => ({ ref: { type: "node" as const, id }, rect: { x, y: 40, width: 184, height: 72 }, placement: "tree" as const });
+    // On A3 landscape at 0.2 the cuts fall a gutter before the boxes at 1990 and 3900: three
+    // pages. Two columns of 2050 pixels fit the width exactly, but cut before 1990 all the same.
+    const wide = { ...DIAGRAM, width: 4100, height: 1000, boxes: [at(40, 1), at(1990, 2), at(3900, 3)], edges: [] };
+    const plan = printPlan(wide, "A3");
+    expect(plan.pages).toHaveLength(2);
+    expect(plan.scale).toBeLessThan((2 * 400) / 4100);
+    expect(plan.scale).toBeGreaterThanOrEqual(SHRINK_SCALE);
+  });
+
   it("shrinks a diagram a little too wide for one page onto it whole", () => {
     // A4 landscape draws 277 mm across: 1460 pixels take 0.19 mm a pixel, under the smallest scale.
     const far = { ...DIAGRAM.boxes[0]!, ref: { type: "node" as const, id: 99 }, rect: { ...DIAGRAM.boxes[0]!.rect, x: 1260 } };
