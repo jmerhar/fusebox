@@ -323,14 +323,34 @@ export function calibrationSpot(template: Template, page: Page, nudge: { x: numb
   ]);
   const passes = [slots(template).map(label), page.stickers.map(label), printed];
   for (const boxes of passes) {
-    for (let y = edge; y + height <= template.page_height_mm - edge + SLACK_MM; y += 0.5) {
-      for (let x = edge; x + width <= template.page_width_mm - edge + SLACK_MM; x += 0.5) {
+    const ys = steps(edge, template.page_height_mm - edge - height, boxes.map((box) => box.y + box.height + CLEARANCE_MM));
+    const xs = steps(edge, template.page_width_mm - edge - width, boxes.map((box) => box.x + box.width + CLEARANCE_MM));
+    for (const y of ys) {
+      for (const x of xs) {
         const bar = { x, y, width, height };
         if (!boxes.some((box) => overlaps(bar, box))) return { x, y };
       }
     }
   }
   return null;
+}
+
+/**
+ * The places on a 0.5 mm grid from `start` to `end` where the calibration bar's top (or left)
+ * edge can first come clear of a box: `start` itself and the first grid steps at or past each
+ * box's far edge, in order. The first clear place from the top, then from the left, on that grid
+ * is always among them, since stepping back from it brings it over the box it just cleared; a
+ * step either side of each is included against floating-point rounding.
+ */
+function steps(start: number, end: number, edges: number[]): number[] {
+  const last = Math.floor((end + SLACK_MM - start) * 2);
+  const ks = new Set([0]);
+  for (const edge of edges) {
+    const k = Math.ceil((edge - start) * 2);
+    for (const near of [k - 1, k, k + 1]) if (near >= 0 && near <= last) ks.add(near);
+  }
+  if (last < 0) return [];
+  return [...ks].sort((a, b) => a - b).map((k) => start + k / 2);
 }
 
 /**
