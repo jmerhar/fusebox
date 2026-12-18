@@ -8,19 +8,24 @@
   theme, password, passkeys and the browsers logged in, each of which can be logged out.
   Passkeys are offered only where a browser allows them (over HTTPS or on localhost, at a name
   rather than an IP address). A session that ends while the app is open shows the login form,
-  which leads back to the same page.
+  which leads back to the same page. Failed logins sent together count against the address's
+  limit as they arrive, and checking a password never holds the app up.
 - The model of an installation and its API: sites with their panels, rows, devices and supply
   equipment, each device's place on its rail kept apart from what it is fed from; the values
   derived from that supply graph (the protecting RCD and label colour, the phase in the site's
   terms through crossed feeds, backup and second-source flags, numbering); sticker templates,
   starting with Avery L7168, which a site made or imported without one takes as its default, and
   of which one a site uses cannot be deleted, even while the site is being given it; and every
-  change recorded, with undo. A power source marks both what it feeds and its path back to the
-  grid as having a second power source behind it. Changes to one site apply one at a time, each
-  checked against what the last one left, and a change made from an outdated copy of the site is
-  refused, so two browsers cannot overwrite each other's changes. A site holds at most 2000
-  devices and 200 pieces of supply equipment, and is answered in time in proportion to its
-  size, however long its supply chains are.
+  change recorded, with undo. A power source marks what it feeds, its path back to the grid, and
+  everything a backup unit on that path supplies, which the unit keeps live from it with the
+  grid side off, as having a second power source behind it. A device's phase suits its poles
+  and, when it has one of its own, is the phase of what it is fed from; nothing is fed from a
+  surge protector. Changes to one site apply one at a time, each waiting its turn however long
+  the one before takes and checked against what it left, and a change made from an outdated copy
+  of the site is refused, so two browsers cannot overwrite each other's changes. A site holds at
+  most 2000 devices, 200 pieces of supply equipment and 100 panels, and a panel 50 rows, so every
+  site can be exported, and is answered in time in proportion to its size, however long its
+  supply chains are.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
   reverts. A panel or row made or moved to a place moves the others along, and one deleted
   closes the gap, so no two share a place.
@@ -65,8 +70,10 @@
   refused before it is sent.
 - Import of the single-page prototype's `data.js`: panels and rails from its layout, each
   circuit where its cells put it, kinds, ratings and poles guessed from the device text, supply
-  links from the RCDs named, and a list of what could not be carried over to set in the editor;
-  a file it cannot read is refused, saying where in its own terms (a line, a row and circuit).
+  links from the RCDs named, and a list of what could not be carried over to set in the editor,
+  among it the RCDs, RCBOs and switches nothing in the file feeds, a circuit on another phase
+  than its RCD's and a phase its poles do not suit; a file it cannot read is refused, saying
+  where in its own terms (a line, a row and circuit).
 - Printing, from a site's print view at 100%, where sticker templates can also be added, changed and
   deleted: the label strips of the rows chosen, cut at device boundaries into as few pieces as fit
   the chosen template's labels, as even as the devices allow, packed onto its sheets (from any label
@@ -88,12 +95,16 @@
   connection's terms, after the panel's own name for it where the two differ), RCBOs and surge
   protectors with their own symbols, feeds between places drawn as cables with the phases they
   cross, what a backup unit keeps supplied shaded and outlined, a label another panel uses too under
-  its panel's name, and what lies on a power source's path to the grid or is fed from where one
-  connects marked, with a warning on screen and on every printed page of a site with a power source
-  that parts of it can be live with the grid switched off; anything not connected to a grid
-  connection is listed apart. It zooms, drags and moves with the arrow keys on screen, keeping how
-  it was left for coming back to it, has a text version listing the supply tree in rail order with
-  everything each box says, and prints on A4, A3 or Letter, over several pages when it is large, cut
-  through as few boxes as it can, each page numbered among every sheet printed with its row and
-  column. Selecting a box, an entry of the text version or an unconnected element opens the editor
-  with it selected.
+  its panel's name, and what lies on a power source's path to the grid, is fed from where one
+  connects or is supplied by a backup unit on that path marked, with a warning on screen and on
+  every printed page of a site with a power source that parts of it can be live with the grid
+  switched off; anything not connected to a grid connection is listed apart. It zooms, drags and
+  moves with the arrow keys on screen, keeping how it was left for coming back to it, has a text
+  version listing the supply tree in rail order with everything each box says, and prints on A4, A3
+  or Letter, over several pages when it is large, cut through as few boxes as it can, each page
+  numbered among every sheet printed with its row and column. Selecting a box, an entry of the text
+  version or an unconnected element opens the editor with it selected.
+- Running it: the container stops, saying why, when the database's schema after the migrations
+  is not the one its version expects; with `PUBLIC_URL` set the app answers only at that address
+  and a loopback one; a request larger than the app takes is refused before it is read, and
+  anything that needs a login reads nothing without one; and HEAD is answered as GET.

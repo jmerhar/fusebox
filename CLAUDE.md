@@ -27,9 +27,13 @@ backend/src/fusebox/
   history.py       snapshot(), Recorder (one batch of changes per request) and undo()
   api/
     app.py         create_app: the account routers, the site routers behind the session
-                   dependency, the Invalid, request validation and unreadable body handlers, and
-                   jigkit's health route, write guard, security headers and SPA serving
-    deps.py        Services (built once per process), the request dependencies, get_or_404
+                   dependency, the Invalid, request validation, HTTP error and busy database
+                   handlers, the body limits (BodyLimit), the public host check (HostCheck),
+                   HEAD answered as GET, and jigkit's health route, write guard, security
+                   headers and SPA serving
+    deps.py        Services (built once per process), the request dependencies, SessionFirst
+                   (a route that reads no body without a session), take_turn (a write's turn
+                   in the process), not_found and get_or_404
     schemas.py     every request and response model; the interface's types come from these.
                    SiteFields, PanelFields, RowFields, DeviceFields and NodeFields are a record's
                    own fields, shared by its request model and its exported form
@@ -149,8 +153,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   or 4 poles, else a single-phase supply device's, carried back through the link's map); the
   site phase (through every map on the way up); backed up (a backup unit upstream); second
   source (a source connected into its chain, itself included, or itself on a source's path back
-  to the grid: the connection point and everything upstream of it, through backup units), and
-  which sources those are; a panel's warning, the sources it names and whether anything in it is
+  to the grid: the connection point and everything upstream of it, through backup units, or
+  supplied by a backup unit on that path, which keeps its island live from the source with the
+  grid side off; something fed from a point on the path, away from it, is not), and which
+  sources those are; a panel's warning, the sources it names and whether anything in it is
   backed up, or behind a backup unit that has a source connected into it or into anything it
   feeds (which keeps the panel live with the grid supply off); the numbering; and the graph's
   shape (what each element feeds, whether a link is a feed between places, which phases it
@@ -163,16 +169,19 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the same drawing for the same model whatever order its records were made in. The interface
   fits the text into the boxes it is given by counting cells of a monospaced face, character by
   character as a reader sees them: one for the face's own characters (within half a percent of
-  their drawn width), two for a wide East Asian character and two and a half for an emoji, which
-  fallback fonts draw a little narrower than that, so text stays inside its room without being
-  measured. A crossed feed's phase label is the exception: the layout sizes it from the phase
-  names (one pair to a line, counted the same way by `diagram.cells`), and spaces the columns
-  and rows of that diagram so it clears everything, so the interface never cuts it.
+  their drawn width), two for a wide East Asian character, two and a half for an emoji, which
+  fallback fonts draw a little narrower than that, and none for one that draws nothing, so text
+  stays inside its room without being measured. A crossed feed's phase label is the exception:
+  the layout sizes it from the phase names (one pair to a line, counted the same way by
+  `diagram.cells`), and spaces the columns and rows of that diagram so it clears everything, so
+  the interface never cuts it. The two counters answer alike for the shared list in
+  `fixtures/text-cells.json`, which `make fixtures` writes and `text-cells.test.ts` checks.
 - **The diagram's lightning mark is not a safety indicator.** It marks the topology's second
-  source: an element on a power source's path to the grid, or fed from where one connects, and
-  its legend says exactly that. Anything else can be live too, so a site with any power source
-  (`power_sources` on the diagram) carries a note on screen and on every printed page that parts
-  of it can be live with the grid switched off. Never word the mark as all that can be live.
+  source: an element on a power source's path to the grid, fed from where one connects, or
+  supplied by a backup unit on that path, and its legend says exactly that. Anything else can
+  be live too, so a site with any power source (`power_sources` on the diagram) carries a note on
+  screen and on every printed page that parts of it can be live with the grid switched off.
+  Never word the mark as all that can be live.
 
 ## Things worth knowing before changing anything
 
@@ -180,9 +189,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   checks it with `validation.py` against the whole, and answers with derived values recomputed
   from the same state. Sites are small; do not optimise this into partial loads without a
   reason, because the cycle and overlap checks need the whole. A site holds at most 2000
-  devices and 200 nodes (`validation.MAX_DEVICES`, `MAX_NODES`), many times a large house;
-  creating one past that is refused, and so is an import holding more. Checks of many records
-  at once (an import) share one `validation.Lookup`, so they gather the site's indexes once.
+  devices, 200 nodes and 100 panels, and a panel 50 rows (`validation.MAX_DEVICES`,
+  `MAX_NODES`, `MAX_PANELS`, `MAX_ROWS`), many times a large house; creating one past that is
+  refused, and so is an import holding more, so every site fits the export's limits. Checks of
+  many records at once (an import) share one `validation.Lookup`, so they gather the site's
+  indexes once.
 - **Deriving a whole site takes time in proportion to its size, however deep its chains run.**
   A `Topology` keeps what it works out for each element: a value that follows from what feeds
   an element goes through `Topology._fold`, which works it out once per element from the top
@@ -202,7 +213,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   sticker template existing (a site naming it as its default, an imported one included, or a new
   or imported site taking the first) or on no site using it (deleting it) reads it through
   `editing.lock_template`, which takes the same lock, so the template cannot be deleted in
-  between. `test_concurrency.py` holds writes after their reads to prove it.
+  between. `test_concurrency.py` holds writes after their reads to prove it. Before taking
+  SQLite's lock a write waits for its turn in the process (`deps.take_turn`, which `lock` and
+  `lock_template` call, as do the writes to sites and templates that take neither), held to the
+  end of its transaction, so a queue of long writes waits there rather than running past
+  SQLite's five-second busy timeout; a write that still waits that long (one that takes no
+  turn, such as a login's) is answered 503 `database_busy`.
 - **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
   are stable: `supply_both`,
   `supply_other_site` (any device or node not of this site, missing ones included),
@@ -211,14 +227,22 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
   only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`,
   `bad_order` (a new order of panels or rows that does not name each of them once),
-  `too_many_devices`, `too_many_nodes`; and for an import, `duplicate_key`, `unknown_key` and
+  `phase_poles` ("3-phase" without three or four poles, a single phase with more than two),
+  `supply_phase_mismatch` (a device's own single phase other than the one the device it is fed
+  from is on, through the link's map, or a change that leaves what it feeds so), `supply_is_spd`
+  (a surge protector takes no part in supply), `too_many_devices`, `too_many_nodes`,
+  `too_many_panels`, `too_many_rows`; and for an import, `duplicate_key`, `unknown_key` and
   `prototype_unreadable`. An `Invalid` raised with
   `at` answers it beside `detail`: where in the body the rule is broken, a path like FastAPI's
   `loc` without its leading `"body"`. A request FastAPI cannot validate gets its usual 422, a
   `detail` list of errors, each without its `input` and `ctx`, which may hold NaN, an exception
   or nesting too deep to encode. Request bodies are strict (`schemas.In`, which every request
   model and the document's parts take): a number or a switch sent as text, or a number sent as
-  a switch, is refused rather than converted, while a float takes a whole number. The
+  a switch, is refused rather than converted, while a float takes a whole number, and a field
+  the model does not have is refused. Names (`schemas.Name`) are kept without the spaces around
+  them, which do not count against their length; only spaces is refused. A body is at most
+  1 MiB, an import's 24 MiB (`app.MAX_BODY_BYTES`, `document.MAX_IMPORT_BYTES`), refused with 413
+  `body_too_large` as soon as it passes that, before it is read whole. The
   prototype's data file is read leniently (`prototype.Lenient`), as the prototype wrote it.
 - **A refusal carries its place to the person.** The API client passes an `Invalid`'s `at`, and
   FastAPI's list of fields it could not validate, through jigkit's `fetcher`, `invalid` and
@@ -228,11 +252,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   form and keeps the address.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code (among them `unreadable_body`, FastAPI's 400 for a body it
-  cannot read at all, which `app.refuse_unreadable` answers as a code), and jigkit's
+  cannot read at all, and `not_found` and `method_not_allowed` for a path or method no route
+  takes, which `app.refuse_unreadable` answers as codes), and jigkit's
   (`not_authenticated`, the write guard's `missing_write_header` and `foreign_origin`, the
   client's `invalid` for a body that fails validation). `test_refusals.py` scans the backend's
   source and fails on a code without one, and holds the site limits the sentences name
-  (`MAX_DEVICES`, `MAX_NODES` in `errors.ts`) to `validation`'s.
+  (`MAX_DEVICES`, `MAX_NODES`, `MAX_PANELS`, `MAX_ROWS` in `errors.ts`) to `validation`'s.
 - **Every change to a site goes through `history.Recorder`, in the same transaction.** A change
   holds the record's stored columns before and after (`snapshot`, without the ORM-maintained
   timestamps and the site's revision), not its derived values, so undo can put them back exactly. An update that
@@ -296,9 +321,17 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **Routers are mounted public or protected in `app.py`.** The site routers are included with
   the session dependency, so every route in them needs a session whether or not it names the
   user; `test_every_route_but_the_public_ones_needs_a_session` sweeps the schema and fails on
-  any route that answers without one. Adding a public route means adding it to `PUBLIC` there.
+  any route that answers without one, given a body it cannot read. Adding a public route means
+  adding it to `PUBLIC` there. A router whose routes need a session is built with
+  `route_class=SessionFirst`, which refuses a request without one before FastAPI reads its body
+  (FastAPI reads the body before it solves any dependency); the passkey routers are two,
+  `passkeys.router` for an account's passkeys and `passkeys.login` for logging in.
 - **Every write under /api needs the `X-Requested-With: fusebox` header**, and any Origin must
-  be the app's own (jigkit's write guard). The interface's client sends it.
+  be the app's own (jigkit's write guard). The interface's client sends it. With `PUBLIC_URL`
+  set, a request to any other host is refused with 400 `unknown_host` and a write from any other
+  origin with `foreign_origin` (`app.HostCheck`); a loopback host passes, with its own origin,
+  for the container's health check, a proxy that names the app by its address and an SSH
+  tunnel.
 - **The interface shows the derived values the API answers with, never its own.** The drawing,
   inspector and table read protection, groups, colours, phases, numbering and warnings from
   the site's detail; geometry (where a label sits, which modules are free) and wording are the
