@@ -94,7 +94,11 @@ export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | 
   };
 }
 
-/** A small made-up site: a panel with an RCD and two circuits, an empty panel, and the grid. */
+/**
+ * A small made-up site with the values the API would derive for it: the Hall panel with an RCD
+ * feeding two circuits (one on a crossed phase), an RCBO and a main switch; an empty Shed panel;
+ * and the grid feeding a backup unit.
+ */
 export const SITE_DETAIL: SiteDetail = {
   ...SITE,
   panels: [
@@ -108,15 +112,31 @@ export const SITE_DETAIL: SiteDetail = {
       needs_warning: true,
       rows: [
         { id: 10, panel_id: 1, position: 0, modules: 12, label_height_mm: 57, print: true },
-        { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 57, print: true },
+        { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
       ],
     },
     { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", needs_warning: false, rows: [] },
   ],
   devices: [
-    device({ id: 20, row_id: 10, position: 0, kind: "rcd", span: 2, rating: "40 A", number: "RCD 1", display_label: "RCD 1", group: 20, group_colour: "#e8a33d", site_phase: "3-phase" }),
-    device({ id: 21, row_id: 10, position: 2, kind: "breaker", name: "Kitchen", rating: "B16", number: "1", display_label: "1", group: 20, group_colour: "#e8a33d", site_phase: "L3" }),
-    device({ id: 22, row_id: 10, position: 3, kind: "breaker", name: "Hob", label: "Hob", display_label: "Hob", group: 20, group_colour: "#e8a33d" }),
+    device({
+      id: 20, row_id: 10, position: 0, kind: "rcd", span: 2, poles: 4, rating: "40 A", sensitivity_ma: 30, rcd_type: "A",
+      supply_node_id: 31, number: "RCD 1", display_label: "RCD 1", group: 20, group_colour: "#e8a33d",
+      printed_phase: "3-phase", site_phase: "3-phase", protects: [21, 22], backed_up: true, second_source: true,
+    }),
+    device({
+      id: 21, row_id: 10, position: 2, kind: "breaker", name: "Kitchen", rating: "B16", phase: "L1", supply_device_id: 20,
+      number: "1", display_label: "1", group: 20, group_colour: "#e8a33d", protecting_device_id: 20, printed_phase: "L1", site_phase: "L3",
+    }),
+    device({
+      id: 22, row_id: 10, position: 3, kind: "breaker", span: 2, poles: 3, name: "Hob", label: "Hob", details: "Induction",
+      supply_device_id: 20, number: "2", display_label: "Hob", group: 20, group_colour: "#e8a33d", protecting_device_id: 20,
+      printed_phase: "3-phase", site_phase: "3-phase",
+    }),
+    device({
+      id: 23, row_id: 11, position: 0, kind: "rcbo", name: "Garden", rating: "C10", sensitivity_ma: 30, number: "3", display_label: "3",
+      group: 23, group_colour: "#5b6770", protecting_device_id: 23, printed_phase: "L2", site_phase: "L2",
+    }),
+    device({ id: 24, row_id: 11, position: 2, kind: "isolator", span: 2, poles: 4, name: "Main switch", display_label: "Main switch" }),
   ],
   nodes: [
     { id: 30, site_id: 3, kind: "grid", name: "", details: "", supply_device_id: null, supply_node_id: null, supply_phase_map: null, protecting_device_id: null, group: null, group_colour: null, backed_up: false, second_source: false },

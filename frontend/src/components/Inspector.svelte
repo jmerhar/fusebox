@@ -1,0 +1,77 @@
+<!--
+  What is selected, in detail: a device with the values the API derives for it (what protects
+  it, its phases, what it protects), a row, a panel, or a free module.
+-->
+<script lang="ts">
+  import type { Device } from "../lib/api";
+  import type { SiteEditor } from "../lib/editor.svelte";
+  import { ranges } from "../lib/format";
+  import { DEVICE_KINDS, deviceTitle } from "../lib/words";
+
+  let { editor }: { editor: SiteEditor } = $props();
+
+  const selection = $derived(editor.selection);
+  const device = $derived(selection?.kind === "device" ? editor.device(selection.id) : undefined);
+  const row = $derived(
+    selection?.kind === "row" ? editor.row(selection.id) : selection?.kind === "slot" ? editor.row(selection.rowId) : undefined,
+  );
+  const panel = $derived(selection?.kind === "panel" ? editor.panel(selection.id) : undefined);
+
+  /** Where a device sits: its panel, row and modules. */
+  function place(device: Device): string {
+    const where = editor.row(device.row_id)!;
+    const modules =
+      device.span === 1 ? `module ${device.position + 1}` : `modules ${device.position + 1}–${device.position + device.span}`;
+    return `${where.panel.name}, row ${where.index + 1}, ${modules}`;
+  }
+
+  /** What protects a device, in words. */
+  function protectedBy(device: Device): string {
+    if (device.protecting_device_id === null) return "No RCD";
+    if (device.protecting_device_id === device.id) return "Itself";
+    return deviceTitle(editor.device(device.protecting_device_id)!);
+  }
+
+  /** The labels of what an RCD or RCBO protects, as a short list. */
+  const protects = (device: Device) => ranges(device.protects.map((id) => editor.device(id)!.display_label));
+</script>
+
+<aside class="inspector card" aria-label="Selected">
+  {#if device}
+    <h2>{deviceTitle(device)}</h2>
+    <dl class="facts">
+      <dt>Kind</dt>
+      <dd>{DEVICE_KINDS[device.kind]}</dd>
+      <dt>Place</dt>
+      <dd>{place(device)}</dd>
+      <dt>Protected by</dt>
+      <dd>
+        <span class="swatch" style:background={device.group_colour ?? "transparent"} aria-hidden="true"></span>
+        {protectedBy(device)}
+      </dd>
+      {#if device.protects.length > 0}
+        <dt>Protects</dt>
+        <dd>{protects(device)}</dd>
+      {/if}
+      <dt>Phase</dt>
+      <dd>{device.printed_phase ?? "Not known"}{#if device.site_phase && device.site_phase !== device.printed_phase}, {device.site_phase} in the site's terms{/if}</dd>
+    </dl>
+    {#if device.backed_up || device.second_source}
+      <p class="chips">
+        {#if device.backed_up}<span class="tag accent">Backed up</span>{/if}
+        {#if device.second_source}<span class="tag warn">Second power source behind it</span>{/if}
+      </p>
+    {/if}
+  {:else if selection?.kind === "slot" && row}
+    <h2>Free module {selection.position + 1}</h2>
+    <p class="muted">On row {row.index + 1} of {row.panel.name}.</p>
+  {:else if row}
+    <h2>Row {row.index + 1} of {row.panel.name}</h2>
+    <p class="muted">{row.row.modules} modules, labels {row.row.label_height_mm} mm high.</p>
+  {:else if panel}
+    <h2>Panel {panel.name}</h2>
+    <p class="muted">{panel.rows.length === 1 ? "1 row" : `${panel.rows.length} rows`}, modules {panel.module_width_mm} mm wide.</p>
+  {:else}
+    <p class="muted">Select a label, a row, a panel or a free module in the drawing to see it here.</p>
+  {/if}
+</aside>

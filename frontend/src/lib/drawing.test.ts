@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { SITE_DETAIL, device } from "../testing";
+import type { Device } from "./api";
+import { MIN_SCALE, MM, NO_GROUP_COLOUR, cells, labelFace, panelWidth, scaleToFit } from "./drawing";
+import { ranges } from "./format";
+import { deviceTitle } from "./words";
+
+const [hall, shed] = SITE_DETAIL.panels as [(typeof SITE_DETAIL.panels)[0], (typeof SITE_DETAIL.panels)[0]];
+const [top, bottom] = hall.rows as [(typeof hall.rows)[0], (typeof hall.rows)[0]];
+const byId = (id: number) => SITE_DETAIL.devices.find((d) => d.id === id)!;
+
+describe("cells", () => {
+  it("fills a rail with each device where it starts and every module none covers", () => {
+    const devices = SITE_DETAIL.devices.filter((d) => d.row_id === top.id);
+    expect(cells(top, devices).map((cell) => [cell.position, cell.device?.id ?? null])).toEqual([
+      [0, 20],
+      [2, 21],
+      [3, 22],
+      [5, null],
+      [6, null],
+      [7, null],
+      [8, null],
+      [9, null],
+      [10, null],
+      [11, null],
+    ]);
+  });
+});
+
+describe("panelWidth and scaleToFit", () => {
+  it("measures a panel by its widest row and the plate's padding", () => {
+    expect(panelWidth(hall)).toBe(12 * 17.5 + 6);
+    expect(panelWidth(shed)).toBe(6);
+  });
+
+  it("fits the widest panel into the frame, never above true size nor below the floor", () => {
+    const natural = panelWidth(hall) * MM;
+    expect(scaleToFit(SITE_DETAIL.panels, natural * 2)).toBe(1);
+    expect(scaleToFit(SITE_DETAIL.panels, natural * 0.75)).toBeCloseTo(0.75);
+    expect(scaleToFit(SITE_DETAIL.panels, natural * 0.1)).toBe(MIN_SCALE);
+  });
+
+  it("leaves a frame not yet measured, or a site with no panels, at true size", () => {
+    expect(scaleToFit(SITE_DETAIL.panels, 0)).toBe(1);
+    expect(scaleToFit([], 500)).toBe(1);
+  });
+});
+
+describe("labelFace", () => {
+  const face = (d: Device, site = SITE_DETAIL, row = top) => labelFace(d, site, hall, row);
+
+  it("bands a circuit with its number and group colour, and shows its name, rating and phase", () => {
+    expect(face(byId(21))).toMatchObject({
+      band: "1",
+      colour: "#e8a33d",
+      tag: "",
+      name: "Kitchen",
+      details: "",
+      foot: "B16 · L1",
+      width: 17.5,
+      vertical: true,
+      bandHeight: 6.5,
+      footHeight: 4.4,
+      base: 4.3,
+    });
+  });
+
+  it("lists what an RCD protects when it has no details of its own", () => {
+    expect(face(byId(20))).toMatchObject({ band: "RCD 1", name: "", details: "Protects 1, Hob", foot: "40 A · 3-phase" });
+    expect(face({ ...byId(20), details: "Downstairs" }).details).toBe("Downstairs");
+    expect(face({ ...byId(20), protects: [] }).details).toBe("");
+  });
+
+  it("names the protecting RCD on a wide label, and writes 3-phase short on a narrow one", () => {
+    const hob = face(byId(22));
+    expect(hob).toMatchObject({ band: "", name: "Hob", details: "Induction", tag: "RCD 1", foot: "3-phase", vertical: false });
+    expect(hob.base).toBeCloseTo(Math.min(5.8, (57 - 6.5 - 4.4) * 0.22, 35 * 0.16));
+    expect(face({ ...byId(22), span: 1 }).foot).toBe("3~");
+    expect(face({ ...byId(23), span: 2 }, SITE_DETAIL, bottom).tag).toBe("own RCD");
+    expect(face({ ...byId(20), span: 3 }).tag).toBe("");
+  });
+
+  it("shows a device in no group in the neutral colour, and an unnamed, unnumbered one by its kind", () => {
+    const main = face(byId(24), SITE_DETAIL, bottom);
+    expect(main).toMatchObject({ band: "", name: "Main switch", colour: NO_GROUP_COLOUR, tag: "", foot: "" });
+    expect(face(device({ id: 99, row_id: 10, position: 9, kind: "isolator" })).name).toBe("Isolator");
+  });
+
+  it("leaves out what the site's settings hide", () => {
+    const hidden = { ...SITE_DETAIL, show_details: false, show_rating: false, show_phase: false };
+    expect(face(byId(22), hidden)).toMatchObject({ details: "", foot: "" });
+    expect(face(byId(21), { ...SITE_DETAIL, show_phase: false }).foot).toBe("B16");
+  });
+
+  it("gives a footless label the foot's room", () => {
+    const bare = face({ ...byId(22), rating: "", printed_phase: null });
+    expect(bare.foot).toBe("");
+    expect(bare.base).toBeCloseTo(Math.min(5.8, (57 - 6.5) * 0.22, 35 * 0.16));
+  });
+});
+
+describe("ranges", () => {
+  it("writes three or more consecutive numbers with the same prefix as a range", () => {
+    expect(ranges(["1", "2", "3", "5", "B1", "B2", "Hob", "7", "8", "9", "10"])).toBe("1–3, 5, B1, B2, Hob, 7–10");
+    expect(ranges([])).toBe("");
+  });
+});
+
+describe("deviceTitle", () => {
+  it("names a device by its label, then its name when that differs, else by its kind", () => {
+    expect(deviceTitle(byId(21))).toBe("1 Kitchen");
+    expect(deviceTitle(byId(22))).toBe("Hob");
+    expect(deviceTitle(byId(20))).toBe("RCD 1");
+    expect(deviceTitle(device({ id: 99, row_id: 10, position: 9, kind: "meter" }))).toBe("Meter");
+  });
+});

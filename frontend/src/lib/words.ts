@@ -26,3 +26,9 @@ export const NODE_KINDS: Record<SupplyNode["kind"], string> = {
   switch: "Switch",
   other: "Other",
 };
+
+/** How a device is named in a list or a control: its label, then its name when that differs. */
+export function deviceTitle(device: Device): string {
+  const name = device.name !== device.display_label ? device.name : "";
+  return [device.display_label, name].filter(Boolean).join(" ") || DEVICE_KINDS[device.kind];
+}

@@ -6,8 +6,6 @@
 
 @import "@jmerhar/jigkit/styles/base.css";
 
-/* The site outline: each device's group colour as a band beside its label, and its phase. */
-
 .add {
   display: flex;
   gap: 1rem;
@@ -18,29 +16,252 @@
   flex: 1;
 }
 
-.outline li {
-  align-items: center;
+/* The site editor: the drawing beside the inspector on a wide screen, above it on a narrow one. */
+
+.editor {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
 }
 
-.band {
-  flex: none;
-  width: 0.75rem;
-  height: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 2px;
+.board {
+  min-width: 0;
 }
 
-.outline .label {
-  min-width: 4rem;
+.inspector {
+  margin: 0;
 }
 
-.phase {
-  font-variant-numeric: tabular-nums;
+@media (min-width: 64rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  .inspector {
+    position: sticky;
+    top: 4.5rem;
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.facts dt {
   color: var(--muted);
 }
 
-.warning {
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid var(--accent);
-  background: var(--surface);
+.facts dd {
+  margin: 0;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  vertical-align: -0.1em;
+}
+
+/*
+ * The panel drawing, in millimetres as the labels print, zoomed to fit its frame. Its buttons
+ * are parts of the drawing, so they shed the base stylesheet's button look.
+ */
+
+.drawing {
+  overflow-x: auto;
+  padding: 16px;
+  border-radius: 10px;
+  background: #222427;
+  color: #cfcdc8;
+}
+
+.drawing .empty {
+  margin: 0;
+}
+
+.drawing button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+}
+
+.panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6mm;
+  align-items: flex-start;
+}
+
+.plate {
+  flex: none;
+  padding-block: 5mm 4mm;
+  border-radius: 2mm;
+  background: #17181a;
+}
+
+.plate .none {
+  margin: 0;
+  color: #9a9894;
+  font-size: 3.5mm;
+}
+
+.drawing .pt,
+.drawing .rt {
+  display: block;
+  background: none;
+  color: #9a9894;
+  font-weight: 600;
+  text-align: left;
+}
+
+.drawing .pt {
+  margin: 0 0 3mm 1mm;
+  font-size: 4mm;
+}
+
+.drawing .rt {
+  margin: 0 0 1mm;
+  font-size: 3mm;
+}
+
+.drawing .pt[aria-pressed="true"],
+.drawing .rt[aria-pressed="true"] {
+  color: #ffb020;
+  text-decoration: underline;
+}
+
+.prow {
+  margin-bottom: 5mm;
+}
+
+.brk {
+  position: relative;
+  height: 24mm;
+  background: #0e0f10;
+}
+
+.dv {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  padding: 0 0.8mm;
+  border-right: 0.3mm solid #9c9a95;
+  background: linear-gradient(#f4f3ef, #dddbd5);
+}
+
+.dv.selected {
+  box-shadow: inset 0 0 0 0.8mm #ffb020;
+}
+
+.dv i {
+  display: block;
+  width: 4.2mm;
+  height: 9mm;
+  border-radius: 0.8mm;
+  box-shadow: inset 0 -2.5mm 0 rgb(255 255 255 / 0.18);
+}
+
+.drawing .dv.blank {
+  border-right: 0.3mm solid #000;
+  background: #111;
+  cursor: pointer;
+}
+
+.drawing .dv.blank:hover {
+  background: #1d1f21;
+}
+
+.drawing .dv.blank[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 0.8mm #ffb020;
+}
+
+.strip {
+  position: relative;
+  margin-top: 1.2mm;
+  background: #cfd2d4;
+}
+
+/* A label, as the prototype prints it. */
+
+.drawing .lbl {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset -0.2mm 0 0 #b9b9b9;
+  color: #111;
+  font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif-condensed, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.drawing .lbl.selected {
+  z-index: 1;
+  outline: 0.8mm solid #ffb020;
+  outline-offset: -0.8mm;
+}
+
+.lbl .bd {
+  display: flex;
+  flex: none;
+  gap: 1.5mm;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lbl .bd span {
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.lbl .fit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.7mm;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 1mm 0.9mm;
+}
+
+.lbl.v .fit {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.lbl .nm {
+  font-weight: 700;
+  line-height: 1.02;
+}
+
+.lbl .dt {
+  color: #333;
+  font-weight: 500;
+  line-height: 1.08;
+}
+
+.lbl .ft {
+  flex: none;
+  overflow: hidden;
+  box-shadow: inset 0 0.2mm 0 #cfcfcf;
+  color: #333;
+  font-weight: 600;
+  white-space: nowrap;
 }

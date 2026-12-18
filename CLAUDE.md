@@ -44,8 +44,13 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    like a real installation with made-up names; test_access.py sweeps the routes
 frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id>, #/account
-  src/pages/       Sites.svelte (list, add, rename, delete), Site.svelte (a read-only outline),
+  src/pages/       Sites.svelte (list, add, rename, delete), Site.svelte (the editor),
                    Account.svelte
+  src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
+                   (one label), Inspector.svelte (what is selected)
+  src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection
+  src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
+                   shrinks a label's text until it fits, as the printed labels will
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
   src/lib/words.ts the words for the API's kinds of device and supply equipment
   src/lib/errors.ts  the sentence for each refusal code
@@ -153,6 +158,13 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   any route that answers without one. Adding a public route means adding it to `PUBLIC` there.
 - **Every write under /api needs the `X-Requested-With: fusebox` header**, and any Origin must
   be the app's own (jigkit's write guard). The interface's client sends it.
+- **The interface shows the derived values the API answers with, never its own.** The drawing,
+  inspector and table read protection, groups, colours, phases, numbering and warnings from
+  the site's detail; geometry (where a label sits, which modules are free) and wording are the
+  interface's own.
+- **The drawing is in millimetres**, as the labels print: inline sizes in `mm`, and the whole
+  drawing scaled with CSS `zoom` to fit its frame, never below `MIN_SCALE` (the frame scrolls
+  sideways instead).
 - **The interface's types come from the API's schema.** Changing a response model means running
   `make openapi` and committing `frontend/openapi.json` and `frontend/src/lib/api-types.ts`;
   `make contract` and CI fail otherwise. Fields with a default come out required in the
@@ -194,4 +206,5 @@ make release V=X.Y.Z             # then push main and the tag
   before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
   or it cannot tell the map from its inverse.
 - Interface tests drive the real client over `fakeApi` (`src/testing.ts`), answering by method
-  and path.
+  and path. jsdom lays nothing out, so a test of sizes reads the inline styles (millimetres),
+  and `fit` is tested with faked measurements.

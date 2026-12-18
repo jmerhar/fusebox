@@ -14,8 +14,11 @@
   what it feeds and its path back to the grid as having a second power source behind it.
   Changes to one site apply one at a time, each checked against what the last one left, and a
   change to a site's settings made from an outdated copy of them is refused.
-- A Sites page: the list of sites, adding, renaming and deleting one, and a read-only outline of
-  a site's panels, rows and devices with each device's label, colour group and site phase.
+- A Sites page: the list of sites, adding, renaming and deleting one.
+- A site's panels drawn to scale in millimetres, each row's devices on their rail and the label
+  strip under it, every label colour-banded by its RCD's group with its number, name, details,
+  rating and phase fitted to it; selecting a label, row, panel or free module shows it beside
+  the drawing.
 
 ### Fixed
 

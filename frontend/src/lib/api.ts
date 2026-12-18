@@ -20,6 +20,12 @@ export type Panel = Schemas["PanelDetail"];
 export type Row = Schemas["RowOut"];
 export type Device = Schemas["DeviceDetail"];
 export type SupplyNode = Schemas["NodeDetail"];
+export type PanelIn = Schemas["PanelIn"];
+export type RowIn = Schemas["RowIn"];
+export type DeviceIn = Schemas["DeviceIn"];
+export type NodeIn = Schemas["NodeIn"];
+export type Change = Schemas["ChangeOut"];
+export type Template = Schemas["TemplateOut"];
 
 /** The header every write carries; the API refuses a write without it. */
 export const WRITE_HEADER = writeHeader("fusebox");
