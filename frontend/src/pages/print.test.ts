@@ -278,6 +278,47 @@ describe("Print failures", () => {
   });
 });
 
+describe("Print refusals", () => {
+  it("puts every control back to what the site holds when its change is refused", async () => {
+    await open({ "PUT /sites/3": refuse(422, "invalid"), "PUT /rows/11": refuse(404, "not_found") });
+    const nudge = screen.getByLabelText<HTMLInputElement>("Printer nudge right (mm)");
+    await fireEvent.change(nudge, { target: { value: "30" } });
+    await waitFor(() => expect(nudge.value).toBe("1.5"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Some of that is not valid.");
+
+    const template = screen.getByLabelText<HTMLSelectElement>("Sticker template");
+    await fireEvent.change(template, { target: { value: "2" } });
+    await waitFor(() => expect(template.value).toBe("1"));
+    const instructions = screen.getByLabelText<HTMLTextAreaElement>(/^Isolation instructions/);
+    await fireEvent.change(instructions, { target: { value: "x" } });
+    await waitFor(() => expect(instructions.value).toBe("Switch off the backup unit first."));
+
+    const row = screen.getByLabelText<HTMLInputElement>("Hall · Row 2");
+    await fireEvent.click(row);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("That is no longer here."));
+    // Once the site has been fetched again.
+    await waitFor(() => expect(row.checked).toBe(false));
+  });
+
+  it("ticks a row's box as the site holds it once a refused change has reloaded the site", async () => {
+    let reloaded = false;
+    // Someone else ticked the row meanwhile; this page's click to tick it is refused.
+    const ticked = { ...WITH_SOURCES, revision: 9, panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, rows: panel.rows.map((row) => ({ ...row, print: true })) })) };
+    await open({
+      "GET /sites/3": () => (reloaded ? ticked : WITH_SOURCES),
+      "PUT /rows/11": () => {
+        reloaded = true;
+        return refuse(409, "site_changed");
+      },
+    });
+    const row = screen.getByLabelText<HTMLInputElement>("Hall · Row 2");
+    await fireEvent.click(row);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
+    await waitFor(() => expect(captions()).toContain("Hall · Row 2 · module 1"));
+    expect(row.checked).toBe(true);
+  });
+});
+
 describe("App", () => {
   it("opens a site's print view from its address", async () => {
     location.hash = "#/sites/3/print";

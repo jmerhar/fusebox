@@ -22,6 +22,8 @@
     printPage = () => print(),
   }: { api: Api; id: number; today?: Date; printPage?: () => void } = $props();
 
+  /** A form control whose value is a site setting. */
+  type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   /** What the page shows and prints. */
   type View = "stickers" | "test" | "map";
   const VIEWS: { value: View; label: string }[] = [
@@ -60,19 +62,21 @@
   }
 
   /**
-   * Run a change to the site, then say why it failed if it did; the site is reloaded when someone
-   * else changed it meanwhile, or the record changed is gone.
+   * Run a change to the site and answer whether it was made; say why it failed if it did, and
+   * reload the site when someone else changed it meanwhile, or the record changed is gone.
    */
-  async function change(run: () => Promise<void>): Promise<void> {
+  async function change(run: () => Promise<void>): Promise<boolean> {
     busy = true;
     try {
       await run();
       error = "";
+      return true;
     } catch (failure) {
       error = errorMessage(failure);
       if (failure instanceof ApiError && (failure.message === "site_changed" || failure.status === 404)) {
         site = await api.site(id).catch(() => site);
       }
+      return false;
     } finally {
       busy = false;
     }
@@ -84,13 +88,29 @@
       site = { ...site!, ...(await api.updateSite(id, settings(site!, changes))) };
     });
 
-  /** Print a row's labels or leave them out, then reload the site, whose revision has moved on. */
-  const toggle = (row: Row) =>
-    change(async () => {
-      const { modules, label_height_mm } = row;
+  /**
+   * Save what a control now holds as some of the site's settings; a refused change puts the
+   * control back to what the site holds (`stored`), so it never shows what was not saved.
+   */
+  async function saveFrom(control: Control, changes: Partial<SiteUpdate>, stored: (site: SiteDetail) => unknown) {
+    if (!(await save(changes))) control.value = String(stored(site!));
+  }
+
+  /** Whether the site, as last fetched, prints a row's labels; undefined for a row it no longer holds. */
+  const printed = (id: number) => site?.panels.flatMap((panel) => panel.rows).find((each) => each.id === id)?.print;
+
+  /**
+   * Print a row's labels or leave them out, then reload the site, whose revision has moved on;
+   * a refused change ticks or unticks the box to what the site holds.
+   */
+  async function toggle(box: HTMLInputElement, row: Row): Promise<void> {
+    const { modules, label_height_mm } = row;
+    const saved = await change(async () => {
       await api.updateRow(row.id, { position: null, modules, label_height_mm, print: !row.print }, site!.revision);
       site = await api.site(id);
     });
+    if (!saved) box.checked = printed(row.id) ?? row.print;
+  }
 
   /** A number typed into a nudge field, or 0 when it is blank. */
   const nudge = (input: HTMLInputElement) => (input.value === "" ? 0 : input.valueAsNumber);
@@ -141,7 +161,12 @@
             <select
               value={template?.id}
               disabled={busy}
-              onchange={(event) => void save({ default_template_id: Number(event.currentTarget.value) })}
+              onchange={(event) =>
+                void saveFrom(
+                  event.currentTarget,
+                  { default_template_id: Number(event.currentTarget.value) },
+                  () => template?.id,
+                )}
             >
               {#each templates as each (each.id)}<option value={each.id}>{each.name}</option>{/each}
             </select>
@@ -155,7 +180,8 @@
               max="20"
               value={site.nudge_x_mm}
               disabled={busy}
-              onchange={(event) => void save({ nudge_x_mm: nudge(event.currentTarget) })}
+              onchange={(event) =>
+                void saveFrom(event.currentTarget, { nudge_x_mm: nudge(event.currentTarget) }, (s) => s.nudge_x_mm)}
             />
           </label>
           <label>
@@ -167,7 +193,8 @@
               max="20"
               value={site.nudge_y_mm}
               disabled={busy}
-              onchange={(event) => void save({ nudge_y_mm: nudge(event.currentTarget) })}
+              onchange={(event) =>
+                void saveFrom(event.currentTarget, { nudge_y_mm: nudge(event.currentTarget) }, (s) => s.nudge_y_mm)}
             />
           </label>
         </div>
@@ -176,7 +203,7 @@
           {#each site.panels as panel (panel.id)}
             {#each panel.rows as row, index (row.id)}
               <label class="check">
-                <input type="checkbox" checked={row.print} disabled={busy} onchange={() => void toggle(row)} />
+                <input type="checkbox" checked={row.print} disabled={busy} onchange={(event) => void toggle(event.currentTarget, row)} />
                 {panel.name} · Row {index + 1}
               </label>
             {/each}
@@ -192,7 +219,12 @@
           value={site.isolation_instructions}
           disabled={busy}
           placeholder="How to make this installation safe to work on, in your own words"
-          onchange={(event) => void save({ isolation_instructions: event.currentTarget.value })}
+          onchange={(event) =>
+            void saveFrom(
+              event.currentTarget,
+              { isolation_instructions: event.currentTarget.value },
+              (s) => s.isolation_instructions,
+            )}
         ></textarea>
       </label>
       {#if !template}
