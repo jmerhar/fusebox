@@ -16,8 +16,8 @@
   grid as having a second power source behind it. Changes to one site apply one at a time, each
   checked against what the last one left, and a change made from an outdated copy of the site is
   refused, so two browsers cannot overwrite each other's changes. A site holds at most 2000
-  devices and 200 pieces of supply equipment, and answers in time in proportion to its size,
-  however long its supply chains are.
+  devices and 200 pieces of supply equipment, and is answered in time in proportion to its
+  size, however long its supply chains are.
 - Putting a site's panels, or a panel's rows, in a new order as one change, which one undo
   reverts. A panel or row made or moved to a place moves the others along, and one deleted
   closes the gap, so no two share a place.
