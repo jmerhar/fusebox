@@ -2,8 +2,14 @@
 
 import { ApiError } from "./api";
 
-/** The sentence for each of the API's refusal codes. */
+/**
+ * The sentence for each of the API's refusal codes; the backend's test_refusals.py checks that
+ * every code it can answer with is here.
+ */
 const BY_CODE: Record<string, string> = {
+  not_authenticated: "You are not logged in; log in again.",
+  missing_write_header: "The app refused a request that did not come from its own page; reload the page.",
+  foreign_origin: "The app refused a request that did not come from its own page; reload the page.",
   invalid_login: "That username and password do not match.",
   too_many_attempts: "Too many attempts; wait a minute and try again.",
   already_set_up: "The app is already set up; log in instead.",
@@ -15,6 +21,20 @@ const BY_CODE: Record<string, string> = {
   passkey_exists: "This device already has a passkey here.",
   not_found: "That is no longer here.",
   site_changed: "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
+  nothing_to_undo: "There is nothing left to undo.",
+  template_in_use: "A site uses this sticker template; give it another one first.",
+  template_not_found: "That sticker template is no longer here.",
+  template_does_not_fit: "Those labels, with their margins and gaps, do not fit on the page.",
+  bad_phase_names: "A site needs three different phase names, and none of them can be \"3-phase\".",
+  bad_phase: "That phase is not one of the site's phases.",
+  bad_phase_map: "A phase map needs a supply, and has to match each of the site's phases to a different one.",
+  supply_both: "A supply is one device or one piece of supply equipment, not both.",
+  supply_other_site: "That supply is not part of this site.",
+  supply_cycle: "That supply would end up feeding itself.",
+  row_other_site: "That row is not part of this site.",
+  device_overlap: "That would overlap another device on the rail.",
+  device_outside_row: "That would put a device past the end of its rail.",
+  field_not_for_kind: "That kind of device does not take some of those details.",
   invalid: "Some of that is not valid.",
 };
 

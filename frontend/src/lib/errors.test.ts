@@ -8,6 +8,21 @@ describe("errorMessage", () => {
     expect(errorMessage(new ApiError(0, "Failed to fetch"))).toBe("The app cannot be reached; check the connection.");
   });
 
+  it("has a sentence for every code the API refuses with", () => {
+    const codes = [
+      "not_authenticated", "missing_write_header", "foreign_origin", "invalid_login", "too_many_attempts",
+      "already_set_up", "password_too_short", "wrong_password", "passkey_rejected", "passkey_unknown",
+      "passkey_expired", "passkey_exists", "not_found", "site_changed", "nothing_to_undo", "template_in_use",
+      "template_not_found", "template_does_not_fit", "bad_phase_names", "bad_phase", "bad_phase_map",
+      "supply_both", "supply_other_site", "supply_cycle", "row_other_site", "device_overlap",
+      "device_outside_row", "field_not_for_kind", "invalid",
+    ];
+    for (const code of codes) {
+      expect(errorMessage(new ApiError(422, code)), code).not.toMatch(/^Something went wrong/);
+    }
+    expect(errorMessage(new ApiError(422, "supply_cycle"))).toBe("That supply would end up feeding itself.");
+  });
+
   it("passes on anything else", () => {
     expect(errorMessage(new ApiError(500, "boom"))).toBe("Something went wrong (boom).");
     expect(errorMessage("plain")).toBe("Something went wrong (plain).");

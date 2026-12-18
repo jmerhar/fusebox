@@ -99,15 +99,19 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   of its own; creating a site needs no lock, and reads take none. `test_concurrency.py` holds
   writes after their reads to prove it.
 - **Rule violations are `Invalid(code)`, answered as 422 with the code as `detail`.** The codes
-  are stable, and `errors.ts` gives a sentence to each one the interface can meet: `supply_both`,
+  are stable: `supply_both`,
   `supply_other_site` (any device or node not of this site, missing ones included),
   `supply_cycle`, `bad_phase_map` (not a permutation of the site's phases, or a map without a
   supply), `bad_phase`, `bad_phase_names`, `device_overlap`, `device_outside_row`,
   `row_other_site`, `field_not_for_kind` (sensitivity, RCD type and colour on RCDs and RCBOs
   only; the SPD fields on SPDs only), `template_not_found`, `template_does_not_fit`.
+- **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
+  codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
+  `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails
+  validation). `test_refusals.py` scans the backend's source and fails on a code without one.
 - **Every change to a site goes through `history.Recorder`, in the same transaction.** A change
   holds the record's stored columns before and after (`snapshot`, without the ORM-maintained
-  timestamps), not its derived values, so undo can put them back exactly. An update that
+  timestamps and the site's revision), not its derived values, so undo can put them back exactly. An update that
   changes nothing records nothing.
 - **One request is one batch, and undo reverts a whole batch, newest first.** The recording
   order is what makes that work: `editing.remove` cuts the supply of whatever survives first,
@@ -130,8 +134,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   409 `site_changed` when it differs, so a client holding old settings cannot rename phases
   back; the Sites page reloads its list on that refusal. The revision is not part of a
   snapshot (`history.MAINTAINED`), so undo never winds it back.
-- **The supply foreign keys form a cycle** (device → node → device). The node's FK to device is
-  `use_alter`, which keeps SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
+- **The supply foreign keys form a cycle** (device → node → device, and device → device).
+  `SupplyMixin.supply_device_id`, which both devices and nodes take, is `use_alter`, which keeps
+  SQLAlchemy's table sort quiet; SQLite renders it inline anyway.
   Nullable JSON columns use `none_as_null` so None is SQL NULL.
 - **Routers are mounted public or protected in `app.py`.** The site routers are included with
   the session dependency, so every route in them needs a session whether or not it names the

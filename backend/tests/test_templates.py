@@ -57,6 +57,20 @@ async def test_the_labels_must_fit_on_the_page(client, user) -> None:
         assert (await client.post("/api/templates", json=FOUR_UP | bad)).status_code == 422, bad
 
 
+async def test_a_sheet_measured_to_the_edge_fits_despite_rounding(client, user) -> None:
+    # 3 × 69.9 + 2 × 0.15 is 210.00000000000003 in floating point: the page's width exactly.
+    edge = {"name": "Edge", "page_width_mm": 210, "page_height_mm": 297, "label_width_mm": 69.9}
+    edge |= {"label_height_mm": 297, "columns": 3, "rows": 1, "gap_x_mm": 0.15}
+    await ok(client.post("/api/templates", json=edge), 201)
+    # A hundredth of a millimetre over is still taken; more than that is not.
+    await ok(client.post("/api/templates", json=edge | {"margin_left_mm": 0.005}), 201)
+    await refused(
+        client.post("/api/templates", json=edge | {"margin_left_mm": 0.02}),
+        422,
+        "template_does_not_fit",
+    )
+
+
 async def test_a_template_a_site_uses_cannot_be_deleted(client, user) -> None:
     site = await Builder.new(client, default_template_id=1)
 

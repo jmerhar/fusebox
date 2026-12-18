@@ -117,7 +117,12 @@ async def undo_change(site_id: PathId, db: DbDep) -> list[ChangeOut]:
         changes = await undo(db, site)
     except NothingToUndo:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_undo") from None
-    return [ChangeOut.model_validate(change) for change in changes]
+    user_ids = {change.user_id for change in changes if change.user_id is not None}
+    names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(user_ids)))).all())
+    return [
+        ChangeOut.model_validate(change).model_copy(update={"user_name": names.get(change.user_id)})
+        for change in changes
+    ]
 
 
 def _rename_phases(state: SiteState, recorder: Recorder, names: dict[str, str]) -> None:

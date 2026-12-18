@@ -225,6 +225,7 @@ class TestUndo:
         assert [(c["entity"], c["action"], c["undone"]) for c in undone] == [
             ("device", "delete", True)
         ]
+        assert [c["user_name"] for c in undone] == ["Ana"]
         restored = (await site.get())["devices"]
         assert [(d["id"], d["position"], d["name"]) for d in restored] == [(device["id"], 3, "")]
 

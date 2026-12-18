@@ -13,15 +13,16 @@ by" as free text, and data kept in a file and the browser's storage.
 
 ## The model
 
-- **Site:** one installation. Its phase names (L1–L3 by default, any three names allowed), its
-  default sticker template, the label colour for each RCD group, and its display settings.
+- **Site:** one installation. Its phase names (L1–L3 by default, any three distinct names
+  allowed), its default sticker template, and its display settings.
 - **Panel:** a board in the site, in order: its module width in millimetres (17.5 by default)
   and how it numbers its circuits.
 - **Row:** a DIN rail in a panel, in order: its number of modules and the height of the label
   zone under it.
 - **Device:** something on a row, at a module position, so many modules wide. A kind (breaker,
   RCD, RCBO, surge protector, isolator, meter, terminal block), poles, a rating, make and model,
-  a label (the short number or code printed on the sticker), a name, details, and:
+  a label (the short number or code printed on the sticker), a name, details, for an RCD or
+  RCBO the label colour of the group it heads when it is not to take the palette's, and:
   - **supply:** the device or supply node it is fed from, and, where a feed crosses phases, a
     **phase map** saying which of the feeding side's phases arrives on each of its own. A device's
     physical place and its supply are independent: a main switch can sit in one panel and feed a
