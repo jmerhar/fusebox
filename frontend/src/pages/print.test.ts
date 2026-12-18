@@ -278,6 +278,81 @@ describe("Print stickers", () => {
     expect(calls.filter((call) => call.method !== "GET")).toHaveLength(0);
   });
 
+  it("keeps the templates open after adding one, says so, and keeps the focus while it saves", async () => {
+    let answer: (value: unknown) => void = () => {};
+    const made = { ...LETTER, id: 9, name: "Bin labels" };
+    const { calls } = await open({
+      "POST /templates": () => new Promise((resolve) => (answer = resolve)),
+      "PUT /sites/3": { ...WITH_SOURCES, default_template_id: 9, revision: 5 },
+    });
+    const details = screen.getByRole("form", { name: "New sticker template" }).closest("details")!;
+    details.open = true;
+    const form = screen.getByRole("form", { name: "New sticker template" });
+    await fireEvent.input(within(form).getByLabelText("Name"), { target: { value: "Bin labels" } });
+    const button = within(form).getByRole("button", { name: "Add the template" });
+    button.focus();
+    await fireEvent.submit(form);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(document.activeElement).toBe(button);
+    // A second press while it saves sends nothing more.
+    await fireEvent.submit(form);
+    answer(made);
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>("Sticker template").value).toBe("9"));
+    expect(within(form).getByRole("status")).toHaveTextContent("Added “Bin labels”.");
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "false"));
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(details.open).toBe(true);
+  });
+
+  it("changes a template every site shares, handing the focus to its form and back", async () => {
+    const changed = { ...LETTER, name: "Letter 3 × 4", label_height_mm: 60 };
+    const { calls } = await open({ "PUT /templates/2": changed }, { ...WITH_SOURCES, default_template_id: 2 });
+    await fireEvent.click(screen.getByRole("button", { name: "Change Letter 3 × 4" }));
+    const form = screen.getByRole("form", { name: "Change sticker template Letter 3 × 4" });
+    expect(document.activeElement).toBe(within(form).getByLabelText("Name"));
+    expect(within(form).getByLabelText<HTMLInputElement>("Label height (mm)").value).toBe("66");
+    await fireEvent.input(within(form).getByLabelText("Label height (mm)"), { target: { value: "60" } });
+    await fireEvent.submit(form);
+    await waitFor(() => expect(screen.queryByRole("form", { name: /^Change sticker template/ })).toBeNull());
+    const put = calls.find((call) => call.method === "PUT")!;
+    expect(put.path).toBe("/templates/2");
+    expect(put.body).toEqual({ ...LETTER, id: undefined, label_height_mm: 60 });
+    expect(screen.getByText("Saved “Letter 3 × 4”.")).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change Letter 3 × 4" }));
+    expect(document.querySelector<HTMLElement>(".stk")!.style.height).toBe("60mm");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Change Avery L7168" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change Avery L7168" }));
+    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+  });
+
+  it("deletes a template once asked, and says why when a site still uses it", async () => {
+    const asked: string[] = [];
+    let answer = true;
+    const fake = fakeApi({ "GET /sites/3": WITH_SOURCES, "GET /templates": [L7168, LETTER], "DELETE /templates/1": refuse(409, "template_in_use") });
+    render(Print, { api: fake.api, id: 3, today: TODAY, printPage: vi.fn(), confirmDelete: (question: string) => (asked.push(question), answer) });
+    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    answer = false;
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Letter 3 × 4" }));
+    expect(asked).toEqual(["Delete the sticker template “Letter 3 × 4”? Every site shares the templates."]);
+    expect(fake.calls.filter((call) => call.method === "DELETE")).toHaveLength(0);
+
+    answer = true;
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Avery L7168" }));
+    expect(await screen.findByText("A site uses this sticker template; give it another one first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change Avery L7168" })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Delete Letter 3 × 4" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Change Letter 3 × 4" })).toBeNull());
+    expect(fake.calls.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual(["/templates/1", "/templates/2"]);
+    expect(screen.getByText("Deleted “Letter 3 × 4”.")).toBeInTheDocument();
+    expect(screen.queryByText(/A site uses this sticker template/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText("Sticker templates: add, change or delete"));
+    expect([...screen.getByLabelText<HTMLSelectElement>("Sticker template").options].map((option) => option.text)).toEqual(["Avery L7168"]);
+  });
+
   it("fits every label's text to its label once drawn", async () => {
     // jsdom lays nothing out: a box's content is as tall as ten times its name's size in mm.
     const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(30);

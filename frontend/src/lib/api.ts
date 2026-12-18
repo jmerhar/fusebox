@@ -95,6 +95,10 @@ export class Api extends ApiClient {
   templates = () => this.request<Template[]>("GET", "/templates");
   /** A new sticker template; refused with `template_does_not_fit` when its labels overflow the page. */
   createTemplate = (body: TemplateIn) => this.request<Template>("POST", "/templates", body);
+  /** A changed sticker template, refused like a new one. */
+  updateTemplate = (id: number, body: TemplateIn) => this.request<Template>("PUT", `/templates/${id}`, body);
+  /** Delete a sticker template; refused with `template_in_use` while a site has it as its default. */
+  deleteTemplate = (id: number) => this.request<void>("DELETE", `/templates/${id}`);
 
   // Every write to a site's panels, rows, devices and nodes carries the site's revision as read,
   // and is refused with `site_changed` if the site has changed since.

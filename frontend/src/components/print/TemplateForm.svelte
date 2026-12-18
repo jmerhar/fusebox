@@ -1,14 +1,26 @@
 <!--
-  A new sticker template, by the sheet's dimensions in millimetres, starting from a blank A4
-  sheet. A refused template says why; a made one is handed to `onmade`.
+  A sticker template by the sheet's dimensions in millimetres: a new one, starting from a blank A4
+  sheet, or a change to `template`. A refused template says why; a saved one is handed to
+  `onsaved`, and a new one's form starts over and says it was added. The button is marked
+  unavailable while it saves, never disabled, so it keeps the focus.
 -->
 <script lang="ts">
   import type { Api, Template, TemplateIn } from "../../lib/api";
   import { errorMessage } from "../../lib/errors";
 
-  let { api, onmade }: { api: Api; onmade: (template: Template) => void | Promise<void> } = $props();
+  let {
+    api,
+    template = null,
+    onsaved,
+    oncancel,
+  }: {
+    api: Api;
+    template?: Template | null;
+    onsaved: (template: Template) => void | Promise<void>;
+    oncancel?: () => void;
+  } = $props();
 
-  /** A blank A4 sheet of one label, for the form to start from. */
+  /** A blank A4 sheet of one label, for a new template to start from. */
   const blank = (): TemplateIn => ({
     name: "",
     page_width_mm: 210,
@@ -22,6 +34,9 @@
     gap_x_mm: 0,
     gap_y_mm: 0,
   });
+
+  /** A template's fields, as the form edits them. */
+  const fields = ({ id: _, ...rest }: Template): TemplateIn => rest;
 
   /** The form's number fields: the template's field, its label and the smallest it takes. */
   const NUMBERS: { field: Exclude<keyof TemplateIn, "name">; label: string; min: number; step: string }[] = [
@@ -37,19 +52,29 @@
     { field: "gap_y_mm", label: "Gap down (mm)", min: 0, step: "0.1" },
   ];
 
-  let draft = $state<TemplateIn>(blank());
+  // The form starts from the template it changes, or a blank sheet; a parent opens a form of its
+  // own for another template, so the draft never follows the prop.
+  // svelte-ignore state_referenced_locally
+  let draft = $state<TemplateIn>(template ? fields(template) : blank());
   let problem = $state("");
+  let done = $state("");
   let busy = $state(false);
 
-  /** Make the template; say why if it is refused, else start the form over. */
-  async function make(event: SubmitEvent): Promise<void> {
+  /** Save the template; say why if it is refused, else hand it on, starting a new one's form over. */
+  async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (busy) return;
     busy = true;
+    done = "";
     try {
-      const made = await api.createTemplate($state.snapshot(draft));
+      const body = $state.snapshot(draft);
+      const saved = template ? await api.updateTemplate(template.id, body) : await api.createTemplate(body);
       problem = "";
-      draft = blank();
-      await onmade(made);
+      if (!template) {
+        draft = blank();
+        done = `Added “${saved.name}”.`;
+      }
+      await onsaved(saved);
     } catch (failure) {
       problem = errorMessage(failure);
     } finally {
@@ -58,13 +83,21 @@
   }
 </script>
 
-<form class="template-form" aria-label="New sticker template" onsubmit={make}>
+<form
+  class="template-form"
+  aria-label={template ? `Change sticker template ${template.name}` : "New sticker template"}
+  onsubmit={save}
+>
   {#if problem}<p role="alert">{problem}</p>{/if}
   <label class="name">Name<input bind:value={draft.name} required maxlength="100" /></label>
   {#each NUMBERS as { field, label, min, step } (field)}
     <label>{label}<input type="number" bind:value={draft[field]} required {min} max="2000" {step} /></label>
   {/each}
-  <p><button type="submit" disabled={busy}>Add the template</button></p>
+  <p>
+    <button type="submit" aria-disabled={busy} aria-busy={busy}>{template ? "Save the template" : "Add the template"}</button>
+    {#if oncancel}<button type="button" class="secondary" onclick={oncancel}>Cancel</button>{/if}
+  </p>
+  <p class="muted" role="status">{done}</p>
 </form>
 
 <style>

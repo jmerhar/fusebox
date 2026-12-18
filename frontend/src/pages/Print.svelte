@@ -1,7 +1,8 @@
 <!--
   A site's print view: the sticker sheets on the template chosen, the plain-paper test print, or
   the door map, at true size, for the browser to print at 100%. The controls (the template, the
-  rows to print, the printer nudge and the isolation instructions) save to the site; they and
+  rows to print, the printer nudge and the isolation instructions) save to the site, and the
+  sticker templates every site shares can be added, changed and deleted; they and
   the rest of the app are hidden in print, and @page takes the size of what is shown, without
   margins for the sticker sheets and with the door map's own. Every label's text is shrunk to
   fit once the page is drawn and its fonts are loaded, and the page lists the pieces whose text
@@ -28,7 +29,8 @@
     id,
     today = new Date(),
     printPage = () => print(),
-  }: { api: Api; id: number; today?: Date; printPage?: () => void } = $props();
+    confirmDelete = (question: string) => confirm(question),
+  }: { api: Api; id: number; today?: Date; printPage?: () => void; confirmDelete?: (question: string) => boolean } = $props();
 
   /** A form control whose value is a site setting. */
   type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -85,6 +87,16 @@
   let invalid = $state("");
   /** The pieces holding text that could not be fitted legibly, each with what that text is. */
   let illegible = $state<string[]>([]);
+  /** Whether the templates' section is open: at first only when there are none to print on. */
+  let showTemplates = $state(false);
+  /** The template whose form is open to change it, if any. */
+  let editing = $state<number | null>(null);
+  /** What became of the last change to the templates, or why it was refused. */
+  let templateNote = $state("");
+  let templateProblem = $state("");
+  /** Whether a template is being deleted; its buttons are marked unavailable meanwhile. */
+  let removing = $state(false);
+  let templateList = $state<HTMLElement>();
 
   /**
    * The site's template; when it has none, the one a new site takes (the lowest id, the seeded
@@ -112,6 +124,7 @@
   async function load(): Promise<void> {
     try {
       [site, templates] = await Promise.all([api.site(id), api.templates()]);
+      showTemplates = templates.length === 0;
       error = "";
     } catch (failure) {
       error = errorMessage(failure);
@@ -195,8 +208,61 @@
 
   /** List a template just made, by name as the API lists them, and take it as the site's own. */
   async function added(made: Template): Promise<void> {
-    templates = [...templates, made].sort((a, b) => a.name.localeCompare(b.name));
+    templates = byName([...templates, made]);
+    templateNote = "";
     await save({ default_template_id: made.id });
+  }
+
+  /** The templates in the order the API lists them, by name. */
+  const byName = (list: Template[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+
+  /** Move the focus to a template's Change button, or to the section's summary. */
+  async function focusTemplate(template: Template | null): Promise<void> {
+    await tick();
+    const target = template && templateList?.querySelector<HTMLElement>(`[data-template="${template.id}"] [data-action="change"]`);
+    (target ?? templateList?.closest("details")?.querySelector<HTMLElement>("summary"))?.focus();
+  }
+
+  /** Open a template's form to change it, with the focus in its first field. */
+  async function edit(template: Template): Promise<void> {
+    editing = template.id;
+    templateNote = "";
+    await tick();
+    templateList?.querySelector<HTMLElement>(`[data-template="${template.id}"] input`)?.focus();
+  }
+
+  /** Close a template's form, handing the focus back to its button. */
+  function stopEditing(template: Template): void {
+    editing = null;
+    void focusTemplate(template);
+  }
+
+  /** List a template as changed, and say so. */
+  function changed(saved: Template): void {
+    templates = byName(templates.map((each) => (each.id === saved.id ? saved : each)));
+    templateNote = `Saved “${saved.name}”.`;
+    stopEditing(saved);
+  }
+
+  /**
+   * Delete a template once asked, which every site shares; say why when it is refused (a site
+   * has it as its default). A press while one is being deleted is ignored.
+   */
+  async function remove(template: Template): Promise<void> {
+    if (removing || !confirmDelete(`Delete the sticker template “${template.name}”? Every site shares the templates.`)) return;
+    removing = true;
+    try {
+      await api.deleteTemplate(template.id);
+      templates = templates.filter((each) => each.id !== template.id);
+      templateNote = `Deleted “${template.name}”.`;
+      templateProblem = "";
+      await focusTemplate(null);
+    } catch (failure) {
+      templateNote = "";
+      templateProblem = errorMessage(failure);
+    } finally {
+      removing = false;
+    }
   }
 
   /**
@@ -334,9 +400,37 @@
           For a sheet already partly used: its labels are counted across each row, then down. Not saved.
         </p>
         {#if invalid}<p role="alert">{invalid}</p>{/if}
-        <details class="add-template" open={!template}>
-          <summary>Add a sticker template</summary>
-          <TemplateForm {api} onmade={added} />
+        <details class="add-template" bind:open={showTemplates}>
+          <summary>Sticker templates: add, change or delete</summary>
+          <ul class="templates" bind:this={templateList}>
+            {#each templates as each (each.id)}
+              <li data-template={each.id}>
+                {#if editing === each.id}
+                  <TemplateForm {api} template={each} onsaved={changed} oncancel={() => stopEditing(each)} />
+                {:else}
+                  <span
+                    >{each.name}: {each.columns} × {each.rows} labels of {each.label_width_mm} × {each.label_height_mm} mm, on
+                    {each.page_width_mm} × {each.page_height_mm} mm</span
+                  >
+                  <button type="button" class="secondary small" data-action="change" aria-label="Change {each.name}" onclick={() => void edit(each)}
+                    >Change</button
+                  >
+                  <button
+                    type="button"
+                    class="secondary small"
+                    data-action="delete"
+                    aria-label="Delete {each.name}"
+                    aria-disabled={removing}
+                    onclick={() => void remove(each)}>Delete</button
+                  >
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if templateProblem}<p role="alert">{templateProblem}</p>{/if}
+          <p class="muted" role="status">{templateNote}</p>
+          <h2 class="form-heading">Add a sticker template</h2>
+          <TemplateForm {api} onsaved={added} />
         </details>
         <fieldset>
           <legend>Rows to print</legend>
@@ -454,6 +548,24 @@
 
   .add-template {
     margin-top: 1rem;
+  }
+
+  .templates {
+    padding: 0;
+    list-style: none;
+  }
+
+  .templates li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    align-items: center;
+    padding: 0.25rem 0;
+  }
+
+  .form-heading {
+    margin: 1rem 0 0;
+    font-size: 1rem;
   }
 
   fieldset {
