@@ -11,6 +11,9 @@ function open(answers = {}, print = vi.fn()) {
   return { ...fake, ...view, print };
 }
 
+/** Tells the page the browser is about to print, as the browser does. */
+const startPrinting = () => fireEvent(window, new Event("beforeprint"));
+
 /** The @page rules the page has put in the document's head. */
 const pageRules = () => [...document.head.querySelectorAll("style[data-diagram-page]")].map((style) => style.textContent);
 
@@ -62,6 +65,7 @@ describe("Diagram", () => {
 
     const note = "With power sources present, parts of the installation can be live with the grid switched off. Isolate and verify before working.";
     expect(screen.getByRole("note")).toHaveTextContent(note);
+    await startPrinting();
     const sheets = [...document.querySelectorAll(".print-only .sheet")];
     expect(sheets).toHaveLength(2);
     for (const sheet of sheets) expect(sheet).toHaveTextContent(note);
@@ -84,6 +88,7 @@ describe("Diagram", () => {
     await screen.findByRole("heading", { name: "Wiring diagram" });
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    await startPrinting();
     expect(document.querySelector(".print-only")).not.toHaveTextContent(/Isolate and verify/);
   });
 
@@ -182,6 +187,7 @@ describe("Diagram", () => {
     expect(pageRules()).toEqual(["@page { size: A3 landscape; margin: 10mm; }"]);
     // The diagram on one page, and the list of what is not connected on another.
     expect(screen.getByText(/Prints on 2 pages, A3 landscape/)).toBeInTheDocument();
+    await startPrinting();
     const sheets = () => [...document.querySelectorAll(".print-only .sheet > svg")];
     expect(sheets()).toHaveLength(1);
     expect(sheets()[0]).toHaveAttribute("viewBox", "0 0 502 696");
@@ -206,8 +212,35 @@ describe("Diagram", () => {
     await screen.findByRole("heading", { name: "Wiring diagram" });
 
     expect(screen.getByText(/Prints on 3 pages/)).toBeInTheDocument();
+    await startPrinting();
     const footers = [...document.querySelectorAll(".print-only .sheet footer p:first-child")].map((footer) => footer.textContent);
     expect(footers).toEqual(["Farmhouse · wiring diagram · page 1 of 2", "Farmhouse · wiring diagram · page 2 of 2"]);
+  });
+
+  it("renders the printed pages only while printing, each drawing only its own part", async () => {
+    const box = DIAGRAM.boxes[3]!;
+    const far = { ...box, ref: { type: "node" as const, id: 33 }, rect: { ...box.rect, x: 3700 } };
+    const pagesAtPrint: number[] = [];
+    const { print } = open({ "GET /sites/3/diagram": { ...DIAGRAM, width: 4000, boxes: [...DIAGRAM.boxes, far] } }, vi.fn(() => {
+      pagesAtPrint.push(document.querySelectorAll(".print-only .sheet").length);
+    }));
+    await screen.findByRole("heading", { name: "Wiring diagram" });
+    expect(document.querySelector(".print-only")).toBeNull();
+    expect(document.querySelectorAll("svg.wiring")).toHaveLength(1);
+
+    await startPrinting();
+    const pages = [...document.querySelectorAll(".print-only .sheet > svg")];
+    const keys = (page: Element) => [...page.querySelectorAll(".box")].map((each) => each.getAttribute("data-key"));
+    expect(pages.map(keys)).toEqual([["device:20", "device:21", "device:22", "node:30", "node:31", "node:32"], ["node:33"]]);
+    expect(pages[1]!.querySelectorAll(".edge, .backed-up")).toHaveLength(0);
+
+    await fireEvent(window, new Event("afterprint"));
+    expect(document.querySelector(".print-only")).toBeNull();
+
+    // Print renders the pages before it asks the browser to print.
+    await fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(print).toHaveBeenCalledOnce();
+    expect(pagesAtPrint).toEqual([3]);
   });
 
   it("says when nothing is connected to a grid connection yet, and offers nothing to print", async () => {

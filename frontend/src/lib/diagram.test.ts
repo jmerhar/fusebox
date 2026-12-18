@@ -3,7 +3,7 @@ import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
 import tree from "../fixtures/binary-tree-diagram.json";
 import sample from "../fixtures/sample-site.json";
 import { device } from "../testing";
-import type { Diagram } from "./api";
+import type { Diagram, DiagramRect } from "./api";
 import {
   CHAR_WIDTH,
   CUT_GUTTER,
@@ -14,6 +14,7 @@ import {
   PRINT_FOOTER,
   PRINT_MARGIN,
   boxLines,
+  crop,
   crossedLines,
   crossedText,
   cuts,
@@ -215,6 +216,44 @@ group("describing the drawn elements", () => {
     expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 31 })).toBe("Backup box · Backup unit");
     expect(unconnectedText(DIAGRAM_SITE, { type: "device", id: 99 })).toBe("");
     expect(unconnectedText(DIAGRAM_SITE, { type: "node", id: 99 })).toBe("");
+  });
+});
+
+group("cropping", () => {
+  it("keeps the boxes, lines, labels and regions that reach into a part of the drawing, and drops the rest", () => {
+    const box = (id: number, x: number, y: number) => ({ ref: { type: "device" as const, id }, rect: { x, y, width: 100, height: 50 }, placement: "tree" as const });
+    const line = (id: number, points: [number, number][], label: DiagramRect | null = null): Diagram["edges"][number] => ({
+      parent: { type: "device", id: 1 },
+      child: { type: "device", id },
+      kind: "wire",
+      points: points.map(([x, y]) => ({ x, y })),
+      crossed: [],
+      label,
+    });
+    const whole: Diagram = {
+      ...DIAGRAM,
+      width: 2000,
+      height: 2000,
+      boxes: [box(1, 0, 0), box(2, 450, 450), box(3, 1500, 1500), box(4, 1002, 600)],
+      edges: [
+        line(2, [[50, 50], [50, 470], [450, 470]]),
+        // Round the part's corner, with no point inside it.
+        line(3, [[300, 1200], [300, 300], [1200, 300]]),
+        line(4, [[1500, 1500], [1500, 1700]]),
+        // Its label alone reaches in.
+        line(5, [[1100, 1100], [1100, 1200]], { x: 990, y: 990, width: 30, height: 24 }),
+      ],
+      regions: [
+        { backup_unit_id: 1, rect: { x: 400, y: 400, width: 300, height: 300 } },
+        { backup_unit_id: 1, rect: { x: 1400, y: 1400, width: 300, height: 300 } },
+      ],
+    };
+    const part = crop(whole, { x: 200, y: 200, width: 800, height: 800 });
+    // Box 4 starts just past the part's edge, within a stroke's width, and still shows.
+    expect(part.boxes.map((each) => each.ref.id)).toEqual([2, 4]);
+    expect(part.edges.map((each) => each.child.id)).toEqual([2, 3, 5]);
+    expect(part.regions).toEqual([whole.regions[0]]);
+    expect(crop(whole, { x: 0, y: 0, width: 2000, height: 2000 })).toEqual(whole);
   });
 });
 

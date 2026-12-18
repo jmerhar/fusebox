@@ -6,7 +6,7 @@
   page at a readable size.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { flushSync, onMount } from "svelte";
   import type { Api, Diagram, SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
@@ -39,6 +39,8 @@
   let paper = $state<Paper>("A3");
   let viewport = $state<HTMLElement | null>(null);
   let textual = $state(false);
+  /** Whether the browser is printing: the printed pages, a drawing each, exist only then. */
+  let printing = $state(false);
 
   const plan = $derived(diagram ? printPlan(diagram, paper) : null);
   /** The text version's tree, made only while it is shown. */
@@ -47,6 +49,13 @@
   const sheets = $derived(
     diagram && plan ? (diagram.boxes.length > 0 ? plan.pages.length : 0) + (diagram.unconnected.length > 0 ? 1 : 0) : 0,
   );
+
+  /** Render the printed pages at once, so the browser lays them out for the print it is about
+   * to make. */
+  function startPrinting(): void {
+    printing = true;
+    flushSync();
+  }
 
   /** Zoom by `factor`, within the bounds. */
   function zoomBy(factor: number): void {
@@ -107,6 +116,8 @@
   </ul>
 {/snippet}
 
+<svelte:window onbeforeprint={startPrinting} onafterprint={() => (printing = false)} />
+
 <div class="diagram-page">
   <p class="screen-only"><a href="#/sites/{id}">{site ? site.name : "Back to the site"}</a></p>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -127,7 +138,14 @@
               <option value="A3">A3</option>
             </select>
           </label>
-          <button type="button" class="small" onclick={() => print()}>Print</button>
+          <button
+            type="button"
+            class="small"
+            onclick={() => {
+              startPrinting();
+              print();
+            }}>Print</button
+          >
         {/if}
       </div>
       {#if sheets > 0}
@@ -166,27 +184,29 @@
         </section>
       {/if}
     </div>
-    <div class="print-only">
-      {#each diagram.boxes.length > 0 ? plan.pages : [] as page, index (index)}
-        <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + PRINT_FOOTER - 1}mm">
-          <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
-          <footer>
-            <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+    {#if printing}
+      <div class="print-only">
+        {#each diagram.boxes.length > 0 ? plan.pages : [] as page, index (index)}
+          <section class="sheet" style:width="{plan.width}mm" style:height="{plan.height + PRINT_FOOTER - 1}mm">
+            <WiringDiagram {diagram} {site} view={page} width="{page.width * plan.scale}mm" height="{page.height * plan.scale}mm" />
+            <footer>
+              <p><strong>{site.name}</strong> · wiring diagram{plan.pages.length > 1 ? ` · page ${index + 1} of ${plan.pages.length}` : ""}</p>
+              {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
+              {@render legend(site.phase_names)}
+            </footer>
+          </section>
+        {/each}
+        {#if diagram.unconnected.length > 0}
+          <section class="sheet list-sheet">
+            <h2>{site.name} · not connected to a grid connection</h2>
             {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
-            {@render legend(site.phase_names)}
-          </footer>
-        </section>
-      {/each}
-      {#if diagram.unconnected.length > 0}
-        <section class="sheet list-sheet">
-          <h2>{site.name} · not connected to a grid connection</h2>
-          {#if diagram.power_sources}<p class="sources-note">{SOURCES_NOTE}</p>{/if}
-          <ul>
-            {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
-          </ul>
-        </section>
-      {/if}
-    </div>
+            <ul>
+              {#each diagram.unconnected as ref (refKey(ref))}<li>{unconnectedText(site, ref)}</li>{/each}
+            </ul>
+          </section>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>
 

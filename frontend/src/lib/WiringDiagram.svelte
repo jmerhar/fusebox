@@ -4,11 +4,12 @@
   backup unit keeps supplied, a line for every supply link (cables thick, wiring thin, a source's
   connection dashed) with the phases a crossed feed swaps beside it, and a box for every element
   with its symbol, group colour, text and, when it is on a power source's path to the grid or
-  fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed page), the whole by default.
+  fed from where one connects, a lightning mark. `view` shows part of the drawing (a printed
+  page), drawing only what reaches into it; the whole by default.
 -->
 <script lang="ts">
   import type { Diagram, DiagramEdge, DiagramRect, SiteDetail } from "./api";
-  import { INSIDE, LIVE_MARK, SYMBOLS, crossedLines, crossedText, describe, refKey } from "./diagram";
+  import { INSIDE, LIVE_MARK, SYMBOLS, crop, crossedLines, crossedText, describe, refKey } from "./diagram";
 
   let { diagram, site, view, width, height }: { diagram: Diagram; site: SiteDetail; view?: DiagramRect; width: string; height: string } =
     $props();
@@ -18,8 +19,10 @@
   const LAYER: Record<DiagramEdge["kind"], number> = { source: 0, wire: 1, cable: 2 };
 
   const shown = $derived(view ?? { x: 0, y: 0, width: diagram.width, height: diagram.height });
-  const edges = $derived([...diagram.edges].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]));
-  const drawn = $derived(describe(site, diagram));
+  /** What the view reaches: the whole, or a printed page's part of it. */
+  const part = $derived(view ? crop(diagram, view) : diagram);
+  const edges = $derived([...part.edges].sort((a, b) => LAYER[a.kind] - LAYER[b.kind]));
+  const drawn = $derived(describe(site, part));
   /** A polyline's points as SVG writes them. */
   const points = (list: { x: number; y: number }[]) => list.map((point) => `${point.x},${point.y}`).join(" ");
 </script>
@@ -33,7 +36,7 @@
   aria-label="Wiring diagram of {site.name}"
 >
   <g class="regions">
-    {#each diagram.regions as region, index (index)}
+    {#each part.regions as region, index (index)}
       <rect class="backed-up" x={region.rect.x} y={region.rect.y} width={region.rect.width} height={region.rect.height} rx="10" />
     {/each}
   </g>

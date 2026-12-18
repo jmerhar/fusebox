@@ -316,6 +316,37 @@ export const SYMBOLS: Record<string, string> = {
  * in a 14 × 14 box. */
 export const LIVE_MARK = "M8.5 0.5 L2.5 8 H6.5 L5.5 13.5 L11.5 6 H7.5 Z";
 
+/** How far outside a part of the drawing a box, line or region still counts as in it, in CSS
+ * pixels: past the widest stroke, so a page shows the edge of what stands just beyond it. */
+const CROP_MARGIN = 4;
+
+/** Whether two rectangles share any area; a line, a rectangle with no width or height, meets
+ * one it passes inside. */
+const meets = (a: DiagramRect, b: DiagramRect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Whether `edge`'s line or label reaches into `area`. */
+function reaches(edge: DiagramEdge, area: DiagramRect): boolean {
+  if (edge.label && meets(edge.label, area)) return true;
+  return edge.points.slice(1).some((to, index) => {
+    const from = edge.points[index]!;
+    const run = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
+    return meets(run, area);
+  });
+}
+
+/** `diagram` with only the boxes, lines and regions that reach into `view`, for a printed page,
+ * which then draws its own part rather than the whole drawing clipped. */
+export function crop(diagram: Diagram, view: DiagramRect): Diagram {
+  const area = { x: view.x - CROP_MARGIN, y: view.y - CROP_MARGIN, width: view.width + 2 * CROP_MARGIN, height: view.height + 2 * CROP_MARGIN };
+  return {
+    ...diagram,
+    boxes: diagram.boxes.filter((box) => meets(box.rect, area)),
+    edges: diagram.edges.filter((edge) => reaches(edge, area)),
+    regions: diagram.regions.filter((region) => meets(region.rect, area)),
+  };
+}
+
 /** The paper the diagram prints on: its long and short sides in millimetres. */
 export const PAPER = { A4: [297, 210], A3: [420, 297] } as const;
 export type Paper = keyof typeof PAPER;
@@ -394,7 +425,7 @@ export function printPlan(diagram: Diagram, paper: Paper): PrintPlan {
     for (let row = 0; row + 1 < ys.length; row++) {
       for (let column = 0; column + 1 < xs.length; column++) {
         const page = { x: xs[column]!, y: ys[row]!, width: xs[column + 1]! - xs[column]!, height: ys[row + 1]! - ys[row]! };
-        if (rects.some((r) => r.x < page.x + page.width && page.x < r.x + r.width && r.y < page.y + page.height && page.y < r.y + r.height)) {
+        if (rects.some((rect) => meets(rect, page))) {
           pages.push(page);
         }
       }

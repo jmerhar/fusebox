@@ -319,7 +319,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   parents stand between their children's columns can leave no clean cut down it, and is then
   cut at the page's full width), and leaves out pages with nothing on them. What is not
   connected prints on a page of its own; with nothing drawn and nothing unconnected, the page
-  offers no printing. The page sets
+  offers no printing. The printed pages exist only while the browser prints (from `beforeprint`
+  to `afterprint`, which Chrome's printToPDF fires too, and from Print), and each draws only
+  what reaches into its part (`crop`), so a large site keeps one drawing in the page. The page sets
   `@page` with a stylesheet it adds to the head while it is open.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
