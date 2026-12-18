@@ -458,3 +458,78 @@ def _stripped(value: str) -> str:
     if not value:
         raise ValueError("blank")
     return value
+
+
+# The wiring diagram (``diagram.py`` lays it out).
+
+
+class DiagramRef(BaseModel):
+    """An element of the supply graph: a device or a node, by id."""
+
+    type: Literal["device", "node"]
+    id: int
+
+
+class DiagramRect(BaseModel):
+    """A rectangle in the diagram: its top-left corner and size, in CSS pixels."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class DiagramPoint(BaseModel):
+    x: float
+    y: float
+
+
+class DiagramBox(BaseModel):
+    """Where an element is drawn."""
+
+    ref: DiagramRef
+    rect: DiagramRect
+    #: "tree" on its row, "stack" hung in its parent's column of leaves, "beside" a source in
+    #: the column beside what it is connected into.
+    placement: Literal["tree", "stack", "beside"]
+
+
+class CrossedPhase(BaseModel):
+    """A phase a feed crosses: the fed side's phase and the supply's phase it is wired to."""
+
+    own: str
+    supply: str
+
+
+class DiagramEdge(BaseModel):
+    """The line of one supply link, from what feeds to what is fed."""
+
+    parent: DiagramRef
+    child: DiagramRef
+    #: "cable" between two places (a node at either end, or two panels), "wire" inside a
+    #: panel, "source" for a power source's connection.
+    kind: Literal["wire", "cable", "source"]
+    points: list[DiagramPoint]
+    #: The phases the link crosses, in the site's phase order; empty when it crosses none.
+    crossed: list[CrossedPhase]
+    #: The room kept beside the line for saying which phases it crosses, when it crosses any.
+    label: DiagramRect | None
+
+
+class DiagramRegion(BaseModel):
+    """A shaded rectangle over part of what a backup unit keeps supplied."""
+
+    backup_unit_id: int
+    rect: DiagramRect
+
+
+class DiagramOut(BaseModel):
+    """A site's single-line diagram, laid out: everything connected to a grid connection is
+    drawn, and everything else listed in ``unconnected``, devices in rail order then nodes."""
+
+    width: float
+    height: float
+    boxes: list[DiagramBox]
+    edges: list[DiagramEdge]
+    regions: list[DiagramRegion]
+    unconnected: list[DiagramRef]

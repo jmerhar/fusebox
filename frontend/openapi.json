@@ -112,6 +112,25 @@
         "title": "ChangeOut",
         "type": "object"
       },
+      "CrossedPhase": {
+        "description": "A phase a feed crosses: the fed side's phase and the supply's phase it is wired to.",
+        "properties": {
+          "own": {
+            "title": "Own",
+            "type": "string"
+          },
+          "supply": {
+            "title": "Supply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "own",
+          "supply"
+        ],
+        "title": "CrossedPhase",
+        "type": "object"
+      },
       "DeviceDetail": {
         "description": "A device with the values derived from its panel and its supply.",
         "properties": {
@@ -846,6 +865,226 @@
           "row_id"
         ],
         "title": "DeviceIn",
+        "type": "object"
+      },
+      "DiagramBox": {
+        "description": "Where an element is drawn.",
+        "properties": {
+          "placement": {
+            "enum": [
+              "tree",
+              "stack",
+              "beside"
+            ],
+            "title": "Placement",
+            "type": "string"
+          },
+          "rect": {
+            "$ref": "#/components/schemas/DiagramRect"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/DiagramRef"
+          }
+        },
+        "required": [
+          "ref",
+          "rect",
+          "placement"
+        ],
+        "title": "DiagramBox",
+        "type": "object"
+      },
+      "DiagramEdge": {
+        "description": "The line of one supply link, from what feeds to what is fed.",
+        "properties": {
+          "child": {
+            "$ref": "#/components/schemas/DiagramRef"
+          },
+          "crossed": {
+            "items": {
+              "$ref": "#/components/schemas/CrossedPhase"
+            },
+            "title": "Crossed",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "wire",
+              "cable",
+              "source"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramRect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent": {
+            "$ref": "#/components/schemas/DiagramRef"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parent",
+          "child",
+          "kind",
+          "points",
+          "crossed",
+          "label"
+        ],
+        "title": "DiagramEdge",
+        "type": "object"
+      },
+      "DiagramOut": {
+        "description": "A site's single-line diagram, laid out: everything connected to a grid connection is\ndrawn, and everything else listed in ``unconnected``, devices in rail order then nodes.",
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramBox"
+            },
+            "title": "Boxes",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramRegion"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "unconnected": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramRef"
+            },
+            "title": "Unconnected",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "boxes",
+          "edges",
+          "regions",
+          "unconnected"
+        ],
+        "title": "DiagramOut",
+        "type": "object"
+      },
+      "DiagramPoint": {
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "DiagramPoint",
+        "type": "object"
+      },
+      "DiagramRect": {
+        "description": "A rectangle in the diagram: its top-left corner and size, in CSS pixels.",
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "DiagramRect",
+        "type": "object"
+      },
+      "DiagramRef": {
+        "description": "An element of the supply graph: a device or a node, by id.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "device",
+              "node"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "DiagramRef",
+        "type": "object"
+      },
+      "DiagramRegion": {
+        "description": "A shaded rectangle over part of what a backup unit keeps supplied.",
+        "properties": {
+          "backup_unit_id": {
+            "title": "Backup Unit Id",
+            "type": "integer"
+          },
+          "rect": {
+            "$ref": "#/components/schemas/DiagramRect"
+          }
+        },
+        "required": [
+          "backup_unit_id",
+          "rect"
+        ],
+        "title": "DiagramRegion",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -4087,6 +4326,51 @@
         "summary": "Create Device",
         "tags": [
           "devices"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/diagram": {
+      "get": {
+        "description": "The site's diagram: every element connected to a grid connection with its box, every\nsupply link between them as a line, the regions a backup unit keeps supplied, and what is\nnot connected.",
+        "operationId": "get_diagram_api_sites__site_id__diagram_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Diagram",
+        "tags": [
+          "diagram"
         ]
       }
     },

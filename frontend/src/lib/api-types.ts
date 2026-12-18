@@ -585,6 +585,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/diagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Diagram
+         * @description The site's diagram: every element connected to a grid connection with its box, every
+         *     supply link between them as a line, the regions a backup unit keeps supplied, and what is
+         *     not connected.
+         */
+        get: operations["get_diagram_api_sites__site_id__diagram_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}/export": {
         parameters: {
             query?: never;
@@ -789,6 +811,16 @@ export interface components {
             user_id: number | null;
             /** User Name */
             user_name?: string | null;
+        };
+        /**
+         * CrossedPhase
+         * @description A phase a feed crosses: the fed side's phase and the supply's phase it is wired to.
+         */
+        CrossedPhase: {
+            /** Own */
+            own: string;
+            /** Supply */
+            supply: string;
         };
         /**
          * DeviceDetail
@@ -1006,6 +1038,99 @@ export interface components {
             supply_phase_map?: {
                 [key: string]: string;
             } | null;
+        };
+        /**
+         * DiagramBox
+         * @description Where an element is drawn.
+         */
+        DiagramBox: {
+            /**
+             * Placement
+             * @enum {string}
+             */
+            placement: "tree" | "stack" | "beside";
+            rect: components["schemas"]["DiagramRect"];
+            ref: components["schemas"]["DiagramRef"];
+        };
+        /**
+         * DiagramEdge
+         * @description The line of one supply link, from what feeds to what is fed.
+         */
+        DiagramEdge: {
+            child: components["schemas"]["DiagramRef"];
+            /** Crossed */
+            crossed: components["schemas"]["CrossedPhase"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wire" | "cable" | "source";
+            label: components["schemas"]["DiagramRect"] | null;
+            parent: components["schemas"]["DiagramRef"];
+            /** Points */
+            points: components["schemas"]["DiagramPoint"][];
+        };
+        /**
+         * DiagramOut
+         * @description A site's single-line diagram, laid out: everything connected to a grid connection is
+         *     drawn, and everything else listed in ``unconnected``, devices in rail order then nodes.
+         */
+        DiagramOut: {
+            /** Boxes */
+            boxes: components["schemas"]["DiagramBox"][];
+            /** Edges */
+            edges: components["schemas"]["DiagramEdge"][];
+            /** Height */
+            height: number;
+            /** Regions */
+            regions: components["schemas"]["DiagramRegion"][];
+            /** Unconnected */
+            unconnected: components["schemas"]["DiagramRef"][];
+            /** Width */
+            width: number;
+        };
+        /** DiagramPoint */
+        DiagramPoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * DiagramRect
+         * @description A rectangle in the diagram: its top-left corner and size, in CSS pixels.
+         */
+        DiagramRect: {
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * DiagramRef
+         * @description An element of the supply graph: a device or a node, by id.
+         */
+        DiagramRef: {
+            /** Id */
+            id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "device" | "node";
+        };
+        /**
+         * DiagramRegion
+         * @description A shaded rectangle over part of what a backup unit keeps supplied.
+         */
+        DiagramRegion: {
+            /** Backup Unit Id */
+            backup_unit_id: number;
+            rect: components["schemas"]["DiagramRect"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2826,6 +2951,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_diagram_api_sites__site_id__diagram_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramOut"];
                 };
             };
             /** @description Validation Error */

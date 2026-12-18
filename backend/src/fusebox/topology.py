@@ -3,9 +3,11 @@
 A device's physical place (panel, row, module position) and its electrical supply (the device or
 node it is fed from) are stored; what follows from them is never stored, so it cannot go stale:
 which RCD protects a circuit and the colour of its label band, its phase in the site's terms,
-whether it is backed up or has a second power source behind it, what an RCD protects, and each
-circuit's number. The functions here are pure: they read objects already loaded, the database
-rows or anything shaped like them, and touch nothing else.
+whether it is backed up or has a second power source behind it, what an RCD protects, each
+circuit's number, and the shape of the graph the wiring diagram is drawn from (what each element
+feeds, which links are cables between places, which cross phases). The functions here are pure:
+they read objects already loaded, the database rows or anything shaped like them, and touch
+nothing else.
 
 Elements of the supply graph are named by ``Ref``: ``("device", id)`` or ``("node", id)``, since
 devices and nodes number their ids apart.
@@ -71,6 +73,7 @@ class Supplied(Protocol):
 
     id: int
     kind: str
+    name: str
     supply_device_id: int | None
     supply_node_id: int | None
     supply_phase_map: Mapping[str, str] | None
@@ -83,7 +86,6 @@ class DeviceLike(Supplied, Protocol):
     position: int
     poles: int
     label: str | None
-    name: str
     phase: str | None
     colour: str | None
 
@@ -113,7 +115,7 @@ class Topology:
         self._order: list[DeviceLike] | None = None
         self._numbers: dict[int, str | None] | None = None
         self._entries: list[tuple[Ref, int]] | None = None
-        self._fed: dict[Ref, list[Ref]] | None = None
+        self._children: dict[Ref, list[Ref]] | None = None
         self._behind: dict[Ref, set[Ref]] = {}
         self._sourced: set[int] | None = None
 
@@ -151,6 +153,49 @@ class Topology:
     def in_cycle(self, ref: Ref) -> bool:
         """Whether following ``ref``'s supply links leads back to it."""
         return ref in self.upstream(ref)
+
+    def children(self, ref: Ref) -> list[Ref]:
+        """What is fed from ``ref`` or connected into it: its devices in rail order, then its
+        nodes by id."""
+        if self._children is None:
+            self._children = {}
+            elements: list[Ref] = [
+                *(("device", device.id) for device in self.rail_order()),
+                *(("node", ident) for ident in sorted(self.nodes)),
+            ]
+            for element in elements:
+                parent = self.parent(element)
+                if parent is not None:
+                    self._children.setdefault(parent, []).append(element)
+        return self._children.get(ref, [])
+
+    def is_feed(self, ref: Ref) -> bool:
+        """Whether ``ref``'s supply link is a cable between two places rather than wiring
+        inside one panel: a node is at either end, or the two devices are in different
+        panels. False without a supply."""
+        parent = self.parent(ref)
+        if parent is None:
+            return False
+        if ref[0] == "node" or parent[0] == "node":
+            return True
+        return self.panel_of(ref[1]) != self.panel_of(parent[1])
+
+    def panel_of(self, device_id: int) -> int:
+        """The id of the panel ``device_id`` is in."""
+        return self.rows[self.devices[device_id].row_id].panel_id
+
+    def crossed_phases(self, ref: Ref) -> list[tuple[str, str]]:
+        """Where ``ref``'s supply link crosses phases: each of the site's phases, in order,
+        that its phase map connects to a different phase of the supply, as (own, supply).
+        Empty without a supply, without a map, or for a map that changes nothing."""
+        phase_map = self.item(ref).supply_phase_map
+        if self.parent(ref) is None or not phase_map:
+            return []
+        return [
+            (own, phase_map[own])
+            for own in self.phase_names
+            if own in phase_map and phase_map[own] != own
+        ]
 
     def protector_upstream(self, ref: Ref) -> int | None:
         """The id of the nearest RCD or RCBO upstream of ``ref``, not counting ``ref`` itself,
@@ -301,26 +346,12 @@ class Topology:
             fed = {entry}
             waiting = [entry]
             while waiting:
-                for child in self._feeds().get(waiting.pop(), ()):
+                for child in self.children(waiting.pop()):
                     if child not in fed:
                         fed.add(child)
                         waiting.append(child)
             self._behind[entry] = fed.union(self.upstream(entry))
         return self._behind[entry]
-
-    def _feeds(self) -> dict[Ref, list[Ref]]:
-        """What each element feeds, or has connected into it: ``parent`` turned round."""
-        if self._fed is None:
-            self._fed = {}
-            refs = [
-                *(("device", ident) for ident in self.devices),
-                *(("node", ident) for ident in self.nodes),
-            ]
-            for ref in refs:
-                parent = self.parent(ref)
-                if parent is not None:
-                    self._fed.setdefault(parent, []).append(ref)
-        return self._fed
 
     def _panel_devices(self, panel_id: int) -> list[Ref]:
         """The devices in a panel, in rail order."""

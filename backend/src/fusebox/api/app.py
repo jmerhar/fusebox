@@ -21,7 +21,18 @@ from ..auth import WRITE_HEADER_VALUE
 from ..config import Settings, get_settings
 from ..validation import Invalid
 from .deps import build_services, get_session
-from .routers import account, auth, devices, exchange, panels, passkeys, setup, sites, templates
+from .routers import (
+    account,
+    auth,
+    devices,
+    diagram,
+    exchange,
+    panels,
+    passkeys,
+    setup,
+    sites,
+    templates,
+)
 
 API_PREFIX = "/api"
 #: The app's name and description for its manifest, in English: the interface's language.
@@ -67,7 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(module.router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names
     # the user; tests/test_access.py sweeps the schema for any route that answers without one.
-    for module in (sites, panels, devices, templates, exchange):
+    for module in (sites, panels, devices, templates, exchange, diagram):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
     app.add_exception_handler(Invalid, refuse_invalid)
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)

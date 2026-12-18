@@ -19,7 +19,9 @@ backend/src/fusebox/
   topology.py      everything derived from a site's layout and supply graph, pure: the upstream
                    chain, protecting device, colour group and colour, what an RCD protects,
                    printed and site phase, backed up, second source, panel warning and backup,
-                   numbering
+                   numbering, and the graph's shape the diagram is drawn from
+  diagram.py       the wiring diagram's layout, pure: boxes, lines and shaded regions placed
+                   from a Topology, and what is not connected to a grid connection
   state.py         SiteState: a site loaded whole (panels, rows, devices, nodes) and its Topology
   validation.py    the rules a site keeps, raising Invalid(code), which the API answers as 422
   history.py       snapshot(), Recorder (one batch of changes per request) and undo()
@@ -41,7 +43,8 @@ backend/src/fusebox/
     schema.py      the app as `make openapi` builds it
     routers/       setup, auth, passkeys, account; sites.py (sites, history, undo), panels.py
                    (panels and rows, and their order), devices.py (devices and nodes),
-                   templates.py, exchange.py (export, import, import of the prototype's file)
+                   templates.py, exchange.py (export, import, import of the prototype's file),
+                   diagram.py (a site's laid-out diagram)
   __main__.py      `python -m fusebox [--reload]`, through jigkit's serve
 backend/alembic/   migrations, run by jigkit's environment; bin/entrypoint.sh runs them before
                    the app starts. 0001 seeds the Avery L7168 template
@@ -120,8 +123,16 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   to the grid: the connection point and everything upstream of it, through backup units), and
   which sources those are; a panel's warning, the sources it names and whether anything in it is
   backed up, or behind a backup unit that has a source connected into it or into anything it
-  feeds (which keeps the panel live with the grid supply off); and the numbering. If the
-  interface or a new endpoint needs one of these, it asks the topology.
+  feeds (which keeps the panel live with the grid supply off); the numbering; and the graph's
+  shape (what each element feeds, whether a link is a feed between places, which phases it
+  crosses). If the interface or a new endpoint needs one of these, it asks the topology.
+- **The wiring diagram is laid out on the server, in `diagram.py`,** and the interface only
+  draws it. The layout reads every fact about the model from the topology and adds geometry
+  alone, so it stays beside the one place that derives the model, is tested with pytest against
+  the same in-memory sites (including properties that must hold for any site: nothing drawn
+  over anything else, each element once, shading over exactly what is backed up), and gives
+  the same drawing for the same model whatever order its records were made in. The interface
+  fits the text into the boxes it is given, in a monospaced face so the fit is exact.
 
 ## Things worth knowing before changing anything
 
@@ -307,6 +318,8 @@ make release V=X.Y.Z             # then push main and the tag
 - Each backend test gets its own data directory and SQLite file (`conftest.py`).
 - Derived values are tested in `test_topology.py` against sites built in memory; the API tests
   check that the site answers with them and that every rule refuses with its code.
+- The diagram's layout and the graph-shape queries it uses are tested in `test_diagram.py`,
+  on the farmhouse and on random sites grown from a seed.
 - Every validation rule, every derived value and undo of each kind of change has a test, and a
   new test should fail when the code it covers is broken: mutate the code and watch it fail
   before trusting it. A phase-map test needs a map that is not its own inverse (a rotation),
