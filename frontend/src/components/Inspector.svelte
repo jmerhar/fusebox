@@ -7,7 +7,7 @@
 <script lang="ts">
   import type { Device } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
-  import { ranges } from "../lib/format";
+  import { protectsText } from "../lib/labels";
   import { DEVICE_KINDS, NODE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
   import DeviceForm from "./DeviceForm.svelte";
   import NodeForm from "./NodeForm.svelte";
@@ -58,8 +58,8 @@
     return deviceTitle(editor.device(record.protecting_device_id)!);
   }
 
-  /** The labels of what an RCD or RCBO protects, as a short list. */
-  const protects = (device: Device) => ranges(device.protects.map((id) => editor.device(id)!.display_label));
+  /** The labels of what an RCD or RCBO protects, panel by panel. */
+  const protects = (device: Device) => protectsText(editor.site!, device);
 </script>
 
 <aside class="inspector card" aria-label="Selected" tabindex="-1" bind:this={aside}>

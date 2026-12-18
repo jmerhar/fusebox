@@ -6,7 +6,7 @@
 
 import type { Device, Panel, Row, SiteDetail } from "../api";
 import { cells, labelFace, NO_GROUP_COLOUR } from "../drawing";
-import { ranges } from "../format";
+import { labelIn, labelsByPanel, manyPanels, protectsText } from "../labels";
 import { DEVICE_KINDS } from "../words";
 import { warnings } from "./warning";
 
@@ -69,38 +69,6 @@ export interface Tip {
 /** The device with this id. */
 const deviceOf = (site: SiteDetail, id: number) => site.devices.find((device) => device.id === id);
 
-/** The panel a device sits in. */
-const panelOf = (site: SiteDetail, device: Device) => site.panels.find((panel) => panel.rows.some((row) => row.id === device.row_id));
-
-/**
- * Whether labels need their panel's name to say which device they mean: whether more than one
- * panel has devices in it.
- */
-const manyPanels = (site: SiteDetail) =>
-  site.panels.filter((panel) => site.devices.some((device) => panel.rows.some((row) => row.id === device.row_id))).length > 1;
-
-/**
- * Devices' labels as a short list (`ranges`), panel by panel in the order given; where more
- * than one panel has devices, each panel's labels follow its name, except those in `home`:
- * "1–5; Garage · 1–4".
- */
-function labelsByPanel(site: SiteDetail, devices: Device[], home?: Panel): string {
-  const groups = new Map<Panel | undefined, string[]>();
-  for (const device of devices) {
-    const panel = panelOf(site, device);
-    groups.set(panel, [...(groups.get(panel) ?? []), device.display_label]);
-  }
-  return [...groups]
-    .map(([panel, labels]) => (manyPanels(site) && panel && panel !== home ? `${panel.name} · ${ranges(labels)}` : ranges(labels)))
-    .join("; ");
-}
-
-/** A device's label, after its panel's name where more than one panel has devices, unless it is in `home`. */
-function labelIn(site: SiteDetail, device: Device, home?: Panel): string {
-  const panel = panelOf(site, device);
-  return manyPanels(site) && panel && panel !== home ? `${panel.name} · ${device.display_label}` : device.display_label;
-}
-
 /** A panel's rows as the door map draws them: every device, and every free module hatched. */
 export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
   return panel.rows.map((row, index) => ({
@@ -140,8 +108,7 @@ export function legend(site: SiteDetail): LegendEntry[] {
       rcbos.set(colour, [...(rcbos.get(colour) ?? []), device]);
       continue;
     }
-    const protectedDevices = device.protects.flatMap((id) => deviceOf(site, id) ?? []).filter((each) => each.display_label);
-    const protects = labelsByPanel(site, protectedDevices, panelOf(site, device));
+    const protects = protectsText(site, device);
     entries.push({ colour, text: `${labelIn(site, device)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
   }
   for (const [colour, devices] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${labelsByPanel(site, devices)}` });

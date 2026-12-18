@@ -3,6 +3,7 @@ import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
 import { MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges } from "./format";
+import { TWO_PANELS } from "./print/testing";
 import { deviceTitle } from "./words";
 
 const [hall, shed] = SITE_DETAIL.panels as [(typeof SITE_DETAIL.panels)[0], (typeof SITE_DETAIL.panels)[0]];
@@ -71,6 +72,11 @@ describe("labelFace", () => {
     expect(face(byId(20))).toMatchObject({ band: "RCD 1", name: "", details: "Protects 1, Hob", foot: "40 A · 3-phase" });
     expect(face({ ...byId(20), details: "Downstairs" }).details).toBe("Downstairs");
     expect(face({ ...byId(20), protects: [] }).details).toBe("");
+  });
+
+  it("names the panel of what an RCD protects in another panel", () => {
+    const rcd = TWO_PANELS.devices.find((d) => d.id === 20)!;
+    expect(labelFace(rcd, TWO_PANELS, hall, top).details).toBe("Protects 1, Hob; Shed · 2");
   });
 
   it("names the protecting RCD on a wide label, and writes 3-phase short on a narrow one", () => {
