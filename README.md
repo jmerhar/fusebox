@@ -1,43 +1,225 @@
 # Fusebox
 
-A self-hosted app for documenting an electrical installation's distribution boards (fuse boxes,
-consumer units, a Dutch *meterkast*) and printing what goes on them: a sticker strip under every
-rail, colour-banded by the residual-current device (RCD) that protects each circuit, a one-page
-circuit map for the inside of the door, and a single-line wiring diagram of the whole
-installation, all from one model of it.
+A self-hosted web app for documenting a home's electrical installation: its distribution boards
+(fuse boxes, consumer units, a Dutch *meterkast*), the devices on their rails, and what feeds
+what. From that one description it prints a sticker strip for under every rail, colour-banded by
+the residual-current device (RCD) that protects each circuit, warning stickers for boards with a
+second power source behind them, a door map for the inside of the cabinet door, and a
+single-line wiring diagram of the whole installation.
 
-**Fusebox is in early development.** What exists so far: logins, passkeys and an account page;
-the model of an installation and its API; a Sites page that lists sites, exports a site as JSON
-and imports one, or the single-page prototype's `data.js`, as a new site; the editor, which
-draws a site's panels to scale with their labels and edits panels, rows, devices, their
-supplies and the supply equipment, with a circuit table, undo and the change history; printing:
-sticker sheets for any template, a plain-paper test print and the circuit map for the door; and
-each site's single-line wiring diagram, generated from its supply graph, on screen and printed
-on A4, A3 or Letter. [PLAN.md](PLAN.md) describes what it will do and the milestones on the way.
+**Fusebox is in early development, and no release is published yet.** The
+[CHANGELOG](CHANGELOG.md) lists what exists; [PLAN.md](PLAN.md) describes what it is meant to
+become and how far each milestone has got.
+
+## Safety
+
+Fusebox records what you tell it and draws what follows from that. It does not check your
+installation, and a label is only as right as the description behind it. Before working on
+anything, isolate it and prove it dead with a voltage tester, whatever a label or the diagram
+says: a board with solar panels, a battery or a generator behind it can be live with the grid
+switched off. Work on an installation is for a qualified electrician wherever the law asks for
+one.
 
 ## Running it
+
+Fusebox runs as one container that keeps everything in a `data` directory beside its compose
+file:
 
 ```bash
 mkdir -p fusebox/data && cd fusebox
 curl -O https://raw.githubusercontent.com/jmerhar/fusebox/main/docker-compose.yml
+sed -i.orig 's/fusebox:0.1/fusebox:edge/' docker-compose.yml
 docker compose up -d
 ```
 
-No release is published yet, so the `0.1` tag the compose file names does not exist. Until one
-is, set `image:` to `ghcr.io/jmerhar/fusebox:edge`, the build of the latest commit on `main`, or
-build and start it from a clone of this repository with `make up`.
+- **The `edge` image** is the build of the latest commit on `main`; the `0.1` tag the compose
+  file names arrives with the first release. Read [Upgrading](#upgrading) before pulling a newer
+  `edge`.
+- **The image is built for amd64 (x86-64) only.** On an ARM machine (a Raspberry Pi, a Mac with
+  Apple silicon), build it from a clone of this repository with `make up`, or add
+  `platform: linux/amd64` to the service to run it under emulation.
+- **`data` is made before starting**, since Docker would otherwise create it owned by root. The
+  container runs as user 1000:1000; if that user cannot write `data`, give it your own ids in a
+  `.env` file beside the compose file:
+  `printf 'APP_UID=%s\nAPP_GID=%s\n' "$(id -u)" "$(id -g)" >> .env`.
+- **It listens on `127.0.0.1:8000` only.** Reach it from elsewhere through a reverse proxy
+  (below).
+- **Settings** are environment variables, each explained in `docker-compose.yml`. Put the ones
+  you change in `.env` and run `docker compose up -d` again to apply them.
 
-- **`data` is created first** because Docker would otherwise create it as root. The container
-  runs as user 1000:1000; if that user cannot write `data`, give it your own ids in a `.env`
-  file beside the compose file: `printf 'APP_UID=%s\nAPP_GID=%s\n' "$(id -u)" "$(id -g)" > .env`.
-- **It listens on `127.0.0.1:8000`.** Put a reverse proxy that terminates TLS in front of it to
-  reach it from elsewhere, and set `PUBLIC_URL` to the address it serves the app at.
+### First run
 
-Open http://127.0.0.1:8000 and make the first account; whoever arrives first makes it, so do that
-before anyone else can reach the app. The settings are environment variables, each explained in
-`docker-compose.yml`; everything the app keeps is in `./data`.
+Open <http://localhost:8000> and make the account. Whoever opens a new installation first makes
+it, so do this before anyone else can reach the app. On a headless server, reach it through an
+SSH tunnel from your own computer before setting up the reverse proxy:
+
+```bash
+ssh -L 8000:localhost:8000 you@your-server
+```
+
+Then open <http://localhost:8000> on your computer. Passkeys need the app at a host name, either
+over HTTPS or at `localhost`; a browser refuses them at an IP address such as
+`http://127.0.0.1:8000`. A passkey belongs to the host name it was made at, so add yours once the
+app is reachable at its public address.
+
+### Behind a reverse proxy
+
+Put a reverse proxy that terminates TLS in front of the app, and set `PUBLIC_URL` in `.env` to
+the address it serves the app at, such as `PUBLIC_URL=https://fusebox.example.com`. With it set:
+
+- the app answers only requests whose Host header is that host name, so the proxy must pass the
+  Host header on; a request for any other host is refused with `unknown_host`. Loopback hosts
+  (`localhost`, `127.0.0.1`) always pass, so the SSH tunnel keeps working;
+- passkeys belong to that host name and work only there.
+
+The proxy should also set `X-Forwarded-For` and `X-Forwarded-Proto`, which the app believes from
+loopback and Docker's networks (`FORWARDED_ALLOW_IPS`): the login limit counts failed attempts
+per client address. Imports can be up to 24 MiB. With Caddy, which does all of this by default:
+
+```
+fusebox.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+With nginx, inside the `server` block for the host name:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 25m;
+}
+```
+
+### The account
+
+Fusebox has one account, made at the first run; there are no further users or invitations. The
+Account page changes its name, password and passkeys, and lists the browsers logged in, each of
+which can be logged out.
+
+To reset a forgotten password, run this beside the compose file while the app runs. It asks for
+the new password (at least 10 characters) and logs out every browser:
+
+```bash
+docker compose exec fusebox python -c "
+import getpass, sqlite3
+from jigkit.auth import hash_password
+db = sqlite3.connect('/data/fusebox.db')
+new = hash_password(getpass.getpass('New password: '))
+db.execute('UPDATE user SET password_hash = ?', (new,))
+db.execute('DELETE FROM session')
+db.commit()"
+```
+
+### Backups
+
+Everything Fusebox keeps is in `data`: the database (`fusebox.db`, with `fusebox.db-wal` and
+`fusebox.db-shm` beside it while it runs) and the log in `data/logs`. The database keeps recent
+changes in the `-wal` file, so copying `fusebox.db` alone while the app runs can miss them or
+catch it half-written. Either stop the app while copying:
+
+```bash
+docker compose stop
+tar czf "fusebox-$(date +%F).tar.gz" data
+docker compose start
+```
+
+or have the app's own Python make a consistent copy while it runs, then move it out of `data`:
+
+```bash
+docker compose exec fusebox python -c "
+import sqlite3
+copy = sqlite3.connect('/data/fusebox-backup.db')
+sqlite3.connect('/data/fusebox.db').backup(copy)
+copy.close()"
+mv data/fusebox-backup.db "fusebox-$(date +%F).db"
+```
+
+To restore, stop the app, put the copy in place and start it again:
+
+```bash
+docker compose down
+# from the archive:
+rm -rf data && tar xzf fusebox-2026-12-18.tar.gz
+# or from the database copy:
+rm -f data/fusebox.db-wal data/fusebox.db-shm && cp fusebox-2026-12-18.db data/fusebox.db
+docker compose up -d
+```
+
+A copy made by an older version is brought up to date when it starts; one made by a newer
+version than the image does not start. Exporting each site from the Sites page as well gives a
+copy in the app's own format, which a later version imports.
+
+### Upgrading
+
+Before pulling a newer image, export every site from the Sites page and back up `data`, as a
+precaution. Note the image you are running, so you can go back to it:
+
+```bash
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/jmerhar/fusebox:edge
+docker compose pull && docker compose up -d
+```
+
+The container brings the database up to date before it serves, then checks that its schema is
+exactly what this version expects. If it is not, the container stops instead of serving (and
+restarts, and stops again), and `docker compose logs fusebox` ends with "the database's schema
+does not match this version's models after the migrations; not starting".
+
+Then either go back: set `image:` to the digest you noted, restore the backup and start it
+again; or start afresh: move `data` aside, start the new image on an empty `data` directory and
+import the sites you exported. Either way, please
+[open an issue](https://github.com/jmerhar/fusebox/issues) with the log. Database changes only go
+forward, so an older image cannot open a database a newer one has brought up to date; the backup
+is the way back.
+
+## Using it
+
+1. **Sites.** A site is one installation. Make one on the Sites page (*New site*), or import an
+   export, or a `data.js` from the author's earlier single-page label maker.
+2. **Panels and rows.** In the site, add a panel for each board (*New panel*) and set its module
+   width (17.5 mm by default), then select it and add its rows (*Add a row*), one per DIN rail,
+   with the number of modules each holds.
+3. **Devices.** Select a free module in the drawing and add a device there (*Add a device*): its
+   kind, width in modules, poles, rating, phase and name. The inspector beside the drawing edits
+   whatever is selected, and the circuit table edits every device at once. Each change is saved
+   as you make it; *Undo* reverts the last one.
+4. **Supplies and equipment.** Give every device what it is *Fed from*: the RCD above a group of
+   breakers, the main switch above the RCDs. Add what sits outside the panels under *Supply
+   equipment* (the grid connection, its meter, a backup unit, an inverter, a battery) and link
+   it the same way. Protection, label colours, phases and warnings follow from these links.
+5. **A test print.** Open *Print*, choose *Test print* and print it on plain paper at 100%
+   (actual size) with no margins. Check that the bar measures 100 mm, hold the page against a
+   sticker sheet, and set the printer nudge if the outlines are off.
+6. **Stickers.** Choose *Stickers*, the sticker template and the rows to print, and print on the
+   sticker sheets the same way. Each piece is captioned with where it goes. A panel with a power
+   source behind it also gets a warning sticker, which prints the isolation instructions you
+   write in the print view.
+7. **The door map and the wiring diagram.** *Door map* prints every panel, its RCD groups and a
+   table of every device for the inside of the door. *Wiring diagram* on the site's page shows
+   the single-line diagram, which prints on A4, A3 or Letter.
+8. **Keep an export.** *Export* on the Sites page saves a site as a JSON file you can import
+   again, here or on another server.
+
+## The API
+
+Everything the interface does goes through a JSON API under `/api`. Its interactive
+documentation is at `/api/docs` and its schema at `/api/openapi.json` (committed as
+`frontend/openapi.json`). Requests need a logged-in session cookie, and every write also the
+header `X-Requested-With: fusebox`.
+
+## Reporting a vulnerability
+
+See [SECURITY.md](SECURITY.md).
 
 ## Developing
+
+You need [uv](https://docs.astral.sh/uv/) (it installs the Python version `.python-version`
+names), Node 24 with npm, Docker with Compose, [ShellCheck](https://www.shellcheck.net/) for
+`make lint`, and network access to GitHub: the first `make` fetches the shared build tooling
+into `.devtools/`. `make app-icons` also needs `rsvg-convert`.
 
 ```bash
 make install    # the backend's virtualenv and the frontend's packages
@@ -45,22 +227,29 @@ make dev        # the stack with hot reload: the API on :8000, the interface on 
 make check      # lint, the API contract, both suites and their coverage gates
 make openapi    # after changing the API: the schema and the interface's types
 make fixtures   # after changing the diagram's layout or a derived value: the interface's fixtures
+make revision M="what changed"   # after changing a model: a new migration
 make lockfile   # after changing frontend/package.json: its lockfile, regenerated in Docker
 make help       # everything else
 ```
 
-The backend is Python (FastAPI, SQLAlchemy, SQLite) on
+`make test-backend ARGS="-k undo"` passes its arguments to pytest, and
+`make test-frontend ARGS=...` to vitest. [CLAUDE.md](CLAUDE.md) holds the codebase's layout and
+standing rules, for people and coding agents alike.
+
+The backend is Python (FastAPI, SQLAlchemy, SQLite, Alembic) on
 [jigkit](https://github.com/jmerhar/jigkit); the interface is Svelte 5 with TypeScript, in
 English. The build tooling comes from [devtools](https://github.com/jmerhar/devtools), and the
 app ships as one container image.
 
-| Path | What it holds |
-|---|---|
-| `backend/src/fusebox/` | settings, models, the API's routes; `topology.py` derives everything that follows from a site's supply graph, and `diagram.py` lays out the wiring diagram from it |
-| `backend/alembic/` | migrations, run by the container before it serves |
-| `backend/tests/` | pytest, against a throwaway database per test |
-| `frontend/src/` | the interface: `App.svelte`, `pages/`, `components/` (the editor's parts), `lib/` |
-| `frontend/icons/app-icon.svg` | the home-screen icon; `make app-icons` renders `frontend/public/icons/` |
+- `backend/src/fusebox/`: settings, models and the API's routes; `topology.py` derives
+  everything that follows from a site's supply graph, and `diagram.py` lays out the wiring
+  diagram from it.
+- `backend/alembic/`: migrations, run by the container before it serves.
+- `backend/tests/`: pytest, against a throwaway database per test.
+- `frontend/src/`: the interface: `App.svelte`, `pages/`, `components/` (the editor's parts)
+  and `lib/`.
+- `frontend/icons/app-icon.svg`: the home-screen icon, which `make app-icons` renders into
+  `frontend/public/icons/`.
 
 ## License
 
