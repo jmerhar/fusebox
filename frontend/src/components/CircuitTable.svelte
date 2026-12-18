@@ -9,6 +9,7 @@
   import type { Device, DeviceIn } from "../lib/api";
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
   import { DEVICE_KINDS, deviceTitle } from "../lib/words";
   import SupplySelect from "./SupplySelect.svelte";
 
@@ -80,7 +81,7 @@
               <td data-label="Name">
                 <input
                   value={device.name}
-                  maxlength="200"
+                  maxlength={LIMITS.device.name}
                   aria-label="Name of {title}"
                   onchange={(event) => save(event, device, { name: event.currentTarget.value }, (stored) => stored.name)}
                 />
@@ -88,7 +89,7 @@
               <td data-label="Details">
                 <input
                   value={device.details}
-                  maxlength="2000"
+                  maxlength={LIMITS.device.details}
                   aria-label="Details of {title}"
                   onchange={(event) => save(event, device, { details: event.currentTarget.value }, (stored) => stored.details)}
                 />
@@ -106,7 +107,7 @@
                 <input
                   class="short"
                   value={device.rating}
-                  maxlength="20"
+                  maxlength={LIMITS.device.rating}
                   aria-label="Rating of {title}"
                   onchange={(event) => save(event, device, { rating: event.currentTarget.value }, (stored) => stored.rating)}
                 />

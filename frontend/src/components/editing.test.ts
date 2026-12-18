@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
@@ -253,6 +253,65 @@ describe("Editing a device", () => {
     expect(document.activeElement).toBe(inspector());
   });
 
+  it("asks before removing a device that feeds others, and says what was left without a supply", async () => {
+    const confirmDelete = vi.fn(() => false);
+    const { writes } = await open(
+      (state) => ({
+        "DELETE /devices/20": () => {
+          state.site = {
+            ...state.site,
+            devices: state.site.devices.filter((each) => each.id !== 20).map((each) => (each.supply_device_id === 20 ? { ...each, supply_device_id: null, protecting_device_id: null, group: null, group_colour: null } : each)),
+          };
+          return undefined;
+        },
+      }),
+      confirmDelete,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
+    await settle();
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    expect(confirmDelete).toHaveBeenCalledWith("Delete RCD 1? 1 Kitchen and Hob will be left without a supply.");
+    expect(writes()).toEqual([]);
+
+    confirmDelete.mockReturnValue(true);
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    await settle();
+    expect(writes()).toEqual([{ method: "DELETE", path: "/devices/20", body: undefined }]);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Deleted RCD 1. 1 Kitchen and Hob have no supply now."));
+  });
+
+  it("says which labels a change renumbered, so their stickers can be printed again", async () => {
+    await open((state) => ({
+      "DELETE /devices/21": () => {
+        state.site = {
+          ...state.site,
+          devices: state.site.devices
+            .filter((each) => each.id !== 21)
+            .map((each) => (each.id === 22 ? { ...each, number: "1" } : each.id === 23 ? { ...each, number: "2", display_label: "2" } : each)),
+        };
+        return undefined;
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Remove the device" }));
+    await settle();
+    // The hob shows a label of its own, so only the garden's sticker changed.
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Deleted 1 Kitchen. 1 label was renumbered (3 → 2); print them again for the board."),
+    );
+  });
+
+  it("stops saying why a change was refused once something else is selected", async () => {
+    await open(() => ({ "PUT /devices/21": refuse(422, "device_overlap") }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    await enter("Name", "Cooker");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That would overlap another device");
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("sends each write from the revision the site was last fetched at", async () => {
     const { urls } = await open((state) => ({
       "PUT /devices/21": (body: unknown) => {
@@ -302,6 +361,38 @@ describe("Editing a device", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
     expect(writes()).toHaveLength(1);
     expect(fetches()).toBe(2);
+  });
+
+  it("says a device deleted elsewhere is gone when a field of it is changed, and shows nothing for it", async () => {
+    for (const [kind, name, path, field] of [
+      ["device", "1 Kitchen", "/devices/21", "Name"],
+      ["row", "Row 1 of Hall", "/rows/10", "Modules"],
+      ["panel", "Panel Hall", "/panels/1", "Module width (mm)"],
+      ["node", "Box", "/nodes/31", "Name"],
+    ] as const) {
+      await open((state) => ({
+        [`PUT ${path}`]: () => {
+          state.site = {
+            ...state.site,
+            devices: state.site.devices.map((each) => (kind === "node" ? { ...each, supply_node_id: null } : each)).filter(
+              (each) => !(kind === "device" && each.id === 21) && !(kind === "row" && each.row_id === 10) && !(kind === "panel" && each.row_id <= 11),
+            ),
+            // What it fed loses its supply, as the API cuts it.
+            nodes: kind === "node" ? state.site.nodes.filter((each) => each.id !== 31).map((each) => ({ ...each, supply_node_id: null })) : state.site.nodes,
+            panels: state.site.panels
+              .filter((panel) => kind !== "panel" || panel.id !== 1)
+              .map((panel) => ({ ...panel, rows: panel.rows.filter((row) => kind !== "row" || row.id !== 10) })),
+          };
+          return refuse(404, "not_found");
+        },
+      }));
+      await fireEvent.click(screen.getAllByRole("button", { name }).at(-1)!);
+      await settle();
+      await enter(field, kind === "device" || kind === "node" ? "Elsewhere" : "13");
+      expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+      await waitFor(() => expect(inspector()).toHaveTextContent("Select a label"));
+      cleanup();
+    }
   });
 
   it("keeps the message when fetching the site again fails too", async () => {

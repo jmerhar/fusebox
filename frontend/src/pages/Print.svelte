@@ -19,6 +19,7 @@
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit, fitLine } from "../lib/fit";
+  import { LIMITS } from "../lib/limits";
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
   import { calibration, layout, offPaper, PRINTER_MARGIN_MM } from "../lib/print/sheets";
   import { ChangeRunner } from "../lib/runner.svelte";
@@ -51,9 +52,9 @@
   const MAP_PAPER = { A4: { width: 210, height: 297 }, Letter: { width: 215.9, height: 279.4 } } as const;
   type MapPaper = keyof typeof MAP_PAPER;
   /** The most characters of isolation instructions the API takes. */
-  const MAX_INSTRUCTIONS = 4000;
+  const MAX_INSTRUCTIONS = LIMITS.site.instructions;
   /** The furthest the printer nudge shifts a sheet either way, in millimetres, as the API takes it. */
-  const MAX_NUDGE_MM = 20;
+  const MAX_NUDGE_MM = LIMITS.site.nudge;
   /** What a piece's text that could not be fitted legibly is, by its element's `data-part`. */
   const PARTS: Record<string, string> = {
     caption: "its caption",

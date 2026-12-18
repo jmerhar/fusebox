@@ -4,6 +4,7 @@
   import { saveFile } from "../lib/download";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
+  import { LIMITS } from "../lib/limits";
   import { documentPlace, prototypePlace } from "../lib/places";
   import { ChangeRunner } from "../lib/runner.svelte";
   import { settings } from "../lib/settings";
@@ -239,7 +240,7 @@
   {/if}
 </div>
 <form class="card add" onsubmit={add}>
-  <label>New site<input bind:value={name} bind:this={nameField} required maxlength="200" placeholder="Name" /></label>
+  <label>New site<input bind:value={name} bind:this={nameField} required maxlength={LIMITS.site.name} placeholder="Name" /></label>
   <!-- Marked unavailable rather than disabled, so it keeps the focus while its change runs. -->
   <button type="submit" aria-disabled={changes.busy}>Add</button>
 </form>
@@ -250,7 +251,7 @@
       required
       onchange={(event) => (importing = event.currentTarget.files?.[0] ?? null)}
     /></label>
-  <label>Name of the new site<input bind:value={importName} maxlength="200" placeholder="As in the file" /></label>
+  <label>Name of the new site<input bind:value={importName} maxlength={LIMITS.site.name} placeholder="As in the file" /></label>
   <button type="submit" aria-disabled={changes.busy || !importing}>Import</button>
 </form>
 <ul class="list" bind:this={list}>
@@ -258,7 +259,7 @@
     <li>
       {#if renaming === site.id}
         <form class="what" onsubmit={(event) => rename(event, site)}>
-          <label>Name<input id="rename-field-{site.id}" bind:value={newName} required maxlength="200" /></label>
+          <label>Name<input id="rename-field-{site.id}" bind:value={newName} required maxlength={LIMITS.site.name} /></label>
           <div class="actions">
             <button type="submit" aria-disabled={changes.busy}>Save</button>
             <button type="button" class="secondary" onclick={() => stopRenaming(site.id)}>Cancel</button>

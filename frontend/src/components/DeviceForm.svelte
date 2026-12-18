@@ -5,10 +5,12 @@
   supply that would feed itself, and the page says so.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Device, DeviceIn } from "../lib/api";
   import { RESIDUAL_KINDS } from "../lib/bodies";
   import { commit, commitChecked } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
   import { DEVICE_KINDS } from "../lib/words";
   import PhaseMap from "./PhaseMap.svelte";
   import SupplySelect from "./SupplySelect.svelte";
@@ -29,8 +31,18 @@
    * stored: as the API answered, or as the site holds it if refused.
    */
   function save(event: Change, changes: Partial<DeviceIn>, field: (stored: Device) => unknown): Promise<void> {
-    return commit(event.currentTarget, () => editor.saveDevice(device, changes), (stored = device) => String(field(stored) ?? ""));
+    return commit(event.currentTarget, () => editor.saveDevice(device, changes), (stored = held()) => String(field(stored) ?? ""));
   }
+
+  /**
+   * The device as the site holds it, or as this form last showed it once it is gone (deleted
+   * elsewhere), while the form is on its way out; the inspector makes a form for each device.
+   */
+  let shown = untrack(() => device);
+  $effect.pre(() => {
+    if (device) shown = device;
+  });
+  const held = () => editor.device(shown.id) ?? shown;
 
   /** A field's text, or null when it is blank. */
   const orNull = (event: Change) => event.currentTarget.value || null;
@@ -130,24 +142,24 @@
     <input
       value={device.label ?? ""}
       placeholder={device.number ?? ""}
-      maxlength="20"
+      maxlength={LIMITS.device.label}
       aria-describedby="label-hint"
       onchange={(event) => save(event, { label: orNull(event) }, (stored) => stored.label)}
     />
   </label>
   <label class="grow"
     >Rating
-    <input value={device.rating} maxlength="20" onchange={(event) => save(event, { rating: event.currentTarget.value }, (stored) => stored.rating)} />
+    <input value={device.rating} maxlength={LIMITS.device.rating} onchange={(event) => save(event, { rating: event.currentTarget.value }, (stored) => stored.rating)} />
   </label>
 </div>
 <small id="label-hint">Left blank, the label shows the panel's number for it.</small>
 <label
   >Name
-  <input value={device.name} maxlength="200" onchange={(event) => save(event, { name: event.currentTarget.value }, (stored) => stored.name)} />
+  <input value={device.name} maxlength={LIMITS.device.name} onchange={(event) => save(event, { name: event.currentTarget.value }, (stored) => stored.name)} />
 </label>
 <label
   >Details
-  <textarea rows="2" value={device.details} maxlength="2000" onchange={(event) => save(event, { details: event.currentTarget.value }, (stored) => stored.details)}
+  <textarea rows="2" value={device.details} maxlength={LIMITS.device.details} onchange={(event) => save(event, { details: event.currentTarget.value }, (stored) => stored.details)}
   ></textarea>
 </label>
 <div class="field-row">
@@ -167,7 +179,7 @@
 </div>
 <label
   >Make and model
-  <input value={device.make_model} maxlength="100" onchange={(event) => save(event, { make_model: event.currentTarget.value }, (stored) => stored.make_model)} />
+  <input value={device.make_model} maxlength={LIMITS.device.makeModel} onchange={(event) => save(event, { make_model: event.currentTarget.value }, (stored) => stored.make_model)} />
 </label>
 {#if residual}
   <div class="field-row">
@@ -176,7 +188,7 @@
       <input
         type="number"
         min="1"
-        max="10000"
+        max={LIMITS.device.sensitivity}
         value={device.sensitivity_ma ?? ""}
         onchange={(event) => save(event, { sensitivity_ma: numberOrNull(event) }, (stored) => stored.sensitivity_ma)}
       />
@@ -201,7 +213,7 @@
               const palette = event.currentTarget.checked;
               return editor.saveDevice(device, (now) => ({ colour: palette ? null : (now.group_colour ?? "#888888") }));
             },
-            (stored = device) => stored.colour === null,
+            (stored = held()) => stored.colour === null,
           )}
       /> The palette's colour</label
     >
@@ -238,7 +250,7 @@
       type="checkbox"
       checked={device.spd_signalling}
       onchange={(event) =>
-        commitChecked(event.currentTarget, () => editor.saveDevice(device, { spd_signalling: event.currentTarget.checked }), (stored = device) => stored.spd_signalling)}
+        commitChecked(event.currentTarget, () => editor.saveDevice(device, { spd_signalling: event.currentTarget.checked }), (stored = held()) => stored.spd_signalling)}
     /> A remote signalling contact</label
   >
 {/if}

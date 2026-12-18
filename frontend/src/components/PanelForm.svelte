@@ -3,11 +3,23 @@
   site's panels, adding a row to it, or deleting it with its rows and devices.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Panel } from "../lib/api";
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
 
   let { editor, panel }: { editor: SiteEditor; panel: Panel } = $props();
+
+  /**
+   * The panel as the site holds it, or as this form last showed it once it is gone (deleted
+   * elsewhere), while the form is on its way out; the inspector makes a form for each panel.
+   */
+  let shown = untrack(() => panel);
+  $effect.pre(() => {
+    if (panel) shown = panel;
+  });
+  const held = () => editor.panel(shown.id) ?? shown;
 
   const index = $derived(editor.site!.panels.findIndex((each) => each.id === panel.id));
   // The buttons are marked unavailable rather than disabled, so one keeps the keyboard's focus
@@ -22,8 +34,8 @@
   <input
     value={panel.name}
     required
-    maxlength="100"
-    onchange={(event) => commit(event.currentTarget, () => editor.savePanel(panel, { name: event.currentTarget.value }), (stored = panel) => stored.name)}
+    maxlength={LIMITS.panel.name}
+    onchange={(event) => commit(event.currentTarget, () => editor.savePanel(panel, { name: event.currentTarget.value }), (stored = held()) => stored.name)}
   />
 </label>
 <div class="field-row">
@@ -31,12 +43,12 @@
     >Module width (mm)
     <input
       type="number"
-      min="1"
-      max="100"
+      min="0.1"
+      max={LIMITS.panel.moduleWidth}
       step="0.1"
       value={panel.module_width_mm}
       onchange={(event) =>
-        commit(event.currentTarget, () => editor.savePanel(panel, { module_width_mm: Number(event.currentTarget.value) }), (stored = panel) => String(stored.module_width_mm))}
+        commit(event.currentTarget, () => editor.savePanel(panel, { module_width_mm: Number(event.currentTarget.value) }), (stored = held()) => String(stored.module_width_mm))}
     />
   </label>
   <label class="grow"
@@ -44,7 +56,7 @@
     <select
       value={panel.numbering}
       onchange={(event) =>
-        commit(event.currentTarget, () => editor.savePanel(panel, { numbering: event.currentTarget.value as Panel["numbering"] }), (stored = panel) => stored.numbering)}
+        commit(event.currentTarget, () => editor.savePanel(panel, { numbering: event.currentTarget.value as Panel["numbering"] }), (stored = held()) => stored.numbering)}
     >
       <option value="sequential">In order along the rails</option>
       <option value="module">By module position</option>

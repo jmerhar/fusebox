@@ -49,7 +49,7 @@
   {#if site.panels.length === 0}
     <p class="empty">No panels yet.</p>
   {/if}
-  <div class="panels" style:zoom={scale}>
+  <div class="panels" style:zoom={scale} style:--zoom={scale}>
     {#each site.panels as panel (panel.id)}
       <section class="plate" aria-label={panel.name} style:width="{panelWidth(panel)}mm" style:padding-inline="{PLATE_PADDING_MM}mm">
         <button

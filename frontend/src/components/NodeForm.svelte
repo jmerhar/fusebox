@@ -4,9 +4,11 @@
   of a crossed feed.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { SupplyNode } from "../lib/api";
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
   import { NODE_KINDS, SOURCE_KINDS } from "../lib/words";
   import PhaseMap from "./PhaseMap.svelte";
   import SupplySelect from "./SupplySelect.svelte";
@@ -14,13 +16,23 @@
   let { editor, node }: { editor: SiteEditor; node: SupplyNode } = $props();
 
   const link = $derived(SOURCE_KINDS.includes(node.kind) ? "Connected into" : "Fed from");
+
+  /**
+   * The node as the site holds it, or as this form last showed it once it is gone (deleted
+   * elsewhere), while the form is on its way out; the inspector makes a form for each node.
+   */
+  let shown = untrack(() => node);
+  $effect.pre(() => {
+    if (node) shown = node;
+  });
+  const held = () => editor.node(shown.id) ?? shown;
 </script>
 
 <label
   >Kind
   <select
     value={node.kind}
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { kind: event.currentTarget.value as SupplyNode["kind"] }), (stored = node) => stored.kind)}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { kind: event.currentTarget.value as SupplyNode["kind"] }), (stored = held()) => stored.kind)}
   >
     {#each Object.entries(NODE_KINDS) as [kind, word] (kind)}<option value={kind}>{word}</option>{/each}
   </select>
@@ -29,17 +41,17 @@
   >Name
   <input
     value={node.name}
-    maxlength="200"
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { name: event.currentTarget.value }), (stored = node) => stored.name)}
+    maxlength={LIMITS.node.name}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { name: event.currentTarget.value }), (stored = held()) => stored.name)}
   />
 </label>
 <label
   >Details
   <textarea
     rows="2"
-    maxlength="2000"
+    maxlength={LIMITS.node.details}
     value={node.details}
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { details: event.currentTarget.value }), (stored = node) => stored.details)}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { details: event.currentTarget.value }), (stored = held()) => stored.details)}
   ></textarea>
 </label>
 <fieldset>

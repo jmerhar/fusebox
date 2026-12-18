@@ -39,6 +39,9 @@
       const field = editor.focusInto === "form" ? aside.querySelector<HTMLElement>("form select, form input") : null;
       (field ?? aside.querySelector<HTMLElement>("h2") ?? aside).focus({ preventScroll: true });
       aside.scrollTop = 0;
+      // Brought into view below the app bar and any message held in view above the page.
+      const held = [...document.querySelectorAll<HTMLElement>(".editor-alert")].reduce((sum, alert) => sum + alert.offsetHeight, 0);
+      aside.style.scrollMarginTop = `calc(4.5rem + ${held}px)`;
       aside.scrollIntoView({ block: "nearest" });
     }
   });

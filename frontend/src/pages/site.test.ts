@@ -112,7 +112,8 @@ describe("Site drawing", () => {
   it("says when the site is not there", async () => {
     render(Site, { api: fakeApi({ "GET /sites/9": refuse(404, "not_found") }).api, id: 9 });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
+    expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
+    expect(screen.getByText("There is no site here: it may have been deleted.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All sites" })).toHaveAttribute("href", "#/");
   });
 });
@@ -146,13 +147,40 @@ describe("Site links", () => {
   });
 
   it("selects nothing for a record the site does not hold, or an address it cannot read", async () => {
-    for (const select of ["device:99", "node:20", "slot:10", "device:", "device"]) {
+    for (const [select, said] of [
+      ["device:99", "The device that link names is not in this site any more."],
+      ["node:20", "The supply equipment that link names is not in this site any more."],
+      ["slot:10", ""],
+      ["device:", ""],
+      ["device", ""],
+    ] as const) {
       const { unmount } = await openSelecting(select);
       expect(inspector()).toHaveTextContent("Select a label, a row, a panel or a free module");
       // Nothing selected, so nothing hands the inspector the focus.
       expect(document.activeElement).toBe(document.body);
+      expect(screen.getByRole("status").textContent).toBe(said);
       unmount();
     }
+  });
+
+  it("lets go of what an earlier address selected when the next names something not there", async () => {
+    const { rerender } = await openSelecting("device:21");
+    await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
+    await rerender({ select: "device:99" });
+    await waitFor(() => expect(inspector()).toHaveTextContent("Select a label"));
+  });
+
+  it("keeps the address naming what is selected", async () => {
+    location.hash = "#/sites/3?select=device:21";
+    await openSelecting("device:21");
+    await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
+    await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
+    await waitFor(() => expect(location.hash).toBe("#/sites/3?select=device:22"));
+    await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
+    await waitFor(() => expect(location.hash).toBe("#/sites/3?select=row:11"));
+    await fireEvent.click(screen.getAllByRole("button", { name: /^Free module/ })[0]!);
+    await waitFor(() => expect(location.hash).toBe("#/sites/3"));
+    location.hash = "";
   });
 
   it("keeps a later selection when the site is fetched again", async () => {

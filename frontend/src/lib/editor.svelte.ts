@@ -6,6 +6,7 @@
  */
 
 import {
+  ApiError,
   type Api,
   type Device,
   type DeviceIn,
@@ -15,13 +16,16 @@ import {
   type Row,
   type RowIn,
   type SiteDetail,
-  type SiteIn,
+  type SiteUpdate,
   type SupplyNode,
 } from "./api";
 import { deviceBody, forKind, nodeBody, panelBody, rowBody } from "./bodies";
 import { describe } from "./changes";
+import { DEFAULTS } from "./limits";
 import { errorMessage } from "./errors";
 import { ChangeRunner } from "./runner.svelte";
+import { settings } from "./settings";
+import { deviceTitle, nodeTitle } from "./words";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
 export type Selection =
@@ -61,11 +65,18 @@ export class SiteEditor {
   selection = $state<Selection>(null);
   /** Why the site could not be fetched when the page opened, as a sentence; empty when it was. */
   failed = $state("");
+  /** Whether the site was not there when the page opened: deleted, or never made. */
+  gone = $state(false);
+  /** How many changes have been asked for, so only the last one asked for says what it did. */
+  private asked = 0;
   /** The changes, and the fetch after each, in turns, with the policy every page's changes share. */
   private readonly changes = new ChangeRunner(async () => {
     this.site = await this.api.site(this.id);
   });
-  /** What the last undo reverted, in words; empty after any other action. */
+  /**
+   * What the last change did, in words: what was added, saved, moved or deleted, what an undo
+   * reverted, and which labels it renumbered; empty while a change is on its way.
+   */
   notice = $state("");
   /**
    * Counts the hand-offs of the focus to the inspector: every selection, every removal, which
@@ -115,7 +126,8 @@ export class SiteEditor {
     try {
       this.site = await this.api.site(this.id);
     } catch (failure) {
-      this.failed = errorMessage(failure);
+      if (failure instanceof ApiError && failure.status === 404) this.gone = true;
+      else this.failed = errorMessage(failure);
     }
   }
 
@@ -131,12 +143,25 @@ export class SiteEditor {
 
   /**
    * Make a change once the changes before it are done, then fetch the site, so every derived
-   * value shown is the API's (`ChangeRunner.run`). Answers the change's own answer, or undefined
-   * when it was refused or held back.
+   * value shown is the API's (`ChangeRunner.run`), and say what it did: `said`, of its answer,
+   * and which labels it renumbered, whose stickers on the board are then out of date. Answers
+   * the change's own answer, or undefined when it was refused or held back.
    */
-  run<T>(change: () => Promise<T>): Promise<T | undefined> {
+  async run<T>(change: () => Promise<T>, said: string | ((answer: T) => string) = "Saved."): Promise<T | undefined> {
     this.notice = "";
-    return this.changes.run(change);
+    const ticket = ++this.asked;
+    let before: Device[] = [];
+    const made = await this.changes.run(async () => {
+      before = this.site?.devices ?? [];
+      return { answer: await change() };
+    });
+    if (!made) return undefined;
+    // Said only for the last change asked for, and once the site it describes has been fetched.
+    if (ticket === this.asked && !this.stale) {
+      const what = typeof said === "function" ? said(made.answer) : said;
+      this.notice = [what, renumbered(before, this.site?.devices ?? [])].filter(Boolean).join(" ");
+    }
+    return made.answer;
   }
 
   /**
@@ -164,22 +189,27 @@ export class SiteEditor {
    * the site changed since, `run` fetches it again and nothing is reverted.
    */
   async undo(): Promise<void> {
-    const changes = await this.run(() => this.api.undo(this.id, this.revision));
-    if (changes) this.notice = `Undone: ${changes.map(describe).join("; ")}.`;
+    await this.run(
+      () => this.api.undo(this.id, this.revision),
+      (changes) => `Undone: ${changes.map(describe).join("; ")}.`,
+    );
   }
 
   /**
-   * Change the site's settings, as edited from the site at `revision`; the API refuses them
-   * with `site_changed` if the site moved on since, and `run` then fetches it again.
+   * Change some of the site's settings: every setting as the site holds it when the change's
+   * turn comes, `change` on top, from the revision fetched then.
    */
-  saveSettings(settings: SiteIn, revision: number): Promise<unknown> {
-    return this.run(() => this.api.updateSite(this.id, { ...settings, revision }));
+  saveSettings(change: Change<SiteDetail, SiteUpdate>): Promise<SiteDetail | undefined> {
+    return this.run(async () => {
+      const current = this.site!;
+      return { ...current, ...(await this.api.updateSite(this.id, settings(current, apply(change, current)))) };
+    }, "Saved the site's settings.");
   }
 
   /** Add a panel after the others, and select it. */
   async addPanel(name: string): Promise<boolean> {
-    const body: PanelIn = { name, position: null, module_width_mm: 17.5, numbering: "sequential" };
-    const panel = await this.run(() => this.api.createPanel(this.id, body, this.revision));
+    const body: PanelIn = { name, position: null, module_width_mm: DEFAULTS.moduleWidth, numbering: "sequential" };
+    const panel = await this.run(() => this.api.createPanel(this.id, body, this.revision), (made) => `Added the panel ${made.name}.`);
     if (panel) this.selectNew({ kind: "panel", id: panel.id });
     return panel !== undefined;
   }
@@ -198,24 +228,31 @@ export class SiteEditor {
    * take it past either end then, or a panel gone by then, is left out.
    */
   async movePanel(panel: Panel, by: -1 | 1): Promise<void> {
-    await this.run(async () => {
-      const ids = this.site!.panels.map((each) => each.id);
-      const order = swap(ids, ids.indexOf(panel.id), by);
-      if (order) await this.api.orderPanels(this.id, order, this.revision);
-    });
+    await this.run(
+      async () => {
+        const ids = this.site!.panels.map((each) => each.id);
+        const order = swap(ids, ids.indexOf(panel.id), by);
+        if (order) await this.api.orderPanels(this.id, order, this.revision);
+        return order !== null;
+      },
+      (moved) => (moved ? `Moved the panel ${panel.name} ${by < 0 ? "earlier" : "later"}.` : ""),
+    );
   }
 
   /** Delete a panel with its rows and their devices, once confirmed. */
   async removePanel(panel: Panel): Promise<void> {
     if (!this.ask(`Delete the panel ${panel.name} with its rows and the devices on them?`)) return;
-    await this.removed(() => this.api.deletePanel(panel.id, this.revision));
+    await this.removed(() => this.api.deletePanel(panel.id, this.revision), `Deleted the panel ${panel.name}.`);
   }
 
   /** Add a row under a panel's others, as wide and as tall as its last one, and select it. */
   async addRow(panel: Panel): Promise<void> {
     const last = panel.rows.at(-1);
-    const body: RowIn = { position: null, modules: last?.modules ?? 12, label_height_mm: last?.label_height_mm ?? 57, print: true };
-    const row = await this.run(() => this.api.createRow(panel.id, body, this.revision));
+    const body: RowIn = { position: null, modules: last?.modules ?? 12, label_height_mm: last?.label_height_mm ?? DEFAULTS.labelHeight, print: true };
+    const row = await this.run(
+      () => this.api.createRow(panel.id, body, this.revision),
+      (made) => `Added row ${(this.row(made.id)?.index ?? panel.rows.length) + 1} to ${panel.name}.`,
+    );
     if (row) this.selectNew({ kind: "row", id: row.id });
   }
 
@@ -232,22 +269,32 @@ export class SiteEditor {
    * turn comes, as `movePanel` moves a panel.
    */
   async moveRow(place: RowPlace, by: -1 | 1): Promise<void> {
-    await this.run(async () => {
-      const now = this.row(place.row.id);
-      const order = now && swap(now.panel.rows.map((row) => row.id), now.index, by);
-      if (order) await this.api.orderRows(now.panel.id, order, this.revision);
-    });
+    await this.run(
+      async () => {
+        const now = this.row(place.row.id);
+        const order = now && swap(now.panel.rows.map((row) => row.id), now.index, by);
+        if (order) await this.api.orderRows(now.panel.id, order, this.revision);
+        return Boolean(order);
+      },
+      (moved) => {
+        const now = this.row(place.row.id);
+        return moved && now ? `Moved the row ${by < 0 ? "up" : "down"}; it is row ${now.index + 1} of ${now.panel.name}.` : "";
+      },
+    );
   }
 
   /** Delete a row with its devices, once confirmed. */
   async removeRow(place: RowPlace): Promise<void> {
     if (!this.ask(`Delete row ${place.index + 1} of ${place.panel.name} and the devices on it?`)) return;
-    await this.removed(() => this.api.deleteRow(place.row.id, this.revision));
+    await this.removed(() => this.api.deleteRow(place.row.id, this.revision), `Deleted row ${place.index + 1} of ${place.panel.name}.`);
   }
 
   /** Add a device, and select it; answers whether it was added. */
   async addDevice(body: DeviceIn): Promise<boolean> {
-    const device = await this.run(() => this.api.createDevice(this.id, forKind(body), this.revision));
+    const device = await this.run(
+      () => this.api.createDevice(this.id, forKind(body), this.revision),
+      (made) => `Added ${deviceTitle(this.device(made.id) ?? made)}.`,
+    );
     if (device) this.selectNew({ kind: "device", id: device.id });
     return device !== undefined;
   }
@@ -263,14 +310,36 @@ export class SiteEditor {
     });
   }
 
-  /** Delete a device; what it fed loses its supply. */
+  /**
+   * Delete a device; what it fed loses its supply, so when it feeds anything the person is asked
+   * first, and told afterwards what was left without one.
+   */
   async removeDevice(device: Device): Promise<void> {
-    await this.removed(() => this.api.deleteDevice(device.id, this.revision));
+    await this.removeFeeding(deviceTitle(device), this.fed("device", device.id), () => this.api.deleteDevice(device.id, this.revision));
+  }
+
+  /** The names of what a device or node feeds, or what is connected into it. */
+  private fed(kind: "device" | "node", id: number): string[] {
+    const site = this.site!;
+    const matches = (record: { supply_device_id: number | null; supply_node_id: number | null }) =>
+      kind === "device" ? record.supply_device_id === id : record.supply_node_id === id;
+    return [...site.devices.filter(matches).map(deviceTitle), ...site.nodes.filter(matches).map(nodeTitle)];
+  }
+
+  /**
+   * Delete what is called `title`, which feeds what `fed` names: asking first when that is
+   * anything, and saying afterwards what was left without a supply.
+   */
+  private async removeFeeding(title: string, fed: string[], deletion: () => Promise<void>): Promise<void> {
+    const names = fed.length < 2 ? fed.join("") : `${fed.slice(0, -1).join(", ")} and ${fed.at(-1)}`;
+    if (fed.length > 0 && !this.ask(`Delete ${title}? ${names} will be left without a supply.`)) return;
+    const left = fed.length === 0 ? "" : ` ${names} ${fed.length === 1 ? "has" : "have"} no supply now.`;
+    await this.removed(deletion, `Deleted ${title}.${left}`);
   }
 
   /** Add supply equipment, and select it; answers whether it was added. */
   async addNode(body: NodeIn): Promise<boolean> {
-    const node = await this.run(() => this.api.createNode(this.id, body, this.revision));
+    const node = await this.run(() => this.api.createNode(this.id, body, this.revision), (made) => `Added ${nodeTitle(made)}.`);
     if (node) this.selectNew({ kind: "node", id: node.id });
     return node !== undefined;
   }
@@ -283,9 +352,12 @@ export class SiteEditor {
     });
   }
 
-  /** Delete supply equipment; what it fed, or what was connected into it, loses its supply. */
+  /**
+   * Delete supply equipment; what it fed, or what was connected into it, loses its supply, so the
+   * person is asked first, as for a device.
+   */
   async removeNode(node: SupplyNode): Promise<void> {
-    await this.removed(() => this.api.deleteNode(node.id, this.revision));
+    await this.removeFeeding(nodeTitle(node), this.fed("node", node.id), () => this.api.deleteNode(node.id, this.revision));
   }
 
   /** Select what was just added, which hands the inspector the focus. */
@@ -297,11 +369,11 @@ export class SiteEditor {
    * Make a deletion, and hand the inspector the focus once it has gone through, the control
    * that asked for it having gone with the record; a refused one leaves the focus where it is.
    */
-  private async removed(deletion: () => Promise<void>): Promise<void> {
+  private async removed(deletion: () => Promise<void>, said: string): Promise<void> {
     const done = await this.run(async () => {
       await deletion();
       return true;
-    });
+    }, said);
     if (done) this.handoff("heading");
   }
 
@@ -317,18 +389,27 @@ export class SiteEditor {
    */
   select(selection: Selection, into: "heading" | "form" = "heading"): void {
     this.selection = selection;
+    // A refusal is about what was selected before, so it is not said over what is selected now.
+    this.changes.dismiss();
     this.handoff(into);
   }
 
   /**
    * Select what a link names, as a selection made here does, once the site is fetched; a record
-   * the site does not hold, such as one deleted since the link was made, selects nothing.
+   * the site does not hold, such as one deleted since the link was made, selects nothing, and
+   * the editor says so.
    */
   open(selection: Selection): void {
     if (selection === null || selection.kind === "slot") return;
     const { kind, id } = selection;
     const held = kind === "device" ? this.device(id) : kind === "row" ? this.row(id) : kind === "panel" ? this.panel(id) : this.node(id);
-    if (held) this.select(selection);
+    if (held) {
+      this.select(selection);
+      return;
+    }
+    // Nothing to hand the focus to, so it stays where it is.
+    this.selection = null;
+    this.notice = `The ${kind === "node" ? "supply equipment" : kind} that link names is not in this site any more.`;
   }
 
   /** Whether the device, row, panel or node `id` is the one selected. */
@@ -378,4 +459,21 @@ function swap(ids: number[], index: number, by: -1 | 1): number[] | null {
   const order = [...ids];
   [order[index], order[other]] = [order[other]!, order[index]!];
   return order;
+}
+
+/**
+ * Which labels a change renumbered, as a sentence asking for them to be printed again; empty when
+ * none was. A label counts when its device was there before and after, shows the panel's number
+ * rather than a label of its own, and that number changed.
+ */
+export function renumbered(before: Device[], after: Device[]): string {
+  const was: Record<number, Device> = Object.fromEntries(before.map((device) => [device.id, device]));
+  const moved = after.flatMap((device) => {
+    const old = was[device.id];
+    if (!old || old.label !== null || device.label !== null || old.number === device.number) return [];
+    return [`${old.number ?? "none"} → ${device.number ?? "none"}`];
+  });
+  if (moved.length === 0) return "";
+  const labels = moved.length === 1 ? "1 label was" : `${moved.length} labels were`;
+  return `${labels} renumbered (${moved.join(", ")}); print them again for the board.`;
 }

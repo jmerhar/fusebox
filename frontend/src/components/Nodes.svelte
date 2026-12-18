@@ -6,6 +6,7 @@
 <script lang="ts">
   import type { SupplyNode } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
   import { NODE_KINDS, SOURCE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
 
   let { editor }: { editor: SiteEditor } = $props();
@@ -53,7 +54,7 @@
         {#each Object.entries(NODE_KINDS) as [value, word] (value)}<option {value}>{word}</option>{/each}
       </select>
     </label>
-    <label>Name<input bind:value={name} maxlength="200" placeholder="Optional" /></label>
+    <label>Name<input bind:value={name} maxlength={LIMITS.node.name} placeholder="Optional" /></label>
     <button type="submit" aria-disabled={editor.busy}>Add equipment</button>
   </form>
 </section>

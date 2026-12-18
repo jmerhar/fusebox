@@ -23,7 +23,10 @@ const CHANGES = [
 
 describe("Undo", () => {
   it("reverts the newest batch, says what it reverted, and fetches the site again", async () => {
-    const { writes, calls, urls } = await open(() => ({ "POST /sites/3/undo": CHANGES.slice(0, 2) }));
+    let undos = 0;
+    const { writes, calls, urls } = await open(() => ({
+      "POST /sites/3/undo": () => (++undos === 1 ? CHANGES.slice(0, 2) : refuse(409, "nothing_to_undo")),
+    }));
     await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
@@ -32,10 +35,13 @@ describe("Undo", () => {
     expect(screen.getByRole("status")).toHaveClass("alert", "ok");
     expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
 
-    // The next action clears the notice.
+    // The next action says what it did instead, and one that is refused says nothing.
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
     await fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    await settle();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved."));
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
     expect(screen.getByRole("status")).not.toHaveClass("alert");
@@ -158,10 +164,10 @@ describe("Change history", () => {
 });
 
 describe("Site settings", () => {
-  it("saves the name, phase names, what labels show and the template, from the revision read", async () => {
+  it("saves each setting the moment it changes, with every other setting, from the revision fetched", async () => {
     const { writes } = await open((state) => ({
       "PUT /sites/3": (body: unknown) => {
-        state.site = { ...state.site, ...(body as object), revision: 5 };
+        state.site = { ...state.site, ...(body as object), revision: state.site.revision + 1 };
         return state.site;
       },
     }));
@@ -173,47 +179,63 @@ describe("Site settings", () => {
     await waitFor(() => expect(within(field("Sticker template")).getAllByRole("option")).toHaveLength(2));
     expect((field("Sticker template") as unknown as HTMLSelectElement).selectedOptions[0]).toHaveTextContent("Avery L7168");
 
-    await fireEvent.input(field("Name"), { target: { value: "Old farm" } });
-    await fireEvent.input(field("Phase 3"), { target: { value: "L3b" } });
+    await fireEvent.change(field("Name"), { target: { value: "Old farm" } });
+    await fireEvent.change(field("Phase 3"), { target: { value: "L3b" } });
     await fireEvent.click(field("Rating"));
-    await settle();
     const template = field("Sticker template") as unknown as HTMLSelectElement;
     template.selectedIndex = 0;
     await fireEvent.change(template);
     await settle();
-    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
-    await settle();
 
-    expect(writes()).toEqual([
-      {
-        method: "PUT",
-        path: "/sites/3",
-        body: {
-          name: "Old farm",
-          phase_names: ["L1", "L2", "L3b"],
-          show_details: true,
-          show_phase: true,
-          show_rating: false,
-          default_template_id: null,
-          // The settings the print view keeps are carried along unchanged.
-          isolation_instructions: "Switch off the backup unit first.",
-          nudge_x_mm: 1.5,
-          nudge_y_mm: -0.5,
-          revision: 4,
-        },
-      },
+    const every = {
+      name: "Farmhouse",
+      phase_names: ["L1", "L2", "L3"],
+      show_details: true,
+      show_phase: true,
+      show_rating: true,
+      default_template_id: 1,
+      // The settings the print view keeps are carried along unchanged.
+      isolation_instructions: "Switch off the backup unit first.",
+      nudge_x_mm: 1.5,
+      nudge_y_mm: -0.5,
+    };
+    // Each change is built from the site as the one before it left it.
+    expect(writes().map((write) => write.body)).toEqual([
+      { ...every, name: "Old farm", revision: 4 },
+      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], revision: 5 },
+      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], show_rating: false, revision: 6 },
+      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], show_rating: false, default_template_id: null, revision: 7 },
     ]);
+    expect(writes().every((write) => write.method === "PUT" && write.path === "/sites/3")).toBe(true);
     expect(await screen.findByRole("heading", { name: "Old farm" })).toBeInTheDocument();
     expect(screen.getByText("Phases L1, L2, L3b")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Saved the site's settings.");
+    expect(template.value).toBe("");
+    expect(field("Rating").checked).toBe(false);
   });
 
-  it("fetches the site again when someone changed it meanwhile, says so, and starts over from it", async () => {
+  it("keeps a setting typed while the site is fetched again after another change", async () => {
+    await open((state) => ({
+      "PUT /sites/3": (body: unknown) => {
+        state.site = { ...state.site, ...(body as object), revision: state.site.revision + 1 };
+        return state.site;
+      },
+    }));
+    const settings = screen.getByText("Site settings").closest("details")!;
+    const name = within(settings).getByLabelText("Name") as HTMLInputElement;
+    await fireEvent.click(within(settings).getByLabelText("Rating"));
+    await fireEvent.input(name, { target: { value: "Half typ" } });
+    await settle();
+    expect(name.value).toBe("Half typ");
+  });
+
+  it("puts a refused setting back, fetches the site when someone changed it meanwhile, and can apply it again", async () => {
     let changedMeanwhile = true;
     const { writes, calls } = await open((state) => ({
       "PUT /sites/3": (body: unknown) => {
         if (changedMeanwhile) {
           changedMeanwhile = false;
-          state.site = { ...state.site, name: "Renamed elsewhere", revision: 7 };
+          state.site = { ...state.site, show_phase: false, revision: 7 };
           return refuse(409, "site_changed");
         }
         state.site = { ...state.site, ...(body as object), revision: 8 };
@@ -222,22 +244,22 @@ describe("Site settings", () => {
     }));
     const settings = screen.getByText("Site settings").closest("details")!;
     const name = within(settings).getByLabelText("Name") as HTMLInputElement;
-    await fireEvent.input(name, { target: { value: "Mine" } });
-    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    await fireEvent.change(name, { target: { value: "Mine" } });
     await settle();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
     );
     expect(calls.filter((call) => call.path === "/sites/3" && call.method === "GET")).toHaveLength(2);
-    expect(await screen.findByRole("heading", { name: "Renamed elsewhere" })).toBeInTheDocument();
-    await waitFor(() => expect(name.value).toBe("Renamed elsewhere"));
+    await waitFor(() => expect(name.value).toBe("Farmhouse"));
+    expect((within(settings).getByLabelText("Phase") as HTMLInputElement).checked).toBe(false);
 
-    await fireEvent.input(name, { target: { value: "Mine" } });
-    await fireEvent.click(within(settings).getByRole("button", { name: "Save the settings" }));
+    await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Apply my change again" }));
     await settle();
-    expect(writes()[1]!.body).toMatchObject({ name: "Mine", revision: 7 });
+    expect(writes()[1]!.body).toMatchObject({ name: "Mine", show_phase: false, revision: 7 });
     expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
+    await waitFor(() => expect(name.value).toBe("Mine"));
+    expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "Selected" }));
   });
 
   it("says why the templates could not be fetched", async () => {

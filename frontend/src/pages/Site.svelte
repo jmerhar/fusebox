@@ -11,9 +11,11 @@
   import History from "../components/History.svelte";
   import Inspector from "../components/Inspector.svelte";
   import Nodes from "../components/Nodes.svelte";
+  import NotFound from "../components/NotFound.svelte";
   import SiteSettings from "../components/SiteSettings.svelte";
   import type { Api } from "../lib/api";
   import { SiteEditor, selectionOf } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
 
   let { api, id, select = null, confirmDelete = (question: string) => confirm(question) }: {
     api: Api;
@@ -57,6 +59,19 @@
     }
   });
 
+  // The address follows the selection, so it names what is selected (or nothing) and a link
+  // copied from it opens the same. Replaced rather than pushed, so Back leaves the editor.
+  $effect(() => {
+    if (!editor.site) return;
+    const selection = editor.selection;
+    const query = selection && selection.kind !== "slot" ? `?select=${selection.kind}:${selection.id}` : "";
+    const address = `#/sites/${id}${query}`;
+    if (location.hash !== address) history.replaceState(history.state, "", address);
+  });
+
+  /** The field for a new panel's name, which the skip past the drawing hands the focus to. */
+  let panelField = $state<HTMLInputElement>();
+
   onMount(() => void editor.load());
 </script>
 
@@ -64,6 +79,9 @@
   {#if editor.site}<title>{editor.site.name} · Fusebox</title>{/if}
 </svelte:head>
 
+{#if editor.gone}
+  <NotFound message="There is no site here: it may have been deleted." />
+{:else}
 <p><a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/diagram">Wiring diagram</a></p>
 {#if editor.error}
   <div role="alert" class="alert bad editor-alert">
@@ -79,7 +97,7 @@
     <button type="button" class="secondary small" bind:this={retry} onclick={() => editor.retry()}>Fetch it again</button>
   </div>
 {/if}
-<p role="status" class="editor-alert" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
+<p role="status" class="editor-notice" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
 {#if editor.site}
   {@const site = editor.site}
   <!-- Out of reach while the site could not be fetched again, as its changes would be refused. -->
@@ -87,14 +105,17 @@
     <div class="site-head">
       <h1>{site.name}</h1>
       <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
-      <button type="button" class="secondary" aria-disabled={editor.busy} onclick={() => editor.busy || editor.undo()}>Undo</button>
+      <button type="button" class="secondary undo" aria-disabled={editor.busy} onclick={() => editor.busy || editor.undo()}>Undo</button>
     </div>
     <p class="muted">Phases {site.phase_names.join(", ")}</p>
     <div class="editor" aria-busy={editor.busy}>
       <div class="board">
+        <button type="button" class="skip secondary small" onclick={() => panelField?.focus()}>Skip past the drawing</button>
         <Drawing {editor} />
         <form class="add" onsubmit={addPanel}>
-          <label>New panel<input bind:value={panelName} required maxlength="100" placeholder="Name" /></label>
+          <label
+            >New panel<input bind:this={panelField} bind:value={panelName} required maxlength={LIMITS.panel.name} placeholder="Name" /></label
+          >
           <button type="submit" aria-disabled={editor.busy}>Add</button>
         </form>
       </div>
@@ -105,4 +126,5 @@
     <SiteSettings {editor} />
   </div>
   <History {editor} />
+{/if}
 {/if}

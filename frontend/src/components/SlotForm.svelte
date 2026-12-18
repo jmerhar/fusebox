@@ -7,6 +7,7 @@
   import { newDevice } from "../lib/bodies";
   import { freeRun } from "../lib/drawing";
   import type { RowPlace, SiteEditor } from "../lib/editor.svelte";
+  import { LIMITS } from "../lib/limits";
   import { DEVICE_KINDS } from "../lib/words";
 
   let { editor, place, position }: { editor: SiteEditor; place: RowPlace; position: number } = $props();
@@ -41,8 +42,8 @@
         {#each [1, 2, 3, 4] as value (value)}<option {value}>{value}</option>{/each}
       </select>
     </label>
-    <label class="grow">Rating<input maxlength="20" placeholder="B16" bind:value={rating} /></label>
+    <label class="grow">Rating<input maxlength={LIMITS.device.rating} placeholder="B16" bind:value={rating} /></label>
   </div>
-  <label>Name<input maxlength="200" bind:value={name} /></label>
+  <label>Name<input maxlength={LIMITS.device.name} bind:value={name} /></label>
   <button type="submit" aria-disabled={editor.busy}>Add the device</button>
 </form>

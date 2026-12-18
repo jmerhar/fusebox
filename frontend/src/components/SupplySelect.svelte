@@ -57,7 +57,11 @@
   /** Save the choice the select now holds. */
   function choose(event: Event & { currentTarget: HTMLSelectElement }): Promise<void> {
     const choice = event.currentTarget.value;
-    return commit(event.currentTarget, () => save((current) => supply(choice, current)), (stored = record) => choiceOf(stored));
+    // What it shows when refused: the record as the site holds it then, or as it is now when it
+    // has gone meanwhile (deleted elsewhere) and the select is on its way out.
+    const [shown, { kind, id }] = [record, self];
+    const held = () => (kind === "device" ? editor.device(id) : editor.node(id)) ?? shown;
+    return commit(event.currentTarget, () => save((current) => supply(choice, current)), (stored = held()) => choiceOf(stored));
   }
 </script>
 
