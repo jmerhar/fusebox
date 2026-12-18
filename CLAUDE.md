@@ -49,7 +49,8 @@ backend/src/fusebox/
                    diagram.py (a site's laid-out diagram)
   __main__.py      `python -m fusebox [--reload]`, through jigkit's serve
 backend/alembic/   migrations, run by jigkit's environment; bin/entrypoint.sh runs them before
-                   the app starts. 0001 seeds the Avery L7168 template
+                   the app starts, then `alembic check`, and stops when the schema differs from
+                   the models. 0001 seeds the Avery L7168 template
 backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a site through the
                    API); test_topology.py builds sites in memory, among them a farmhouse shaped
                    like a real installation with made-up names; test_access.py sweeps the routes;
@@ -407,8 +408,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **The tests build their schema with `create_all`, not the migrations,** and seed the L7168
   template as the migration does. `test_migrations.py` runs `alembic upgrade head` and compares
   the result with the models, and checks the seed, so a model change without a migration
-  (`make revision M="..."`) fails there. Until the first deployment, the initial migration is
-  regenerated instead of adding new ones.
+  (`make revision M="..."`) fails there. 0001 is frozen: every schema change is a new migration.
+  `test_entrypoint.py` runs the entrypoint, which refuses to start on a schema that differs
+  from the models after the migrations.
 - **No real installation enters the repository.** Fixtures use made-up names.
 - **The lockfile records only the public npm registry.** Regenerate it with `make lockfile`,
   never a plain `npm install`; `make lint` and CI check it.
