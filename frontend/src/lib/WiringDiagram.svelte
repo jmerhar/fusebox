@@ -58,7 +58,6 @@
       <g
         class="box"
         class:source={item.source}
-        class:live={item.live}
         data-key={item.key}
         transform="translate({item.box.rect.x} {item.box.rect.y})"
       >

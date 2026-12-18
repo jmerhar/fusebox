@@ -1,6 +1,7 @@
 import { describe as group, expect, it } from "vitest";
 import { DIAGRAM, DIAGRAM_SITE } from "../diagram-testing";
 import tree from "../fixtures/binary-tree-diagram.json";
+import sample from "../fixtures/sample-site.json";
 import { device } from "../testing";
 import type { Diagram } from "./api";
 import {
@@ -25,6 +26,23 @@ import {
   textWidth,
   unconnectedText,
 } from "./diagram";
+
+group("the sample site", () => {
+  it("is what the API answers for it: its diagram, and the derived values the diagram reads", () => {
+    expect(DIAGRAM).toEqual(sample.diagram);
+    const derived = sample.derived as Record<string, Record<string, unknown>>;
+    const elements = [
+      ...DIAGRAM_SITE.devices.map((each) => [`device:${each.id}`, each] as const),
+      ...DIAGRAM_SITE.nodes.map((each) => [`node:${each.id}`, each] as const),
+    ];
+    expect(elements.map(([key]) => key).sort()).toEqual(Object.keys(derived).sort());
+    for (const [key, element] of elements) {
+      const values = derived[key]!;
+      const fields = element as unknown as Record<string, unknown>;
+      expect(Object.fromEntries(Object.keys(values).map((field) => [field, fields[field]]))).toEqual(values);
+    }
+  });
+});
 
 group("fitting text", () => {
   it("measures the monospaced face by what is drawn: wide characters two cells, emoji two and a half", () => {
@@ -281,6 +299,17 @@ group("printing", () => {
     const wide = printPlan({ ...DIAGRAM, width: 3000, height: 600, boxes: [at(46), at(1500), at(2800)] }, "A3");
     expect(wide.size).toBe("A3 landscape");
     expect(wide.pages).toHaveLength(2);
+    // Where both split, the orientation needing fewer pages wins: a tall one on portrait.
+    const down = Array.from({ length: 15 }, (_, index) => ({ ...at(46), ref: { type: "node" as const, id: 100 + index }, rect: { x: 46, y: 32 + index * 200, width: 184, height: 72 } }));
+    const tallSplit = { ...DIAGRAM, width: 900, height: 3000, boxes: down, edges: [] };
+    const [portrait, landscape] = (["portrait", "landscape"] as const).map((turn) => {
+      const [pageWidth, pageHeight] = turn === "portrait" ? [210, 297] : [297, 210];
+      const across = Math.ceil(tallSplit.width / ((pageWidth - 2 * PRINT_MARGIN) / MIN_SCALE));
+      return across * Math.ceil(tallSplit.height / ((pageHeight - 2 * PRINT_MARGIN - PRINT_FOOTER) / MIN_SCALE));
+    });
+    expect([portrait, landscape]).toEqual([3, 4]);
+    expect(printPlan(tallSplit, "A4")).toMatchObject({ size: "A4 portrait", scale: MIN_SCALE });
+    expect(printPlan(tallSplit, "A4").pages).toHaveLength(3);
     // Portrait splits nothing either and prints this one larger.
     expect(printPlan({ ...DIAGRAM, width: 600, height: 1500 }, "A3")).toMatchObject({ size: "A3 portrait", pages: [{ height: 1500 }] });
   });

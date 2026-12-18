@@ -152,15 +152,6 @@ class Rect:
     width: float
     height: float
 
-    def contains(self, other: Rect) -> bool:
-        """Whether ``other`` lies wholly inside this rectangle."""
-        return (
-            self.x <= other.x
-            and self.y <= other.y
-            and other.x + other.width <= self.x + self.width
-            and other.y + other.height <= self.y + self.height
-        )
-
 
 @dataclass(frozen=True)
 class Box:

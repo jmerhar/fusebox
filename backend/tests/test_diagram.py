@@ -25,6 +25,7 @@ from fusebox.diagram import (
     LABEL_LINE,
     LABEL_OFFSET,
     MARGIN,
+    PAD,
     STACK,
     TOP,
     Diagram,
@@ -71,6 +72,16 @@ def overlap(a: Rect, b: Rect) -> bool:
         and b.x < a.x + a.width
         and a.y < b.y + b.height
         and b.y < a.y + a.height
+    )
+
+
+def contains(outer: Rect, inner: Rect) -> bool:
+    """Whether ``inner`` lies wholly inside ``outer``."""
+    return (
+        outer.x <= inner.x
+        and outer.y <= inner.y
+        and inner.x + inner.width <= outer.x + outer.width
+        and inner.y + inner.height <= outer.y + outer.height
     )
 
 
@@ -132,11 +143,11 @@ def problems(topology: Topology, diagram: Diagram) -> list[str]:
     for ref, rect in drawn.items():
         if (rect.y - TOP) % STACK:
             found.append(f"{ref} is off the grid every box's top lies on")
-        shaded = any(region.rect.contains(rect) for region in diagram.regions)
+        shaded = any(contains(region.rect, rect) for region in diagram.regions)
         if shaded != topology.backed_up(ref):
             found.append(f"{ref} is {'' if shaded else 'not '}shaded")
         if any(
-            overlap(region.rect, rect) and not region.rect.contains(rect)
+            overlap(region.rect, rect) and not contains(region.rect, rect)
             for region in diagram.regions
         ):
             found.append(f"{ref} is half shaded")
@@ -337,7 +348,7 @@ class TestTheFarmhouse:
         shaded = {
             box.ref
             for box in diagram.boxes
-            if any(r.rect.contains(box.rect) for r in diagram.regions)
+            if any(contains(r.rect, box.rect) for r in diagram.regions)
         }
         upstream = {e[name] for name in ("grid", "meter", "main", "spd", "backup")}
         assert shaded == set(boxes(diagram)) - upstream
@@ -645,7 +656,47 @@ class TestPlacement:
         assert order == [node(backup), node(switch), dev(left), dev(right)]
 
 
+class TestTheShading:
+    def test_a_region_over_what_hangs_below_and_one_over_the_units_own_sources(self) -> None:
+        s = Installation()
+        row = s.row(s.panel())
+        unit = s.node("backup_unit", supply_node_id=s.node("grid"))
+        own = s.node("battery", name="Own", supply_node_id=unit)
+        main = s.device(row, 0, "isolator", supply_node_id=unit)
+        circuit = s.device(row, 1, "breaker", supply_device_id=main)
+        deeper = s.node("battery", name="Deeper", supply_device_id=main)
+        t = s.topology()
+        diagram = layout(t)
+        drawn = boxes(diagram)
+
+        def padded(*refs: Ref) -> Rect:
+            """The rectangle around these boxes, ``PAD`` further out on every side."""
+            rects = [drawn[ref] for ref in refs]
+            left, top = min(r.x for r in rects), min(r.y for r in rects)
+            right = max(r.x + r.width for r in rects)
+            bottom = max(r.y + r.height for r in rects)
+            return Rect(left - PAD, top - PAD, right - left + 2 * PAD, bottom - top + 2 * PAD)
+
+        placed = {box.ref: box.placement for box in diagram.boxes}
+        assert placed[node(own)] == placed[node(deeper)] == "beside"
+        # A source beside something behind the unit is shaded with what hangs below it, not
+        # with the sources connected into the unit itself.
+        assert [(r.backup_unit, r.rect) for r in diagram.regions] == [
+            (unit, padded(dev(main), dev(circuit), node(deeper))),
+            (unit, padded(node(own))),
+        ]
+        assert problems(t, diagram) == []
+
+
 class TestTheGraphsShape:
+    def test_children_list_nodes_by_id_whatever_order_they_come_in(self) -> None:
+        s = Installation()
+        grid = s.node("grid")
+        first, second, third = (s.node("switch", supply_node_id=grid) for _ in range(3))
+        s.nodes.reverse()
+
+        assert s.topology().children(node(grid)) == [node(first), node(second), node(third)]
+
     def test_children_are_devices_in_rail_order_then_nodes(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
 

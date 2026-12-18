@@ -21,13 +21,15 @@ const supplyNode = (fields: Partial<SupplyNode> & Pick<SupplyNode, "id" | "kind"
 
 /**
  * Grid → backup unit (a battery beside it) → RCD 1 in the Hall, fed by cable with L1 and L3
- * crossed → two circuits hung under it; and a breaker and a generator connected to nothing.
+ * crossed → two circuits hung under it, Kitchen printed L1 and so on L3; and a breaker and a
+ * generator connected to nothing. Its derived values and `DIAGRAM` are what the API answers for
+ * it: `fixtures/sample-site.json`, which test_fixtures.py checks against the backend.
  */
 export const DIAGRAM_SITE: SiteDetail = {
   ...SITE_DETAIL,
   devices: [
-    { ...SITE_DETAIL.devices[0]!, supply_node_id: 31, supply_phase_map: { L1: "L3", L2: "L2", L3: "L1" }, sensitivity_ma: 30, rcd_type: "A", backed_up: true, second_source: true },
-    { ...SITE_DETAIL.devices[1]!, supply_device_id: 20, backed_up: true, second_source: true },
+    { ...SITE_DETAIL.devices[0]!, poles: 4, supply_node_id: 31, supply_phase_map: { L1: "L3", L2: "L2", L3: "L1" }, sensitivity_ma: 30, rcd_type: "A", backed_up: true, second_source: true, printed_phase: "3-phase" },
+    { ...SITE_DETAIL.devices[1]!, phase: "L1", supply_device_id: 20, backed_up: true, second_source: true, printed_phase: "L1", site_phase: "L3" },
     { ...SITE_DETAIL.devices[2]!, span: 1, poles: 1, details: "", printed_phase: null, site_phase: null, supply_device_id: 20, backed_up: true, second_source: true },
     device({ id: 23, row_id: 11, position: 0, kind: "breaker", name: "Spare", number: "3", display_label: "3" }),
   ],

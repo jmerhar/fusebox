@@ -90,7 +90,8 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/diagram.ts the diagram's words, text fitting, symbols, and how it splits into pages
   src/lib/pan.ts   dragging a scrolled view around, or moving it with the arrow keys
   src/testing.ts   a stand-in API answering by method and path, and a sample site
-  src/diagram-testing.ts  a sample site with supply links and its laid-out diagram
+  src/diagram-testing.ts  a sample site with supply links and its laid-out diagram, which a
+                   test holds to the backend's answer in fixtures/sample-site.json
   src/fixtures/    the API's answers for made-up sites, written by `make fixtures` and checked
                    against the backend by test_fixtures.py
   openapi.json     the API's schema, committed so `make contract` can prove it current
