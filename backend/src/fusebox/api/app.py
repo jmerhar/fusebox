@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from jigkit.logging import configure_logging
 from jigkit.web import (
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in (sites, panels, devices, templates, exchange):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
     app.add_exception_handler(Invalid, refuse_invalid)
+    app.add_exception_handler(RequestValidationError, refuse_unvalidated)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
     # SameSite=Lax session cookie this is the second of two locks against cross-site writes.
     install_write_guard(
@@ -84,6 +86,23 @@ async def check_database(request: Request) -> None:
     """Run a trivial query, raising if the database cannot answer."""
     async with request.app.state.services.engine.connect() as connection:
         await connection.execute(text("SELECT 1"))
+
+
+#: What FastAPI puts in a validation error that is left out of the answer: the input, which may
+#: hold what JSON cannot carry (NaN) or nest too deep to encode, and the rule's context, which may
+#: hold an exception.
+UNANSWERED = frozenset({"input", "ctx"})
+
+
+async def refuse_unvalidated(_request: Request, failure: Exception) -> JSONResponse:
+    """Answer a request FastAPI could not validate as it does, 422 with a ``detail`` list of
+    each error's type, location and message, without what ``UNANSWERED`` names."""
+    assert isinstance(failure, RequestValidationError)
+    errors = [
+        {key: value for key, value in error.items() if key not in UNANSWERED}
+        for error in failure.errors()
+    ]
+    return JSONResponse({"detail": errors}, status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:

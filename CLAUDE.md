@@ -24,8 +24,8 @@ backend/src/fusebox/
   history.py       snapshot(), Recorder (one batch of changes per request) and undo()
   api/
     app.py         create_app: the account routers, the site routers behind the session
-                   dependency, the Invalid handler, and jigkit's health route, write guard,
-                   security headers and SPA serving
+                   dependency, the Invalid and request validation handlers, and jigkit's health
+                   route, write guard, security headers and SPA serving
     deps.py        Services (built once per process), the request dependencies, get_or_404
     schemas.py     every request and response model; the interface's types come from these.
                    SiteFields, PanelFields, RowFields, DeviceFields and NodeFields are a record's
@@ -139,7 +139,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   `too_many_devices`, `too_many_nodes`; and for an import, `duplicate_key`, `unknown_key` and
   `prototype_unreadable`. An `Invalid` raised with
   `at` answers it beside `detail`: where in the body the rule is broken, a path like FastAPI's
-  `loc` without its leading `"body"`.
+  `loc` without its leading `"body"`. A request FastAPI cannot validate gets its usual 422, a
+  `detail` list of errors, each without its `input` and `ctx`, which may hold NaN, an exception
+  or nesting too deep to encode.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
   codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
   `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails
