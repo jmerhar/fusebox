@@ -110,8 +110,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   and its history. It also keeps the printer nudge and the isolation instructions its owner
   writes, which the warning stickers and the door map print as written; the app never makes up a
   safety procedure. A site made or imported without a default sticker template takes the one
-  with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists), and the
-  print view falls back to the same for a site that has none.
+  with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists, and the
+  lowest left when it is deleted while being taken), and the print view falls back to the same
+  for a site that has none.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a

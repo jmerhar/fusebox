@@ -2,6 +2,9 @@
 
 from conftest import L7168
 from helpers import Builder, ok, refused
+from sqlalchemy import text
+
+from fusebox.api import editing
 
 #: A sheet of four labels with margins and gaps that fill the page exactly.
 FOUR_UP = {
@@ -53,6 +56,22 @@ async def test_a_new_site_takes_the_first_template_unless_it_names_one(client, u
     assert (await made())["default_template_id"] == four_up["id"]
     await ok(client.delete(f"/api/templates/{four_up['id']}"), 204)
     assert (await made())["default_template_id"] is None
+
+
+async def test_the_first_template_deleted_before_it_is_taken_gives_way_to_the_next(
+    client, user, monkeypatch
+) -> None:
+    second = await ok(client.post("/api/templates", json=FOUR_UP), 201)
+    locking = editing.lock_template
+
+    async def deleted_first(db, template_id: int):
+        """Lock the template, after another request deleted the first since it was read."""
+        await db.execute(text("DELETE FROM sticker_template WHERE id = 1"))
+        return await locking(db, template_id)
+
+    monkeypatch.setattr(editing, "lock_template", deleted_first)
+    site = await ok(client.post("/api/sites", json={"name": "Barn"}), 201)
+    assert site["default_template_id"] == second["id"]
 
 
 async def test_the_labels_must_fit_on_the_page(client, user) -> None:

@@ -55,13 +55,16 @@ async def lock_template(db: AsyncSession, template_id: int) -> StickerTemplate |
 
 async def first_template(db: AsyncSession) -> int | None:
     """The template a new site takes when it names none, made or imported: the one with the
-    lowest id, the seeded Avery L7168 while it exists. It is read under the write lock
-    (``lock_template``), so it cannot be deleted before the site is written; None when there is
-    no template, or the first was deleted since it was read."""
-    first = await db.scalar(select(func.min(StickerTemplate.id)))
-    if first is None or await lock_template(db, first) is None:
-        return None
-    return first
+    lowest id, the seeded Avery L7168 while it exists; None when there is no template.
+
+    It is taken under the write lock (``lock_template``), so it cannot be deleted before the
+    site is written. One deleted between reading it and taking the lock gives way to the
+    lowest id left, read again under the lock.
+    """
+    while (first := await db.scalar(select(func.min(StickerTemplate.id)))) is not None:
+        if await lock_template(db, first) is not None:
+            return first
+    return None
 
 
 def check_revision(site: Site, revision: int) -> None:
