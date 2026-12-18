@@ -7,7 +7,7 @@ name = "fusebox"
 version = "0.1.0.dev0"
 description = "Document an electrical installation's distribution boards and print their labels and circuit map"
 requires-python = ">=3.14"
-license = "MIT"
+license = "GPL-3.0-or-later"
 dependencies = [
     # Settings, database, migrations, logging, logins, passkeys and the web
     # building blocks. Pinned exactly; Dependabot proposes each new release.

@@ -39,4 +39,4 @@ make dev        # the stack with hot reload: the API on :8000, the interface on 
 
 ## License
 
-MIT
+[GPL-3.0-or-later](LICENSE)

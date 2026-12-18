@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0-dev.0",
   "description": "Fusebox's interface: a thin client of its API",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",
