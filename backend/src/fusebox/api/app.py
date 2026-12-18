@@ -16,6 +16,7 @@ from jigkit.web import (
     mount_spa,
 )
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -96,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Invalid, refuse_invalid)
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)
     app.add_exception_handler(StarletteHTTPException, refuse_unreadable)
+    app.add_exception_handler(OperationalError, refuse_busy)
     # Inside the headers' middleware, so its refusals carry them too.
     app.add_middleware(BodyLimit, default=MAX_BODY_BYTES, limits=BODY_LIMITS)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
@@ -143,6 +145,20 @@ async def refuse_unreadable(request: Request, failure: Exception) -> Response:
     if failure.status_code == status.HTTP_400_BAD_REQUEST and failure.detail == UNREADABLE_BODY:
         failure = HTTPException(status.HTTP_400_BAD_REQUEST, "unreadable_body")
     return await http_exception_handler(request, failure)
+
+
+#: What SQLite says when a write waited for its lock longer than its busy timeout.
+LOCKED = "database is locked"
+
+
+async def refuse_busy(request: Request, failure: Exception) -> Response:
+    """Answer a write that waited too long for the database with 503 ``database_busy``, which
+    the person can try again; any other database failure is the server's error."""
+    assert isinstance(failure, OperationalError)
+    if LOCKED not in str(failure.orig):
+        raise failure
+    busy = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database_busy")
+    return await http_exception_handler(request, busy)
 
 
 async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:

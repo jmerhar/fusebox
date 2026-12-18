@@ -5,7 +5,7 @@ from sqlalchemy import exists, select
 
 from ...models import Site, StickerTemplate
 from ...validation import check_template
-from ..deps import DbDep, PathId, SessionFirst, get_or_404
+from ..deps import DbDep, PathId, SessionFirst, get_or_404, take_turn
 from ..editing import apply, lock_template, not_found
 from ..schemas import TemplateIn, TemplateOut
 
@@ -24,6 +24,7 @@ async def list_templates(db: DbDep) -> list[TemplateOut]:
 async def create_template(body: TemplateIn, db: DbDep) -> TemplateOut:
     """Add a sheet by its dimensions."""
     check_template(body)
+    await take_turn(db)
     template = StickerTemplate()
     apply(template, body)
     db.add(template)
@@ -34,6 +35,7 @@ async def create_template(body: TemplateIn, db: DbDep) -> TemplateOut:
 @router.put("/{template_id}")
 async def update_template(template_id: PathId, body: TemplateIn, db: DbDep) -> TemplateOut:
     """Change a template."""
+    await take_turn(db)
     template = await get_or_404(db, StickerTemplate, template_id)
     check_template(body)
     apply(template, body)

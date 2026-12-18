@@ -3,7 +3,8 @@ deleting.
 
 Writes to one site run one at a time. A write's first statement takes SQLite's write lock
 (``lock``), before it reads anything it checks, so it validates against the state it commits
-on: a second write to any site waits for the first to commit, then reads what that left. A
+on: a second write to any site waits for the first to commit, then reads what that left. It
+waits in the process, for its turn (``deps.take_turn``), which ``lock`` takes first. A
 write also carries the site's revision as its client read it, compared under the lock, so a
 client working from an outdated copy is refused instead of overwriting what it has not seen.
 """
@@ -19,6 +20,7 @@ from ..history import Recorder, snapshot
 from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate
 from ..state import SiteState, load_site
 from ..validation import Invalid
+from .deps import take_turn
 
 
 def not_found() -> HTTPException:
@@ -32,6 +34,7 @@ async def lock(db: AsyncSession, site_id: int) -> Site:
     The statement changes nothing, and is a write only so that SQLite takes its lock: any other
     write waits here until this transaction ends. 404 when the site is not there.
     """
+    await take_turn(db)
     taken = await db.execute(text("UPDATE site SET id = id WHERE id = :id"), {"id": site_id})
     if taken.rowcount == 0:  # type: ignore[attr-defined]
         raise not_found()
@@ -46,6 +49,7 @@ async def lock_template(db: AsyncSession, template_id: int) -> StickerTemplate |
     default, or the template's deletion checking no site has it) reads it under the lock: the
     template cannot be deleted between the check and the write that relies on it.
     """
+    await take_turn(db)
     statement = text("UPDATE sticker_template SET id = id WHERE id = :id")
     taken = await db.execute(statement, {"id": template_id})
     if taken.rowcount == 0:  # type: ignore[attr-defined]

@@ -35,6 +35,9 @@ class Services:
     setup_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     #: Holds the password checks to a few at once.
     password_checks: CapacityLimiter = field(default_factory=password_limiter)
+    #: Held by the request whose turn it is to write (``take_turn``), from its first write to
+    #: the end of its transaction.
+    write_turn: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 def build_services(settings: Settings) -> Services:
@@ -53,10 +56,50 @@ def get_services(request: Request) -> Services:
     return request.app.state.services
 
 
+class Turn:
+    """A request's turn at writing: taken at its first write (``take_turn``), and given up once
+    its transaction has ended."""
+
+    def __init__(self, lock: asyncio.Lock) -> None:
+        self.lock = lock
+        self.held = False
+
+    async def take(self) -> None:
+        """Wait for the turn, unless it is already this request's."""
+        if not self.held:
+            await self.lock.acquire()
+            self.held = True
+
+    def give_up(self) -> None:
+        """Let the next request write, if this one had the turn."""
+        if self.held:
+            self.lock.release()
+            self.held = False
+
+
+#: Where a request's session keeps its ``Turn``.
+TURN = "fusebox.turn"
+
+
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
-    """A session for one request, committed when the handler succeeds and rolled back if not."""
-    async with session_scope(get_services(request).sessionmaker) as session:
-        yield session
+    """A session for one request, committed when the handler succeeds and rolled back if not;
+    its turn at writing, if it took one, is given up after that."""
+    turn = Turn(get_services(request).write_turn)
+    try:
+        async with session_scope(get_services(request).sessionmaker) as session:
+            session.info[TURN] = turn
+            yield session
+    finally:
+        turn.give_up()
+
+
+async def take_turn(db: AsyncSession) -> None:
+    """Wait for this request's turn at writing, before it takes the database's write lock.
+
+    Writes then queue in the process, each starting when the one before has committed, rather
+    than waiting on SQLite's lock, which gives up after a few seconds and fails the request.
+    """
+    await db.info[TURN].take()
 
 
 ServicesDep = Annotated[Services, Depends(get_services)]

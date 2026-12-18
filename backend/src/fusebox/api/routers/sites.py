@@ -7,7 +7,7 @@ from ...history import NothingToUndo, Recorder, snapshot, undo
 from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
-from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep, get_or_404
+from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep, get_or_404, take_turn
 from ..editing import apply, check_revision, first_template, load, lock, lock_template
 from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
@@ -39,6 +39,7 @@ async def list_sites(db: DbDep) -> list[SiteOut]:
 async def create_site(body: SiteIn, user: UserDep, db: DbDep) -> SiteOut:
     """Add a site, with nothing in it yet, and the first template as its default when it names
     none."""
+    await take_turn(db)
     await _check(db, body)
     if body.default_template_id is None:
         body = body.model_copy(update={"default_template_id": await first_template(db)})
@@ -79,6 +80,7 @@ async def update_site(site_id: PathId, body: SiteUpdate, user: UserDep, db: DbDe
 @router.delete("/sites/{site_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_site(site_id: PathId, db: DbDep) -> None:
     """Delete a site with everything in it and its history. This cannot be undone."""
+    await take_turn(db)
     await db.delete(await get_or_404(db, Site, site_id))
 
 

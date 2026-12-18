@@ -12,15 +12,20 @@ writes that take the lock first wait for it instead, and the hold only costs the
 
 import asyncio
 import contextvars
+import sqlite3
 from collections.abc import Callable
 from contextlib import suppress
 
+import httpx
+import jigkit.db
 import pytest
 from helpers import Builder, ok, refused
+from sqlalchemy.exc import OperationalError
 from test_layout import put_device
 
 from fusebox import history
 from fusebox.api import editing, exchange
+from fusebox.api.app import refuse_busy
 from fusebox.api.routers import sites, templates
 
 #: How long a held write waits for the others to catch up, in seconds.
@@ -327,3 +332,49 @@ async def test_the_first_template_deleted_while_an_import_takes_it(client, user,
     left = {t["id"] for t in await ok(client.get("/api/templates"))}
     defaults = {s["default_template_id"] for s in await ok(client.get("/api/sites"))}
     assert defaults - {None} <= left
+
+
+class TestTurns:
+    """Writes take turns in the process, each waiting for the one before to commit however long
+    it takes; a write that does not, and waits on the database longer than SQLite will, is
+    answered 503 ``database_busy``."""
+
+    @pytest.fixture(autouse=True)
+    def impatient(self, monkeypatch) -> None:
+        """SQLite gives up on a lock after 50 ms, well inside a held write."""
+        monkeypatch.setattr(jigkit.db, "SQLITE_BUSY_TIMEOUT_MS", 50)
+
+    async def test_writes_to_two_sites_wait_their_turn(self, client, user, hold) -> None:
+        first, second = await Builder.new(client, "A"), await Builder.new(client, "B")
+        reads = [await first.at(), await second.at()]
+        hold(editing, "load_site", 2)
+        responses = await asyncio.gather(
+            *(
+                client.post(f"/api/sites/{site.site_id}/panels", json={"name": "P"}, params=read)
+                for site, read in zip((first, second), reads, strict=True)
+            )
+        )
+        assert [response.status_code for response in responses] == [201, 201]
+
+    async def test_a_write_that_waits_too_long_is_refused_with_a_code(
+        self, client, user, hold
+    ) -> None:
+        site = await Builder.new(client)
+        read = await site.at()
+        hold(editing, "load_site", 2)
+
+        async def rename() -> httpx.Response:
+            await asyncio.sleep(HOLD / 3)
+            return await client.put("/api/account", json={"name": "Bea"})
+
+        _, renamed = await asyncio.gather(
+            client.post(f"/api/sites/{site.site_id}/panels", json={"name": "P"}, params=read),
+            rename(),
+        )
+        assert (renamed.status_code, renamed.json()) == (503, {"detail": "database_busy"})
+
+
+async def test_any_other_database_failure_is_the_servers_error() -> None:
+    failure = OperationalError("SELECT 1", None, sqlite3.OperationalError("disk I/O error"))
+    with pytest.raises(OperationalError):
+        await refuse_busy(None, failure)  # type: ignore[arg-type]
