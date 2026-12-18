@@ -1,9 +1,10 @@
 <!--
   @component
-  A site's wiring diagram page: the diagram on screen, scrolled or dragged around and zoomed,
-  with its legend and the elements not connected to a grid connection; and, for the browser's
-  print view, the same diagram on A4 or A3 pages, split between boxes when it does not fit one
-  page at a readable size.
+  A site's wiring diagram page: the diagram on screen, scrolled, dragged or moved with the arrow
+  keys and zoomed, or as a text version of the supply tree, with its legend, a warning when the
+  site has a power source, and the elements not connected to a grid connection; and, while the
+  browser prints, the same diagram on A4 or A3 pages, split between boxes when it does not fit
+  one page at a readable size.
 -->
 <script lang="ts">
   import { flushSync, onMount } from "svelte";
