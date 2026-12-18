@@ -3,6 +3,7 @@
 import ipaddress
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app, value=WRITE_HEADER_VALUE, public_url=settings.public_url, prefix=API_PREFIX
     )
     install_security_headers(app)
+    app.add_middleware(HeadAsGet)
     app.include_router(manifest_router(WORDS, background_color=BACKGROUND, theme_color=THEME))
     mount_spa(app, settings.static_dir, api_prefix=API_PREFIX)
     return app
@@ -144,11 +146,18 @@ UNREADABLE_BODY = "There was an error parsing the body"
 
 
 async def refuse_unreadable(request: Request, failure: Exception) -> Response:
-    """Answer an HTTP error as FastAPI does, but a body FastAPI could not read with the code
-    ``unreadable_body`` in place of its sentence, so the interface can explain it."""
+    """Answer an HTTP error as FastAPI does, but with a code in place of the sentence of a body
+    FastAPI could not read (``unreadable_body``), a path no route has (``not_found``) and a
+    method the route does not take (``method_not_allowed``), so the interface can explain
+    them."""
     assert isinstance(failure, StarletteHTTPException)
-    if failure.status_code == status.HTTP_400_BAD_REQUEST and failure.detail == UNREADABLE_BODY:
+    code, headers = failure.status_code, failure.headers
+    if code == status.HTTP_400_BAD_REQUEST and failure.detail == UNREADABLE_BODY:
         failure = HTTPException(status.HTTP_400_BAD_REQUEST, "unreadable_body")
+    elif code == status.HTTP_404_NOT_FOUND and failure.detail == HTTPStatus(code).phrase:
+        failure = HTTPException(status.HTTP_404_NOT_FOUND, "not_found", headers=headers)
+    elif code == status.HTTP_405_METHOD_NOT_ALLOWED:
+        failure = HTTPException(status.HTTP_405_METHOD_NOT_ALLOWED, "method_not_allowed", headers)
     return await http_exception_handler(request, failure)
 
 
@@ -260,3 +269,24 @@ def is_loopback(host: str) -> bool:
         return name == "localhost" or ipaddress.ip_address(name).is_loopback
     except ValueError:
         return False
+
+
+class HeadAsGet:
+    """Answer HEAD as GET, without the body: the same status and headers, Content-Length
+    included, so a monitor or a link checker can ask whether a page is there."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass a HEAD request on as GET, dropping what the answer's body holds."""
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_without_body(message: Message) -> None:
+            if message["type"] == "http.response.body":
+                message = {**message, "body": b""}
+            await send(message)
+
+        await self.app({**scope, "method": "GET"}, receive, send_without_body)

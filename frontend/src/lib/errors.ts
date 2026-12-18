@@ -31,6 +31,7 @@ const BY_CODE: Record<string, string> = {
   passkey_expired: "That took too long; try again.",
   passkey_exists: "This device already has a passkey here.",
   not_found: "That is no longer here.",
+  method_not_allowed: "The app does not take that request; reload the page.",
   site_changed: "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
   nothing_to_undo: "There is nothing left to undo.",
   template_in_use: "A site uses this sticker template; give it another one first.",

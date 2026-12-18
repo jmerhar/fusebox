@@ -11,7 +11,7 @@ from helpers import Builder
 from jigkit.web import WRITE_HEADER
 from pydantic import BaseModel
 
-from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, HostCheck, create_app
+from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, HeadAsGet, HostCheck, create_app
 from fusebox.api.document import FORMAT, MAX_IMPORT_BYTES, VERSION, PrototypeIn
 from fusebox.api.prototype import max_length
 from fusebox.api.schemas import (
@@ -344,3 +344,40 @@ class TestThePublicHost:
             origin = {"origin": self.PUBLIC}
             response = await browser.post("/api/auth/login", json=login, headers=origin)
             assert response.status_code == 403
+
+
+async def test_a_route_or_method_that_is_not_there_is_refused_with_a_code(client) -> None:
+    response = await client.get("/api/nothing-here")
+    assert (response.status_code, response.json()) == (404, {"detail": "not_found"})
+    response = await client.patch("/api/sites")
+    assert (response.status_code, response.json()) == (405, {"detail": "method_not_allowed"})
+    assert "GET" in response.headers["allow"]
+
+
+async def test_head_is_answered_as_get_without_the_body(data_dir: Path) -> None:
+    web = data_dir / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<html>Fusebox</html>")
+    app = create_app(Settings(data_dir=data_dir, static_dir=web))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url=BASE_URL) as browser:
+        for path in ("/", "/sites/1"):
+            got, head = await browser.get(path), await browser.head(path)
+            assert (head.status_code, head.content) == (200, b""), path
+            assert head.headers["content-length"] == got.headers["content-length"], path
+
+
+async def test_head_drops_the_body_the_answer_to_get_holds() -> None:
+    seen, sent = [], []
+
+    async def app(scope, receive, send) -> None:
+        seen.append(scope["method"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"page", "more_body": False})
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    await HeadAsGet(app)({"type": "http", "method": "HEAD"}, None, send)
+    assert seen == ["GET"]
+    assert sent[1] == {"type": "http.response.body", "body": b"", "more_body": False}
