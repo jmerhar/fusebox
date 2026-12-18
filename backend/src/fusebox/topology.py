@@ -107,6 +107,8 @@ class Topology:
         self._upstream: dict[Ref, list[Ref]] = {}
         self._order: list[DeviceLike] | None = None
         self._numbers: dict[int, str | None] | None = None
+        self._entries: set[Ref] = set()
+        self._back_feed: set[Ref] | None = None
 
     def item(self, ref: Ref) -> Supplied:
         """The device or node ``ref`` names."""
@@ -249,14 +251,25 @@ class Topology:
         )
 
     def second_source(self, ref: Ref) -> bool:
-        """Whether a power source (an inverter, a battery…) is connected into ``ref`` or into
-        anything in its upstream chain, so it can be live with its supply switched off."""
-        entries = {
-            entry
-            for node in self.nodes.values()
-            if node.kind in SOURCE_KINDS and (entry := self.parent(("node", node.id))) is not None
-        }
-        return any(element in entries for element in [ref, *self.upstream(ref)])
+        """Whether ``ref`` can be live from a power source (an inverter, a battery…) with its
+        supply switched off.
+
+        That is so when a source is connected into ``ref`` or anything in its upstream chain,
+        and when ``ref`` lies on a source's path back towards the grid: its connection point
+        and everything upstream of that, through any backup unit, which exports through the
+        main switch while the grid is on.
+        """
+        if self._back_feed is None:
+            self._entries = set()
+            self._back_feed = set()
+            for node in self.nodes.values():
+                entry = self.parent(("node", node.id)) if node.kind in SOURCE_KINDS else None
+                if entry is not None:
+                    self._entries.add(entry)
+                    self._back_feed.update([entry, *self.upstream(entry)])
+        return ref in self._back_feed or any(
+            element in self._entries for element in self.upstream(ref)
+        )
 
     def needs_warning(self, panel_id: int) -> bool:
         """Whether a panel needs the second-power-source warning: any device in it has one."""

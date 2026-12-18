@@ -43,8 +43,12 @@ by" as free text, and data kept in a file and the browser's storage.
   described, not only the panels.
 - **Power sources and backup units:** nodes that generate or store (an inverter,
   microinverters, a battery, a generator) are connected into the graph where they feed in, and
-  everything downstream of a backup unit is backed up. Every panel with a second power source
-  behind it gets the warning sticker and a line on the door map without being told.
+  everything downstream of a backup unit is backed up. A source also feeds back towards the
+  grid through everything between its connection point and the grid connection, backup units
+  included, so that path has a second power source behind it as much as what is downstream.
+  Every panel with a second power source behind it gets the warning sticker and a line on the
+  door map without being told (NEN 1010 and IEC 60364-7-712 want it at the origin and at every
+  board on the way).
 - **Numbering:** each panel numbers its circuits (breakers and RCBOs) on its own, either in
   order along its rails or by module position, which is how many enclosures and installers'
   tables number them. RCDs are numbered apart (RCD 1, 2…), and switches, meters and surge

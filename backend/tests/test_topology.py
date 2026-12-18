@@ -279,11 +279,15 @@ class TestTheFarmhouse:
         for ident in (f.house, f.kitchen, f.annex_main, f.studio):
             assert t.second_source(dev(ident)), ident
         assert t.second_source(node(f.backup))
-        for ident in (f.main, f.spd):
-            assert not t.second_source(dev(ident)), ident
-        assert not t.second_source(node(f.meter))
+        # The sources feed back towards the grid through the backup unit, which does not cut
+        # that path: the main switch, the meter and the grid connection have them behind them.
+        assert t.second_source(dev(f.main))
+        assert t.second_source(node(f.meter))
+        assert t.second_source(node(f.grid))
+        # The surge protector hangs off the main switch, on neither side of the path.
+        assert not t.second_source(dev(f.spd))
         assert (t.needs_warning(f.hall), t.needs_warning(f.utility), t.needs_warning(f.annex)) == (
-            False,
+            True,
             True,
             True,
         )
@@ -320,6 +324,30 @@ class TestTheFarmhouse:
             "RCD 2",
             "Main switch",
         ]
+
+
+def test_a_source_in_a_sub_panel_feeds_back_through_every_board_to_the_grid() -> None:
+    s = Installation()
+    main, garage = s.panel(), s.panel()
+    main_row, garage_row = s.row(main), s.row(garage)
+    grid = s.node("grid")
+    switch = s.device(main_row, 0, "isolator", span=2, supply_node_id=grid)
+    rcd = s.device(main_row, 2, "rcd", span=2, supply_device_id=switch)
+    sibling = s.device(main_row, 4, "breaker", supply_device_id=rcd)
+    feed = s.device(main_row, 5, "breaker", supply_device_id=rcd)
+    garage_main = s.device(garage_row, 0, "isolator", span=2, supply_device_id=feed)
+    pv = s.device(garage_row, 2, "breaker", supply_device_id=garage_main)
+    generator = s.node("generator")
+    s.node("inverter", supply_device_id=pv)
+    t = s.topology()
+
+    for ident in (pv, garage_main, feed, rcd, switch):
+        assert t.second_source(dev(ident)), ident
+    assert t.second_source(node(grid))
+    # A circuit beside the path, with no source behind it, and a source connected into nothing.
+    assert not t.second_source(dev(sibling))
+    assert not t.second_source(node(generator))
+    assert (t.needs_warning(main), t.needs_warning(garage)) == (True, True)
 
 
 class TestTheChain:

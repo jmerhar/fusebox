@@ -76,8 +76,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   order in the site, else `OWN_COLOUR` for an RCBO); what an RCD protects; the printed phase
   (its own, else a single-phase supply device's, carried back through the link's map); the
   site phase (through every map on the way up); backed up (a backup unit upstream); second
-  source (a source connected into its chain, itself included); a panel's warning; and the
-  numbering. If the interface or a new endpoint needs one of these, it asks the topology.
+  source (a source connected into its chain, itself included, or itself on a source's path back
+  to the grid: the connection point and everything upstream of it, through backup units); a
+  panel's warning; and the numbering. If the interface or a new endpoint needs one of these,
+  it asks the topology.
 
 ## Things worth knowing before changing anything
 
