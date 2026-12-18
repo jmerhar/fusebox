@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { errorMessage } from "./errors";
+import { MAX_DEVICES, MAX_NODES, errorMessage } from "./errors";
 
 describe("errorMessage", () => {
   it("explains the API's codes, and says when it cannot be reached", () => {
@@ -16,12 +16,18 @@ describe("errorMessage", () => {
       "template_not_found", "template_does_not_fit", "bad_phase_names", "bad_phase", "bad_phase_map",
       "supply_both", "supply_other_site", "supply_cycle", "row_other_site", "device_overlap",
       "device_outside_row", "field_not_for_kind", "too_many_devices", "too_many_nodes", "duplicate_key",
-      "unknown_key", "prototype_unreadable", "invalid",
+      "unknown_key", "prototype_unreadable", "invalid", "unreadable_body",
     ];
     for (const code of codes) {
       expect(errorMessage(new ApiError(422, code)), code).not.toMatch(/^Something went wrong/);
     }
     expect(errorMessage(new ApiError(422, "supply_cycle"))).toBe("That supply would end up feeding itself.");
+  });
+
+  it("names the limits of a site as the backend sets them", () => {
+    expect(errorMessage(new ApiError(422, "too_many_devices"))).toBe("A site holds at most 2000 devices.");
+    expect(errorMessage(new ApiError(422, "too_many_nodes"))).toBe(`A site holds at most ${MAX_NODES} pieces of supply equipment.`);
+    expect(MAX_DEVICES).toBe(2000);
   });
 
   it("passes on anything else", () => {

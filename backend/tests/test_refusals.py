@@ -1,9 +1,12 @@
-"""Every refusal code the API can answer with has a sentence in the interface's errors.ts."""
+"""Every refusal code the API can answer with has a sentence in the interface's errors.ts, and
+the limits its sentences name are the backend's."""
 
 import re
 from pathlib import Path
 
 from jigkit.refusals import NOT_AUTHENTICATED
+
+from fusebox import validation
 
 #: The backend's source, and the interface's table of sentences.
 SOURCE = Path(__file__).parents[1] / "src" / "fusebox"
@@ -35,3 +38,13 @@ def test_every_refusal_code_has_a_sentence() -> None:
     # The scan finds the codes of every kind of refusal, so a broken pattern cannot pass empty.
     assert {"supply_cycle", "not_found", "site_changed", "password_too_short"} <= raised
     assert sorted((raised | FROM_JIGKIT) - sentence_codes()) == []
+
+
+def test_the_limits_the_sentences_name_are_the_backends() -> None:
+    text = ERRORS_TS.read_text()
+    limits = dict(re.findall(r"^export const (MAX_\w+) = (\d+);$", text, re.MULTILINE))
+    assert limits == {
+        "MAX_DEVICES": str(validation.MAX_DEVICES),
+        "MAX_NODES": str(validation.MAX_NODES),
+    }
+    assert "${MAX_DEVICES}" in text and "${MAX_NODES}" in text

@@ -27,8 +27,8 @@ backend/src/fusebox/
   history.py       snapshot(), Recorder (one batch of changes per request) and undo()
   api/
     app.py         create_app: the account routers, the site routers behind the session
-                   dependency, the Invalid and request validation handlers, and jigkit's health
-                   route, write guard, security headers and SPA serving
+                   dependency, the Invalid, request validation and unreadable body handlers, and
+                   jigkit's health route, write guard, security headers and SPA serving
     deps.py        Services (built once per process), the request dependencies, get_or_404
     schemas.py     every request and response model; the interface's types come from these.
                    SiteFields, PanelFields, RowFields, DeviceFields and NodeFields are a record's
@@ -205,9 +205,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   a switch, is refused rather than converted, while a float takes a whole number. The
   prototype's data file is read leniently (`prototype.Lenient`), as the prototype wrote it.
 - **`errors.ts` has a sentence for every refusal code the API answers with**: the `Invalid`
-  codes, every `HTTPException` code, and jigkit's (`not_authenticated`, the write guard's
-  `missing_write_header` and `foreign_origin`, the client's `invalid` for a body that fails
-  validation). `test_refusals.py` scans the backend's source and fails on a code without one.
+  codes, every `HTTPException` code (among them `unreadable_body`, FastAPI's 400 for a body it
+  cannot read at all, which `app.refuse_unreadable` answers as a code), and jigkit's
+  (`not_authenticated`, the write guard's `missing_write_header` and `foreign_origin`, the
+  client's `invalid` for a body that fails validation). `test_refusals.py` scans the backend's
+  source and fails on a code without one, and holds the site limits the sentences name
+  (`MAX_DEVICES`, `MAX_NODES` in `errors.ts`) to `validation`'s.
 - **Every change to a site goes through `history.Recorder`, in the same transaction.** A change
   holds the record's stored columns before and after (`snapshot`, without the ORM-maintained
   timestamps and the site's revision), not its derived values, so undo can put them back exactly. An update that

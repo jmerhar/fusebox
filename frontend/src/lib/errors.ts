@@ -3,6 +3,13 @@
 import { ApiError } from "./api";
 
 /**
+ * The most devices, and the most pieces of supply equipment, a site holds: the backend's
+ * `validation.MAX_DEVICES` and `MAX_NODES`, which its test_refusals.py holds these to.
+ */
+export const MAX_DEVICES = 2000;
+export const MAX_NODES = 200;
+
+/**
  * The sentence for each of the API's refusal codes; the backend's test_refusals.py checks that
  * every code it can answer with is here.
  */
@@ -36,12 +43,13 @@ const BY_CODE: Record<string, string> = {
   device_overlap: "That would overlap another device on the rail.",
   device_outside_row: "That would put a device past the end of its rail.",
   field_not_for_kind: "That kind of device does not take some of those details.",
-  too_many_devices: "A site holds at most 2000 devices.",
-  too_many_nodes: "A site holds at most 200 pieces of supply equipment.",
+  too_many_devices: `A site holds at most ${MAX_DEVICES} devices.`,
+  too_many_nodes: `A site holds at most ${MAX_NODES} pieces of supply equipment.`,
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
   prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",
   invalid: "Some of that is not valid.",
+  unreadable_body: "The app could not read what this page sent; reload the page and try again.",
 };
 
 /** A failure as a sentence: the API's code explained, an unreachable server, or the raw reason. */

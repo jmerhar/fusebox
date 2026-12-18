@@ -3,9 +3,10 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from jigkit.logging import configure_logging
 from jigkit.web import (
     health_router,
@@ -15,6 +16,7 @@ from jigkit.web import (
     mount_spa,
 )
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import __summary__, __version__
 from ..auth import WRITE_HEADER_VALUE
@@ -82,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
     app.add_exception_handler(Invalid, refuse_invalid)
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)
+    app.add_exception_handler(StarletteHTTPException, refuse_unreadable)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
     # SameSite=Lax session cookie this is the second of two locks against cross-site writes.
     install_write_guard(
@@ -114,6 +117,19 @@ async def refuse_unvalidated(_request: Request, failure: Exception) -> JSONRespo
         for error in failure.errors()
     ]
     return JSONResponse({"detail": errors}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+#: FastAPI's reason for a body it could not read at all, such as one that is not UTF-8 text.
+UNREADABLE_BODY = "There was an error parsing the body"
+
+
+async def refuse_unreadable(request: Request, failure: Exception) -> Response:
+    """Answer an HTTP error as FastAPI does, but a body FastAPI could not read with the code
+    ``unreadable_body`` in place of its sentence, so the interface can explain it."""
+    assert isinstance(failure, StarletteHTTPException)
+    if failure.status_code == status.HTTP_400_BAD_REQUEST and failure.detail == UNREADABLE_BODY:
+        failure = HTTPException(status.HTTP_400_BAD_REQUEST, "unreadable_body")
+    return await http_exception_handler(request, failure)
 
 
 async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:

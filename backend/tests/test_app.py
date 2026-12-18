@@ -115,3 +115,17 @@ class TestBodiesThatFailValidation:
         )
         assert response.status_code == 422
         assert [error["loc"] for error in response.json()["detail"]] == [["body", "x"]]
+
+
+async def test_a_body_that_cannot_be_read_is_refused_with_a_code(client, user) -> None:
+    site = await Builder.new(client)
+    headers = {"content-type": "application/json"}
+    url = f"/api/sites/{site.site_id}/panels"
+    # Not UTF-8, so not JSON text at all.
+    response = await client.post(
+        url, content=b'{"name": "\xff"}', headers=headers, params=await site.at()
+    )
+    assert (response.status_code, response.json()) == (400, {"detail": "unreadable_body"})
+    # Every other HTTP error answers as FastAPI does.
+    response = await client.post("/api/sites/99/panels", json={"name": "P"}, params={"revision": 0})
+    assert (response.status_code, response.json()) == (404, {"detail": "not_found"})
