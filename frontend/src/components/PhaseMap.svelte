@@ -19,13 +19,17 @@
      * Save the new map, as a function of the map when the change's turn comes; answers undefined
      * when it was refused, which puts the select back.
      */
-    save: (change: (current: PhaseMap) => PhaseMap) => Promise<unknown>;
+    save: (change: (current: PhaseMap) => PhaseMap) => Promise<{ supply_phase_map: PhaseMap } | undefined>;
   } = $props();
 
   /** Have the supply's phase `theirs` arrive on the fed side's `own`. */
   function choose(own: string, event: Event & { currentTarget: HTMLSelectElement }): Promise<void> {
     const theirs = event.currentTarget.value;
-    return commit(event.currentTarget, () => save((current) => assign(current, names, own, theirs)), () => supplied(map, own));
+    return commit(
+      event.currentTarget,
+      () => save((current) => assign(current, names, own, theirs)),
+      (stored) => supplied(stored ? stored.supply_phase_map : map, own),
+    );
   }
 </script>
 

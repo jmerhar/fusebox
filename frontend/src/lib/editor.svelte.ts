@@ -196,7 +196,7 @@ export class SiteEditor {
   }
 
   /** Change a panel's settings: its fields as stored when the change's turn comes, `change` on top. */
-  savePanel(panel: Panel, change: Change<Panel, PanelIn>): Promise<unknown> {
+  savePanel(panel: Panel, change: Change<Panel, PanelIn>): Promise<Panel | undefined> {
     return this.run(() => {
       const current = this.panel(panel.id) ?? panel;
       return this.api.updatePanel(panel.id, { ...panelBody(current), ...apply(change, current) }, this.revision);
@@ -231,7 +231,7 @@ export class SiteEditor {
   }
 
   /** Change a row's settings: its fields as stored when the change's turn comes, `change` on top. */
-  saveRow(row: Row, change: Change<Row, RowIn>): Promise<unknown> {
+  saveRow(row: Row, change: Change<Row, RowIn>): Promise<Row | undefined> {
     return this.run(() => {
       const current = this.row(row.id)?.row ?? row;
       return this.api.updateRow(row.id, { ...rowBody(current), ...apply(change, current) }, this.revision);
@@ -267,7 +267,7 @@ export class SiteEditor {
    * Change a device: its fields as stored when the change's turn comes, `change` on top,
    * without what its kind does not take.
    */
-  saveDevice(device: Device, change: Change<Device, DeviceIn>): Promise<unknown> {
+  saveDevice(device: Device, change: Change<Device, DeviceIn>): Promise<Device | undefined> {
     return this.run(() => {
       const current = this.device(device.id) ?? device;
       return this.api.updateDevice(device.id, forKind({ ...deviceBody(current), ...apply(change, current) }), this.revision);
@@ -287,7 +287,7 @@ export class SiteEditor {
   }
 
   /** Change supply equipment: its fields as stored when the change's turn comes, `change` on top. */
-  saveNode(node: SupplyNode, change: Change<SupplyNode, NodeIn>): Promise<unknown> {
+  saveNode(node: SupplyNode, change: Change<SupplyNode, NodeIn>): Promise<SupplyNode | undefined> {
     return this.run(() => {
       const current = this.node(node.id) ?? node;
       return this.api.updateNode(node.id, { ...nodeBody(current), ...apply(change, current) }, this.revision);

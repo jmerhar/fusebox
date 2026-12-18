@@ -50,13 +50,14 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
-                   equipment), SupplySelect.svelte ("fed from", edged in the group's colour)
-                   and PhaseMap.svelte (three selects kept a permutation by lib/phases.ts),
+                   equipment), SupplySelect.svelte ("fed from", edged in the colour of the
+                   device's own label band) and PhaseMap.svelte (three selects kept a
+                   permutation by lib/phases.ts),
                    SiteSettings.svelte and History.svelte (lib/changes.ts words each change)
   src/lib/editor.svelte.ts  SiteEditor: the site as the API last answered, the selection, and
                    every change (run() makes one and fetches the site again)
   src/lib/bodies.ts  records as PUT bodies (stored fields only) and forKind; commit.ts saves a
-                   control's value and puts it back when refused
+                   control's value, then shows it as stored, or as it was when refused
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)
@@ -181,7 +182,7 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   change on top (`bodies.ts`; a PUT replaces), and the editor then fetches the whole site, since
   a change can move derived values anywhere in it. A refused change shows the code's sentence
   and puts the control back to what the site holds once its turn and the fetch after it are
-  done (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
+  done; a saved one shows the value as the API answered it, tidied (`commit.ts`); a 404, `site_changed` or `bad_order` refetches the
   site first. Changes run one at a time (`SiteEditor.run` queues them), each building its body
   from the site as the change before left it, so two fields changed in quick succession both
   stick. A change relative to where a record stands (a move, a new supply keeping the phase

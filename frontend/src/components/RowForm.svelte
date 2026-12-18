@@ -27,7 +27,7 @@
       min="1"
       max="200"
       value={row.modules}
-      onchange={(event) => commit(event.currentTarget, () => editor.saveRow(row, { modules: Number(event.currentTarget.value) }), () => String(row.modules))}
+      onchange={(event) => commit(event.currentTarget, () => editor.saveRow(row, { modules: Number(event.currentTarget.value) }), (stored = row) => String(stored.modules))}
     />
   </label>
   <label
@@ -39,7 +39,7 @@
       step="0.5"
       value={row.label_height_mm}
       onchange={(event) =>
-        commit(event.currentTarget, () => editor.saveRow(row, { label_height_mm: Number(event.currentTarget.value) }), () => String(row.label_height_mm))}
+        commit(event.currentTarget, () => editor.saveRow(row, { label_height_mm: Number(event.currentTarget.value) }), (stored = row) => String(stored.label_height_mm))}
     />
   </label>
 </div>
@@ -47,7 +47,7 @@
   ><input
     type="checkbox"
     checked={row.print}
-    onchange={(event) => commitChecked(event.currentTarget, () => editor.saveRow(row, { print: event.currentTarget.checked }), () => row.print)}
+    onchange={(event) => commitChecked(event.currentTarget, () => editor.saveRow(row, { print: event.currentTarget.checked }), (stored = row) => stored.print)}
   /> Print its labels</label
 >
 <div class="actions">

@@ -10,7 +10,8 @@
   equipment, each device's place on its rail kept apart from what it is fed from; the values
   derived from that supply graph (the protecting RCD and label colour, the phase in the site's
   terms through crossed feeds, backup and second-source flags, numbering); sticker templates,
-  starting with Avery L7168; and every change recorded, with undo. A power source marks both
+  starting with Avery L7168, of which one a site uses cannot be deleted, even while the site is
+  being given it; and every change recorded, with undo. A power source marks both
   what it feeds and its path back to the grid as having a second power source behind it.
   Changes to one site apply one at a time, each checked against what the last one left, and a
   change made from an outdated copy of the site is refused, so two browsers cannot overwrite
@@ -35,15 +36,10 @@
   phone each circuit's cells stack.
 - Supplies: what each device or piece of supply equipment is fed from (a source: connected
   into), chosen from every device and node of the site in the inspector or the table, the
-  choice edged in the colour of the RCD protecting it; the phase map of a feed wired with its
+  choice edged in the colour of the device's own label and titled with what protects it; the phase map of a feed wired with its
   phases crossed, as three selects that always name each phase once; and the supply equipment
   listed, added, edited and removed.
 - Undo on the site page, saying what it reverted; the change history, each batch with who made
   it and when, older batches a page at a time; and the site's settings (name, phase names, what
   labels show, default sticker template), which, when someone else changed the site meanwhile,
   fetch it again and say so instead of overwriting their change.
-
-### Fixed
-
-- Deleting a sticker template while a site was being given it as its default could fail with a
-  server error; one of the two is refused instead.

@@ -93,6 +93,51 @@ describe("Change history", () => {
     expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
   });
 
+  it("lands fetches that overlap in the order they were asked for", async () => {
+    let answerFirst!: (changes: unknown) => void;
+    let asked = 0;
+    await open(() => ({
+      "GET /sites/3/changes": () => (++asked === 1 ? new Promise((resolve) => (answerFirst = resolve)) : CHANGES.slice(0, 2)),
+      "POST /sites/3/undo": [],
+    }));
+    const history = screen.getByText("Change history").closest("details")!;
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    await waitFor(() => expect(asked).toBe(1));
+    // A change while the first fetch is on its way asks for the history again; the first answer,
+    // older, arrives last.
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
+    answerFirst(CHANGES);
+    await waitFor(() => expect(asked).toBe(2));
+    await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(1));
+    expect(within(history).getByRole("listitem")).toHaveTextContent(/^Changed Kitchen \(name, rating\); Added the panel Loft/);
+  });
+
+  it("fetches as many pages again after a change as were shown", async () => {
+    const page = Array.from({ length: 50 }, (_, index) =>
+      change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),
+    );
+    const older = [change({ id: 50, batch: "b50", entity: "site", before: { name: "A" }, after: { name: "B" } })];
+    const { urls } = await open(() => ({
+      "GET /sites/3/changes": () => (urls.at(-1)!.includes("before=") ? older : page),
+      "POST /sites/3/undo": [],
+    }));
+    const history = screen.getByText("Change history").closest("details")!;
+    history.open = true;
+    await fireEvent(history, new Event("toggle"));
+    await within(history).findAllByRole("listitem");
+    await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
+    await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await settle();
+    await waitFor(() => expect(urls.filter((url) => url.includes("/changes"))).toHaveLength(4));
+    expect(urls.filter((url) => url.includes("/changes")).slice(2)).toEqual(["/api/sites/3/changes?limit=50", "/api/sites/3/changes?limit=50&before=51"]);
+    await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
+    expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
+  });
+
   it("says why the history could not be fetched", async () => {
     await open(() => ({ "GET /sites/3/changes": refuse(404, "not_found") }));
     const history = screen.getByText("Change history").closest("details")!;

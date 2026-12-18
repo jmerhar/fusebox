@@ -82,6 +82,25 @@ describe("Editing a device", () => {
     expect(within(inspector()).getByText("Left blank, the label shows the panel's number for it.")).toBeInTheDocument();
   });
 
+  it("shows what the API stored, when it tidied what was typed", async () => {
+    await open((state) => ({
+      "PUT /devices/21": (body: unknown) => {
+        const fields = body as Device;
+        const tidied = { ...fields, name: fields.name.trim(), label: fields.label?.trim() || null };
+        state.site = changed(state.site, 21, tidied);
+        return state.site.devices[1];
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    // Stored as the site already holds them, so nothing else would put the fields right.
+    await enter("Name", "Kitchen  ");
+    await waitFor(() => expect(field("Name").value).toBe("Kitchen"));
+    await enter("Label", "   ");
+    await waitFor(() => expect(field("Label").value).toBe(""));
+    expect(screen.getByLabelText("Name of 1 Kitchen")).toHaveValue("Kitchen");
+  });
+
   it("drops the fields a new kind does not take, and shows the ones it does", async () => {
     const { writes } = await open((state) => ({
       "PUT /devices/20": (body: unknown) => {

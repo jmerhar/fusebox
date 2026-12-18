@@ -37,7 +37,7 @@ const options = (select: HTMLSelectElement) =>
   [...select.querySelectorAll("optgroup")].map((group) => [group.label, [...group.querySelectorAll("option")].map((option) => option.textContent)]);
 
 describe("Supply", () => {
-  it("offers every device by panel and every node, but itself, edged in the group's colour", async () => {
+  it("offers every device by panel and every node, but itself, edged in its label's colour", async () => {
     await open();
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
@@ -49,13 +49,14 @@ describe("Supply", () => {
       ["Supply equipment", ["Grid connection", "Box"]],
     ]);
     expect(fedFrom.style.borderLeft).toBe("6px solid rgb(232, 163, 61)");
-    expect(fedFrom).toHaveAttribute("title", "Protected by RCD 1");
+    expect(fedFrom).toHaveAttribute("title", "Label colour: #e8a33d, protected by RCD 1");
 
     await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
     await settle();
     expect(field("Fed from").value).toBe("");
-    expect(field("Fed from").style.borderLeft).toBe("6px solid var(--line)");
-    expect(field("Fed from")).toHaveAttribute("title", "Protected by no RCD");
+    // In no group, its label is banded grey, as the drawing bands it.
+    expect(field("Fed from").style.borderLeft).toBe("6px solid rgb(75, 85, 99)");
+    expect(field("Fed from")).toHaveAttribute("title", "Label colour: #4b5563, protected by no RCD");
     expect(within(inspector()).queryByRole("group", { name: /Phases from the supply/ })).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
@@ -319,5 +320,12 @@ describe("Supply equipment", () => {
     await settle();
     expect(within(inspector()).getAllByRole("definition")[1]).toHaveTextContent("RCD 1");
     expect(within(inspector()).queryByText("Backed up")).not.toBeInTheDocument();
+    // Supply equipment has no label: its edge is its group's colour, and its title says what protects it.
+    expect(field("Fed from")).toHaveAttribute("title", "Protected by RCD 1");
+    expect(field("Fed from").style.borderLeft).toBe("6px solid rgb(232, 163, 61)");
+    await fireEvent.click(within(list).getByRole("button", { name: "Battery" }));
+    await settle();
+    expect(field("Connected into")).toHaveAttribute("title", "Protected by no RCD");
+    expect(field("Connected into").style.borderLeft).toBe("6px solid var(--line)");
   });
 });

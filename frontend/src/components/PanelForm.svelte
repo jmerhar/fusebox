@@ -23,7 +23,7 @@
     value={panel.name}
     required
     maxlength="100"
-    onchange={(event) => commit(event.currentTarget, () => editor.savePanel(panel, { name: event.currentTarget.value }), () => panel.name)}
+    onchange={(event) => commit(event.currentTarget, () => editor.savePanel(panel, { name: event.currentTarget.value }), (stored = panel) => stored.name)}
   />
 </label>
 <div class="field-row">
@@ -36,7 +36,7 @@
       step="0.1"
       value={panel.module_width_mm}
       onchange={(event) =>
-        commit(event.currentTarget, () => editor.savePanel(panel, { module_width_mm: Number(event.currentTarget.value) }), () => String(panel.module_width_mm))}
+        commit(event.currentTarget, () => editor.savePanel(panel, { module_width_mm: Number(event.currentTarget.value) }), (stored = panel) => String(stored.module_width_mm))}
     />
   </label>
   <label class="grow"
@@ -44,7 +44,7 @@
     <select
       value={panel.numbering}
       onchange={(event) =>
-        commit(event.currentTarget, () => editor.savePanel(panel, { numbering: event.currentTarget.value as Panel["numbering"] }), () => panel.numbering)}
+        commit(event.currentTarget, () => editor.savePanel(panel, { numbering: event.currentTarget.value as Panel["numbering"] }), (stored = panel) => stored.numbering)}
     >
       <option value="sequential">In order along the rails</option>
       <option value="module">By module position</option>

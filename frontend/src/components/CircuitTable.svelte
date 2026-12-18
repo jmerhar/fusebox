@@ -18,9 +18,13 @@
 
   type Field = HTMLInputElement | HTMLSelectElement;
 
-  /** Save `changes` to `device` from the cell that changed, putting it back to `stored()` if refused. */
-  function save(event: Event & { currentTarget: Field }, device: Device, changes: Partial<DeviceIn>, stored: () => string | null): Promise<void> {
-    return commit(event.currentTarget, () => editor.saveDevice(device, changes), () => stored() ?? "");
+  /**
+   * Save `changes` to `device` from the cell that changed, which then shows `field` of the device
+   * as stored: as the API answered, or as the site holds it if refused.
+   */
+  function save(event: Event & { currentTarget: Field }, device: Device, changes: Partial<DeviceIn>, field: (stored: Device) => string | null): Promise<void> {
+    const held = () => editor.device(device.id) ?? device;
+    return commit(event.currentTarget, () => editor.saveDevice(device, changes), (stored = held()) => field(stored) ?? "");
   }
 
   /** Where a device is: its panel and row. */
@@ -78,7 +82,7 @@
                   value={device.name}
                   maxlength="200"
                   aria-label="Name of {title}"
-                  onchange={(event) => save(event, device, { name: event.currentTarget.value }, () => device.name)}
+                  onchange={(event) => save(event, device, { name: event.currentTarget.value }, (stored) => stored.name)}
                 />
               </td>
               <td data-label="Details">
@@ -86,14 +90,14 @@
                   value={device.details}
                   maxlength="2000"
                   aria-label="Details of {title}"
-                  onchange={(event) => save(event, device, { details: event.currentTarget.value }, () => device.details)}
+                  onchange={(event) => save(event, device, { details: event.currentTarget.value }, (stored) => stored.details)}
                 />
               </td>
               <td data-label="Kind">
                 <select
                   value={device.kind}
                   aria-label="Kind of {title}"
-                  onchange={(event) => save(event, device, { kind: event.currentTarget.value as Device["kind"] }, () => device.kind)}
+                  onchange={(event) => save(event, device, { kind: event.currentTarget.value as Device["kind"] }, (stored) => stored.kind)}
                 >
                   {#each Object.entries(DEVICE_KINDS) as [kind, word] (kind)}<option value={kind}>{word}</option>{/each}
                 </select>
@@ -104,7 +108,7 @@
                   value={device.rating}
                   maxlength="20"
                   aria-label="Rating of {title}"
-                  onchange={(event) => save(event, device, { rating: event.currentTarget.value }, () => device.rating)}
+                  onchange={(event) => save(event, device, { rating: event.currentTarget.value }, (stored) => stored.rating)}
                 />
               </td>
               <td data-label="Fed from">
@@ -126,7 +130,7 @@
                 <select
                   value={device.phase ?? ""}
                   aria-label="Phase of {title}"
-                  onchange={(event) => save(event, device, { phase: event.currentTarget.value || null }, () => device.phase)}
+                  onchange={(event) => save(event, device, { phase: event.currentTarget.value || null }, (stored) => stored.phase)}
                 >
                   <option value="">{device.phase === null && device.printed_phase ? `${device.printed_phase}, from its supply` : "From its supply"}</option>
                   {#each [...site.phase_names, "3-phase"] as phase (phase)}<option value={phase}>{phase}</option>{/each}

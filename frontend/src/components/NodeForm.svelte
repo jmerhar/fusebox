@@ -20,7 +20,7 @@
   >Kind
   <select
     value={node.kind}
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { kind: event.currentTarget.value as SupplyNode["kind"] }), () => node.kind)}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { kind: event.currentTarget.value as SupplyNode["kind"] }), (stored = node) => stored.kind)}
   >
     {#each Object.entries(NODE_KINDS) as [kind, word] (kind)}<option value={kind}>{word}</option>{/each}
   </select>
@@ -30,7 +30,7 @@
   <input
     value={node.name}
     maxlength="200"
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { name: event.currentTarget.value }), () => node.name)}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { name: event.currentTarget.value }), (stored = node) => stored.name)}
   />
 </label>
 <label
@@ -39,7 +39,7 @@
     rows="2"
     maxlength="2000"
     value={node.details}
-    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { details: event.currentTarget.value }), () => node.details)}
+    onchange={(event) => commit(event.currentTarget, () => editor.saveNode(node, { details: event.currentTarget.value }), (stored = node) => stored.details)}
   ></textarea>
 </label>
 <fieldset>

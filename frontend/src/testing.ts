@@ -5,7 +5,10 @@ import { waitFor } from "@testing-library/svelte";
 import { vi } from "vitest";
 import { Api, type Change, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
 
-/** An answer: a body for 200, or a status with a body (a code for a refusal), or a function. */
+/**
+ * An answer: a body for 200, or a status with a body (a code for a refusal), or a function of
+ * the request's body answering either, at once or as a promise.
+ */
 export type Answer = unknown | { status: number; body?: unknown } | ((body: unknown) => unknown);
 
 /** A refusal with the API's code. */
@@ -25,7 +28,7 @@ export function fakeApi(answers: Record<string, Answer>) {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     calls.push({ method, path, body });
     let answer = answers[`${method} ${path}`];
-    if (typeof answer === "function") answer = (answer as (body: unknown) => unknown)(body);
+    if (typeof answer === "function") answer = await (answer as (body: unknown) => unknown)(body);
     if (answer === undefined) return new Response(null, { status: 204 });
     const { status, body: payload } =
       answer && typeof answer === "object" && "status" in answer
