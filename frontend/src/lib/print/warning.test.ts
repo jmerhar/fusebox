@@ -26,12 +26,13 @@ describe("warnings", () => {
     expect(warnings(SITE_DETAIL).map((w) => w.panel.name)).toEqual(["Hall"]);
   });
 
-  it("says a backup unit keeps a panel live when one is upstream of it", () => {
+  it("says a backup unit keeps a panel live when one with a source is upstream of it", () => {
     const [backed, plain] = warnings(WITH_SOURCES);
-    expect(backed!.body).toBe(
-      "A backup unit keeps this panel live when the grid is off: the main switch disconnects only the grid.",
-    );
+    expect(backed!.body).toBe("Switching off the grid supply does not make this panel dead: the backup unit keeps it live.");
     expect(plain!.body).toBe("This panel can be live from it with its supply switched off.");
+    // Behind a backup unit with no source in it or behind it, the sources elsewhere are what to say.
+    const unsourced = warningFor(WITH_SOURCES, { ...WITH_SOURCES.panels[0]!, backup_sourced: false });
+    expect(unsourced.body).toBe("This panel can be live from them with its supply switched off.");
     const two = warningFor(WITH_SOURCES, { ...WITH_SOURCES.panels[1]!, warning_sources: [33, 34] });
     expect(two.body).toBe("This panel can be live from them with its supply switched off.");
   });

@@ -305,6 +305,12 @@ class TestTheFarmhouse:
         assert t.sources(dev(f.spd)) == []
         # The backup unit is downstream of the hall's main switch and upstream of the rest.
         assert [t.panel_backed_up(p) for p in (f.hall, f.utility, f.annex)] == [False, True, True]
+        # Its battery keeps what it feeds live with the grid off.
+        assert [t.panel_backup_sourced(p) for p in (f.hall, f.utility, f.annex)] == [
+            False,
+            True,
+            True,
+        ]
 
     def test_numbering_in_rail_order_and_by_module(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
@@ -408,6 +414,29 @@ def test_a_panel_partly_behind_a_backup_unit_is_backed_up() -> None:
 
     assert (t.backed_up(dev(main)), t.backed_up(dev(house))) == (False, True)
     assert (t.panel_backed_up(hall), t.panel_backed_up(garage)) == (True, False)
+
+
+def test_a_backup_unit_keeps_a_panel_live_only_with_a_source_in_it_or_behind_it() -> None:
+    """Grid → main switch, with a generator connected into it → three backup units, each
+    feeding a panel: the first with nothing connected, the second with a battery in it, the
+    third with solar panels connected into a breaker in its panel."""
+    s = Installation()
+    grid = s.node("grid")
+    main = s.device(s.row(s.panel()), 0, "isolator", span=2, supply_node_id=grid)
+    s.node("generator", supply_device_id=main)
+    panels, backups, circuits = [], [], []
+    for _ in range(3):
+        panels.append(s.panel())
+        backups.append(s.node("backup_unit", supply_device_id=main))
+        circuits.append(s.device(s.row(panels[-1]), 0, "breaker", supply_node_id=backups[-1]))
+    s.node("battery", supply_node_id=backups[1])
+    s.node("microinverters", supply_device_id=circuits[2])
+    t = s.topology()
+
+    assert [t.panel_backed_up(p) for p in panels] == [True, True, True]
+    assert [t.panel_backup_sourced(p) for p in panels] == [False, True, True]
+    # The generator, ahead of every backup unit, is behind each panel all the same.
+    assert all(t.needs_warning(p) for p in panels)
 
 
 class TestTheChain:

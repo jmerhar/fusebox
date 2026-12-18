@@ -42,6 +42,7 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], moduleWidth = 1
       needs_warning: warning.includes(panelIndex),
       warning_sources: warning.includes(panelIndex) ? [31] : [],
       backed_up: false,
+      backup_sourced: false,
       rows: rows.map((spec, rowIndex) => {
         const rowId = panelId * 10 + rowIndex;
         let position = 0;

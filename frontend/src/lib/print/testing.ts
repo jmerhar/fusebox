@@ -52,9 +52,9 @@ const [hall, shed] = SITE_DETAIL.panels as [Panel, Panel];
 export const WITH_SOURCES: SiteDetail = {
   ...SITE_DETAIL,
   panels: [
-    { ...hall, needs_warning: true, warning_sources: [32, 33], backed_up: true },
-    { ...shed, needs_warning: true, warning_sources: [34], backed_up: false },
-    { ...shed, id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false },
+    { ...hall, needs_warning: true, warning_sources: [32, 33], backed_up: true, backup_sourced: true },
+    { ...shed, needs_warning: true, warning_sources: [34], backed_up: false, backup_sourced: false },
+    { ...shed, id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false },
   ],
   nodes: [...SITE_DETAIL.nodes, node(32, "battery", "Home battery"), node(33, "inverter"), node(34, "generator")],
 };

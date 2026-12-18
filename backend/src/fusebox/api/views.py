@@ -54,6 +54,7 @@ def panel_detail(state: SiteState, topology: Topology, panel: Panel) -> PanelDet
         needs_warning=topology.needs_warning(panel.id),
         warning_sources=topology.warning_sources(panel.id),
         backed_up=topology.panel_backed_up(panel.id),
+        backup_sourced=topology.panel_backup_sourced(panel.id),
         rows=[RowOut.model_validate(row) for row in state.panel_rows(panel.id)],
     )
 

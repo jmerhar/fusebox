@@ -590,6 +590,7 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     assert [p["needs_warning"] for p in whole["panels"]] == [True, True, False]
     assert [p["warning_sources"] for p in whole["panels"]] == [[inverter["id"]]] * 2 + [[]]
     assert [p["backed_up"] for p in whole["panels"]] == [True, True, False]
+    assert [p["backup_sourced"] for p in whole["panels"]] == [True, True, False]
     nodes = {n["id"]: n for n in whole["nodes"]}
     assert (nodes[backup["id"]]["backed_up"], nodes[backup["id"]]["second_source"]) == (False, True)
     # The inverter feeds back through the backup unit to the grid connection.
@@ -609,6 +610,7 @@ async def test_a_panels_backed_up_and_warning_are_answered_apart(site) -> None:
     panels = (await site.get())["panels"]
 
     assert [(p["backed_up"], p["needs_warning"]) for p in panels] == [(True, False), (False, True)]
+    assert [p["backup_sourced"] for p in panels] == [False, False]
 
 
 async def test_numbers_past_the_databases_range_are_refused(client, site) -> None:

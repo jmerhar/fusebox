@@ -115,6 +115,7 @@ class Topology:
         self._entries: list[tuple[Ref, int]] | None = None
         self._fed: dict[Ref, list[Ref]] | None = None
         self._behind: dict[Ref, set[Ref]] = {}
+        self._sourced: set[int] | None = None
 
     def item(self, ref: Ref) -> Supplied:
         """The device or node ``ref`` names."""
@@ -342,6 +343,32 @@ class Topology:
     def panel_backed_up(self, panel_id: int) -> bool:
         """Whether a backup unit is upstream of anything in a panel."""
         return any(self.backed_up(ref) for ref in self._panel_devices(panel_id))
+
+    def panel_backup_sourced(self, panel_id: int) -> bool:
+        """Whether a backup unit that has a source is upstream of anything in a panel: one
+        with a source connected into it or into anything downstream of it, which keeps the
+        panel live with the grid supply switched off."""
+        sourced = self._sourced_backups()
+        return any(
+            kind == "node" and ident in sourced
+            for ref in self._panel_devices(panel_id)
+            for kind, ident in self.upstream(ref)
+        )
+
+    def _sourced_backups(self) -> set[int]:
+        """The ids of the backup units with a source connected into them or into anything they
+        feed: those on a source's path back towards the grid."""
+        if self._sourced is None:
+            paths: set[Ref] = set()
+            for entry, _ in self._source_entries():
+                paths.add(entry)
+                paths.update(self.upstream(entry))
+            self._sourced = {
+                ident
+                for ident, node in self.nodes.items()
+                if node.kind == "backup_unit" and ("node", ident) in paths
+            }
+        return self._sourced
 
     def rail_order(self) -> list[DeviceLike]:
         """Every device in physical order: panels in order, then their rows, then left to right."""

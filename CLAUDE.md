@@ -18,7 +18,8 @@ backend/src/fusebox/
                    sites, panels, rows, devices, supply nodes, and the change history
   topology.py      everything derived from a site's layout and supply graph, pure: the upstream
                    chain, protecting device, colour group and colour, what an RCD protects,
-                   printed and site phase, backed up, second source, panel warning, numbering
+                   printed and site phase, backed up, second source, panel warning and backup,
+                   numbering
   state.py         SiteState: a site loaded whole (panels, rows, devices, nodes) and its Topology
   validation.py    the rules a site keeps, raising Invalid(code), which the API answers as 422
   history.py       snapshot(), Recorder (one batch of changes per request) and undo()
@@ -108,15 +109,16 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the group (the id of the RCD or RCBO heading it: an RCD's or RCBO's own, anything else its
   protecting device's, or null) and its colour (the head's own colour, else for an RCD the
   palette by its place in rail order among the site's RCDs, else `RCBO_COLOUR`); what an RCD or
-  RCBO protects (what it is the nearest RCD or RCBO upstream of, RCBOs and inner RCDs
-  included, apart from SPDs, meters and terminal blocks); the printed phase (its own, else
-  "3-phase" for 3 or 4 poles, else a single-phase supply device's, carried back through the
-  link's map); the site phase (through every map on the way up); backed up (a backup unit
-  upstream); second source (a source connected into its chain, itself included, or itself on
-  a source's path back to the grid: the connection point and everything upstream of it,
-  through backup units), and which sources those are; a panel's warning, the sources it names
-  and whether anything in it is backed up; and the numbering. If the interface or a new
-  endpoint needs one of these, it asks the topology.
+  RCBO protects (what it is the nearest RCD or RCBO upstream of, RCBOs and inner RCDs included,
+  apart from SPDs, meters and terminal blocks); the printed phase (its own, else "3-phase" for 3
+  or 4 poles, else a single-phase supply device's, carried back through the link's map); the
+  site phase (through every map on the way up); backed up (a backup unit upstream); second
+  source (a source connected into its chain, itself included, or itself on a source's path back
+  to the grid: the connection point and everything upstream of it, through backup units), and
+  which sources those are; a panel's warning, the sources it names and whether anything in it is
+  backed up, or behind a backup unit that has a source connected into it or into anything it
+  feeds (which keeps the panel live with the grid supply off); and the numbering. If the
+  interface or a new endpoint needs one of these, it asks the topology.
 
 ## Things worth knowing before changing anything
 
@@ -248,14 +250,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
   name and "No rows yet."; a longer name is cut short with an ellipsis.
 - **Printing stays in the browser.** The print view draws every sheet at true size in
-  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open, and hides the app
-  around the pages in print. Labels take `labelFace` (the drawing's) and `fit`, run once the
+  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open, and hides the
+  app around the pages in print. Labels take `labelFace` (the drawing's) and `fit`, run once the
   pages are drawn and again when the fonts have loaded, so the stickers say what the drawing
   says. A piece too large for the template's labels is listed on the page, never printed
   overflowing, and a warning sticker is never shrunk below 60 × 25 mm (`WARNING_MIN_MM`): a
   smaller label lists it with them. The warning sticker's words come from the panel's
-  `warning_sources` and `backed_up`; the isolation instructions are the site's own text, and
-  nothing writes a safety procedure for the owner.
+  `warning_sources` and `backup_sourced`; the isolation instructions are the site's own text,
+  and nothing writes a safety procedure for the owner.
 - **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
   `settingsIn()` for a form's starting point, both carrying every setting, so a page that
   changes some keeps the others (the settings form keeps the print view's, and the reverse); a

@@ -42,7 +42,7 @@ describe("Print stickers", () => {
     expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "RCD 1 Hob Induction 3-phase"]);
     const warning = screen.getByRole("note", { name: "Warning sticker for Hall" });
     expect(warning).toHaveTextContent("Second power sources: Home battery and inverter");
-    expect(warning).toHaveTextContent("the main switch disconnects only the grid.");
+    expect(warning).toHaveTextContent("the backup unit keeps it live.");
     expect(warning.querySelector(".how")).toHaveTextContent("Switch off the backup unit first.");
     expect(screen.getByText("1 sheet of Avery L7168.")).toBeInTheDocument();
     expect(document.querySelector(".cal")).toBeNull();

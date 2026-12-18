@@ -242,9 +242,11 @@ class PanelDetail(PanelOut):
     #: The ids of the source nodes (inverters, batteries…) that can keep part of it live with
     #: its supply switched off, in the site's order of nodes; the warning names them.
     warning_sources: list[int]
-    #: Whether a backup unit is upstream of anything in it, which the main switch then does
-    #: not disconnect from the sources.
+    #: Whether a backup unit is upstream of anything in it.
     backed_up: bool
+    #: Whether a backup unit with a source connected into it, or into anything it feeds, is
+    #: upstream of anything in it: switching off the grid supply leaves the panel live.
+    backup_sourced: bool
     rows: list[RowOut]
 
 

@@ -1279,6 +1279,10 @@
             "title": "Backed Up",
             "type": "boolean"
           },
+          "backup_sourced": {
+            "title": "Backup Sourced",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -1336,6 +1340,7 @@
           "needs_warning",
           "warning_sources",
           "backed_up",
+          "backup_sourced",
           "rows"
         ],
         "title": "PanelDetail",

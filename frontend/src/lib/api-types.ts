@@ -1168,6 +1168,8 @@ export interface components {
         PanelDetail: {
             /** Backed Up */
             backed_up: boolean;
+            /** Backup Sourced */
+            backup_sourced: boolean;
             /** Id */
             id: number;
             /** Module Width Mm */

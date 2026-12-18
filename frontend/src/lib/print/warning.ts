@@ -1,7 +1,7 @@
 /**
  * The words of the second-power-source warning, for each panel the API says needs one: which
- * sources are behind it, named from the site's supply nodes, and whether a backup unit keeps it
- * live, from the panel's own derived values. Isolation instructions are the owner's, printed as
+ * sources are behind it, named from the site's supply nodes, and whether a backup unit with a
+ * source keeps it live, from the panel's own derived values. Isolation instructions are the owner's, printed as
  * written; nothing here makes up a procedure.
  */
 
@@ -43,8 +43,8 @@ export function warningFor(site: SiteDetail, panel: Panel): Warning {
   return {
     panel,
     title: `Second power ${plural}: ${sourceNames(site, panel.warning_sources)}`,
-    body: panel.backed_up
-      ? "A backup unit keeps this panel live when the grid is off: the main switch disconnects only the grid."
+    body: panel.backup_sourced
+      ? "Switching off the grid supply does not make this panel dead: the backup unit keeps it live."
       : `This panel can be live from ${panel.warning_sources.length > 1 ? "them" : "it"} with its supply switched off.`,
     instructions: site.isolation_instructions,
   };
