@@ -505,6 +505,7 @@
             "type": "integer"
           },
           "position": {
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Position",
             "type": "integer"
@@ -632,9 +633,9 @@
           }
         },
         "required": [
-          "row_id",
           "position",
-          "kind"
+          "kind",
+          "row_id"
         ],
         "title": "DeviceIn",
         "type": "object"

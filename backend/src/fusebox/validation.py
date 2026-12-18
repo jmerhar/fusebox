@@ -7,10 +7,14 @@ code as its ``detail``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from .models import Device, Node, Row
 from .state import SiteState
 from .topology import PROTECTIVE_KINDS, THREE_PHASE, Ref
+
+if TYPE_CHECKING:
+    from .api.schemas import TemplateIn
 
 #: Fields that only some kinds of device carry, and those kinds.
 KIND_FIELDS: dict[str, frozenset[str]] = {
@@ -29,6 +33,17 @@ class Invalid(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+def check_template(template: TemplateIn) -> None:
+    """The grid of labels, with its margins and gaps, fits on the page."""
+    width = template.margin_left_mm + template.columns * template.label_width_mm
+    height = template.margin_top_mm + template.rows * template.label_height_mm
+    width += (template.columns - 1) * template.gap_x_mm
+    height += (template.rows - 1) * template.gap_y_mm
+    # A hundredth of a millimetre's slack for sheets measured to the edge.
+    if width > template.page_width_mm + 0.01 or height > template.page_height_mm + 0.01:
+        raise Invalid("template_does_not_fit")
 
 
 def check_phase_names(names: Sequence[str]) -> None:

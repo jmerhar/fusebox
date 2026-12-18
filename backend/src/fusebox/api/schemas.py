@@ -104,8 +104,9 @@ Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 PhaseName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 
 
-class SiteIn(BaseModel):
-    """A site's settings, as made or changed."""
+class SiteFields(BaseModel):
+    """A site's own settings: what ``SiteIn`` takes apart from its sticker template, and what an
+    exported site carries."""
 
     name: str = Field(min_length=1, max_length=200)
     #: The three phases' names, in order. Renaming one renames it on every device and phase map.
@@ -115,13 +116,18 @@ class SiteIn(BaseModel):
     show_details: bool = True
     show_phase: bool = True
     show_rating: bool = True
-    default_template_id: int | None = Field(None, ge=1, le=MAX_INT)
 
     @field_validator("name")
     @classmethod
     def _strip(cls, value: str) -> str:
         """Names are kept without surrounding spaces, and cannot be only spaces."""
         return _stripped(value)
+
+
+class SiteIn(SiteFields):
+    """A site's settings, as made or changed."""
+
+    default_template_id: int | None = Field(None, ge=1, le=MAX_INT)
 
 
 class SiteUpdate(SiteIn):
@@ -148,12 +154,10 @@ class SiteOut(Out):
     updated_at: datetime
 
 
-class PanelIn(BaseModel):
-    """A panel, as made or changed."""
+class PanelFields(BaseModel):
+    """A panel apart from its place among the site's panels."""
 
     name: str = Field(min_length=1, max_length=100)
-    #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
-    position: int | None = Field(None, ge=0, le=MAX_INT)
     module_width_mm: float = Field(17.5, gt=0, le=100)
     numbering: Numbering = "sequential"
 
@@ -164,14 +168,26 @@ class PanelIn(BaseModel):
         return _stripped(value)
 
 
-class RowIn(BaseModel):
+class PanelIn(PanelFields):
+    """A panel, as made or changed."""
+
+    #: Where it goes among the site's panels; None puts a new one last and leaves one in place.
+    position: int | None = Field(None, ge=0, le=MAX_INT)
+
+
+class RowFields(BaseModel):
+    """A row apart from its place in the panel."""
+
+    modules: int = Field(ge=1, le=200)
+    label_height_mm: float = Field(57.0, gt=0, le=300)
+    print: bool = True
+
+
+class RowIn(RowFields):
     """A row, as made or changed."""
 
     #: Where it goes among the panel's rows; None puts a new one last and leaves one in place.
     position: int | None = Field(None, ge=0, le=MAX_INT)
-    modules: int = Field(ge=1, le=200)
-    label_height_mm: float = Field(57.0, gt=0, le=300)
-    print: bool = True
 
 
 class OrderIn(BaseModel):
@@ -218,12 +234,11 @@ class SupplyIn(BaseModel):
     supply_phase_map: dict[str, str] | None = None
 
 
-class DeviceIn(SupplyIn):
-    """A device, as made or changed: its place on a row, what it is, and its supply."""
+class DeviceFields(BaseModel):
+    """A device apart from its row and its supply: its place along the rail and what it is."""
 
-    row_id: int
     #: The first module it occupies, counted from 0 at the rail's left end.
-    position: int = Field(ge=0)
+    position: int = Field(ge=0, le=MAX_INT)
     span: int = Field(1, ge=1, le=200)
     kind: DeviceKind
     poles: int = Field(1, ge=1, le=4)
@@ -251,6 +266,12 @@ class DeviceIn(SupplyIn):
     def _blank_is_none(cls, value: str | None) -> str | None:
         """A label of only spaces is no label: the device takes its number."""
         return (value.strip() or None) if value is not None else None
+
+
+class DeviceIn(SupplyIn, DeviceFields):
+    """A device, as made or changed: its place on a row, what it is, and its supply."""
+
+    row_id: int
 
 
 class DeviceOut(Out):
@@ -309,12 +330,16 @@ class DeviceDetail(DeviceOut, Derived):
     protects: list[int]
 
 
-class NodeIn(SupplyIn):
-    """Supply equipment outside the panels, as made or changed."""
+class NodeFields(BaseModel):
+    """Supply equipment apart from its supply."""
 
     kind: NodeKind
     name: str = Field("", max_length=200)
     details: str = Field("", max_length=2000)
+
+
+class NodeIn(SupplyIn, NodeFields):
+    """Supply equipment outside the panels, as made or changed."""
 
 
 class NodeOut(Out):

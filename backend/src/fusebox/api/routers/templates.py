@@ -4,23 +4,12 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import exists, select
 
 from ...models import Site, StickerTemplate
-from ...validation import Invalid
+from ...validation import check_template
 from ..deps import DbDep, PathId, get_or_404
 from ..editing import apply, lock_template, not_found
 from ..schemas import TemplateIn, TemplateOut
 
 router = APIRouter(prefix="/templates", tags=["templates"])
-
-
-def _check(body: TemplateIn) -> None:
-    """The grid of labels, with its margins and gaps, fits on the page."""
-    width = body.margin_left_mm + body.columns * body.label_width_mm
-    height = body.margin_top_mm + body.rows * body.label_height_mm
-    width += (body.columns - 1) * body.gap_x_mm
-    height += (body.rows - 1) * body.gap_y_mm
-    # A hundredth of a millimetre's slack for sheets measured to the edge.
-    if width > body.page_width_mm + 0.01 or height > body.page_height_mm + 0.01:
-        raise Invalid("template_does_not_fit")
 
 
 @router.get("")
@@ -34,7 +23,7 @@ async def list_templates(db: DbDep) -> list[TemplateOut]:
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_template(body: TemplateIn, db: DbDep) -> TemplateOut:
     """Add a sheet by its dimensions."""
-    _check(body)
+    check_template(body)
     template = StickerTemplate()
     apply(template, body)
     db.add(template)
@@ -46,7 +35,7 @@ async def create_template(body: TemplateIn, db: DbDep) -> TemplateOut:
 async def update_template(template_id: PathId, body: TemplateIn, db: DbDep) -> TemplateOut:
     """Change a template."""
     template = await get_or_404(db, StickerTemplate, template_id)
-    _check(body)
+    check_template(body)
     apply(template, body)
     await db.flush()
     return TemplateOut.model_validate(template)
