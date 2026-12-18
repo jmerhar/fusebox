@@ -762,6 +762,8 @@
             "title": "Rcd Type"
           },
           "row_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
             "title": "Row Id",
             "type": "integer"
           },
@@ -826,6 +828,8 @@
           "supply_device_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -837,6 +841,8 @@
           "supply_node_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -1461,6 +1467,8 @@
           "supply_device_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -1472,6 +1480,8 @@
           "supply_node_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2482,6 +2492,7 @@
             "type": "array"
           },
           "revision": {
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Revision",
             "type": "integer"

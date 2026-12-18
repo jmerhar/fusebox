@@ -1,5 +1,5 @@
 .PHONY: install dev up down logs shell build test test-backend test-frontend coverage fixtures lint openapi \
-        contract check migrate revision release clean
+        contract check migrate revision app-icons release clean
 
 VENV := backend/.venv
 

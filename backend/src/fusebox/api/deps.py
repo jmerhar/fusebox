@@ -177,9 +177,14 @@ def client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def not_found() -> HTTPException:
+    """The 404 for a record that is not there."""
+    return HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+
+
 async def get_or_404[T](db: AsyncSession, model: type[T], ident: int) -> T:
     """The row of ``model`` with primary key ``ident``, or a 404 ``not_found``."""
     row = await db.get(model, ident)
     if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+        raise not_found()
     return row

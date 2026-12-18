@@ -21,7 +21,15 @@ from sqlalchemy import select
 from ...auth import CEREMONY_COOKIE, CEREMONY_PATH, SESSIONS
 from ...models import Passkey, utcnow
 from .. import cookies
-from ..deps import DbDep, PathId, ServicesDep, SessionDep, SessionFirst, client_address
+from ..deps import (
+    DbDep,
+    PathId,
+    ServicesDep,
+    SessionDep,
+    SessionFirst,
+    client_address,
+    not_found,
+)
 from ..schemas import Me, PasskeyIn, PasskeyLogin, PasskeyOut
 
 #: The account's passkeys, which need a session.
@@ -117,7 +125,7 @@ async def remove_passkey(passkey_id: PathId, session: SessionDep, db: DbDep) -> 
     """Remove one of this user's passkeys; it can no longer log in."""
     passkey = await db.get(Passkey, passkey_id)
     if passkey is None or passkey.user_id != session.user_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+        raise not_found()
     await db.delete(passkey)
 
 

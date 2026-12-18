@@ -9,3 +9,4 @@ services:
       context: .
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}

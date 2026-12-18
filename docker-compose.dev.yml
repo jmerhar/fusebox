@@ -10,6 +10,7 @@ services:
       target: app
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     # Root and writable in development only: the mounted source tree belongs to the developer, and
     # the reloader writes beside it.
     user: root

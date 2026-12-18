@@ -5,8 +5,8 @@ from sqlalchemy import exists, select
 
 from ...models import Site, StickerTemplate
 from ...validation import check_template
-from ..deps import DbDep, PathId, SessionFirst, get_or_404, take_turn
-from ..editing import apply, lock_template, not_found
+from ..deps import DbDep, PathId, SessionFirst, get_or_404, not_found, take_turn
+from ..editing import apply, lock_template
 from ..schemas import TemplateIn, TemplateOut
 
 router = APIRouter(prefix="/templates", tags=["templates"], route_class=SessionFirst)

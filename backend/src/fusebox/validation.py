@@ -9,14 +9,11 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from .models import Device, Node, Panel, Row
 from .state import SiteState
 from .topology import PROTECTIVE_KINDS, THREE_PHASE, THREE_PHASE_POLES, Ref, Topology
-
-if TYPE_CHECKING:
-    from .api.schemas import TemplateIn
 
 #: The most devices and the most supply nodes a site holds, each far more than a house has.
 MAX_DEVICES = 2000
@@ -34,6 +31,21 @@ KIND_FIELDS: dict[str, frozenset[str]] = {
     "spd_config": frozenset({"spd"}),
     "spd_signalling": frozenset({"spd"}),
 }
+
+
+class TemplateLike(Protocol):
+    """What the template check reads from a sheet of labels, in millimetres."""
+
+    page_width_mm: float
+    page_height_mm: float
+    label_width_mm: float
+    label_height_mm: float
+    columns: int
+    rows: int
+    margin_left_mm: float
+    margin_top_mm: float
+    gap_x_mm: float
+    gap_y_mm: float
 
 
 class Invalid(Exception):
@@ -99,7 +111,7 @@ def check_room(
         raise Invalid("too_many_nodes")
 
 
-def check_template(template: TemplateIn) -> None:
+def check_template(template: TemplateLike) -> None:
     """The grid of labels, with its margins and gaps, fits on the page."""
     width = template.margin_left_mm + template.columns * template.label_width_mm
     height = template.margin_top_mm + template.rows * template.label_height_mm

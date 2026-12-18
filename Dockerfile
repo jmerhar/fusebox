@@ -24,7 +24,10 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 COPY backend/pyproject.toml ./
 COPY backend/src ./src
-RUN pip install .
+# A package index can be supplied for a network that proxies PyPI; unset, pip's own is used.
+ARG PIP_INDEX_URL=""
+RUN if [ -n "$PIP_INDEX_URL" ]; then pip install --index-url "$PIP_INDEX_URL" .; \
+    else pip install .; fi
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 COPY --from=frontend /build/dist ./web

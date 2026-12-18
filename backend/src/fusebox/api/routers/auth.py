@@ -6,7 +6,7 @@ from sqlalchemy import select
 from ...auth import SESSION_COOKIE, SESSIONS, password_matches
 from ...models import Session, User
 from .. import cookies
-from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address
+from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address, not_found
 from ..schemas import LoginIn, Me, SessionOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -75,5 +75,5 @@ async def end_session(session_id: PathId, session: SessionDep, db: DbDep) -> Non
     """Log out another browser of this user's."""
     other = await db.get(Session, session_id)
     if other is None or other.user_id != session.user_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+        raise not_found()
     await db.delete(other)

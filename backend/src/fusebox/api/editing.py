@@ -20,12 +20,7 @@ from ..history import Recorder, snapshot
 from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate
 from ..state import SiteState, load_site
 from ..validation import Invalid
-from .deps import take_turn
-
-
-def not_found() -> HTTPException:
-    """The 404 for a record that is not there."""
-    return HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+from .deps import not_found, take_turn
 
 
 async def lock(db: AsyncSession, site_id: int) -> Site:

@@ -154,7 +154,7 @@ class SiteUpdate(SiteIn):
 
     #: The site's ``revision`` as read; a site changed since is refused with 409
     #: ``site_changed``.
-    revision: int = Field(ge=0)
+    revision: int = Field(ge=0, le=MAX_INT)
 
 
 class SiteOut(Out):
@@ -254,8 +254,8 @@ class PanelDetail(PanelOut):
 class SupplyIn(In):
     """What a device or node is fed from: a device or a node of the same site, or nothing."""
 
-    supply_device_id: int | None = None
-    supply_node_id: int | None = None
+    supply_device_id: int | None = Field(None, ge=1, le=MAX_INT)
+    supply_node_id: int | None = Field(None, ge=1, le=MAX_INT)
     #: Each of the site's phase names, as the fed side knows them, to its supply's phase.
     supply_phase_map: dict[str, str] | None = None
 
@@ -297,7 +297,7 @@ class DeviceFields(In):
 class DeviceIn(SupplyIn, DeviceFields):
     """A device, as made or changed: its place on a row, what it is, and its supply."""
 
-    row_id: int
+    row_id: int = Field(ge=1, le=MAX_INT)
 
 
 class DeviceOut(Out):
