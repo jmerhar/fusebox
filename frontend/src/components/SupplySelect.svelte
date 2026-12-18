@@ -1,15 +1,19 @@
 <!--
-  What a device or node is fed from: nothing, any device of the site (grouped by panel) or any
-  supply equipment, apart from itself. For a device, its left edge carries the colour band the
-  device's own label gets (its group's colour, as the API derives it), and its title says so and
-  names what protects it; for supply equipment, which has no label, the edge is its group's
-  colour and the title names what protects it. The API refuses a supply that would feed itself.
+  What a device or node is fed from: nothing, any device of the site but a surge protector
+  (grouped by panel, a device named like one in another panel followed by its panel's name) or
+  any supply equipment, apart from itself. A surge protector takes no part in the supply, so it
+  is offered only when it is already the supply. For a device, its left edge carries the colour
+  band the device's own label gets (its group's colour, as the API derives it); for supply
+  equipment, which has no label, the edge is its group's colour. Its title names what protects
+  it. The API refuses a supply that would feed itself. `focus` gives it the keyboard's focus as
+  it appears, and `onclose` is told when it loses the focus or Escape is pressed in it.
 -->
 <script lang="ts">
   import type { SupplyIn } from "../lib/bodies";
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { NO_GROUP_COLOUR } from "../lib/drawing";
+  import { supplyChoices } from "../lib/supply";
   import { deviceTitle, nodeTitle } from "../lib/words";
 
   let {
@@ -18,6 +22,8 @@
     self,
     label,
     save,
+    focus = false,
+    onclose,
   }: {
     editor: SiteEditor;
     /** The fed record: its supply, its group's colour and what protects it. */
@@ -30,7 +36,15 @@
      * undefined when it was refused, which puts the select back.
      */
     save: (change: (current: SupplyIn) => SupplyIn) => Promise<SupplyIn | undefined>;
+    focus?: boolean;
+    onclose?: (how: "blur" | "escape") => void;
   } = $props();
+
+  let element = $state<HTMLSelectElement>();
+
+  $effect(() => {
+    if (focus) element?.focus();
+  });
 
   const site = $derived(editor.site!);
   /** The choice that names a record's supply. */
@@ -41,7 +55,9 @@
   const protection = $derived(protector ? deviceTitle(protector) : "no RCD");
   /** The colour of the device's own label band, as the drawing bands it; null for a node. */
   const band = $derived(self.kind === "device" ? (record.group_colour ?? NO_GROUP_COLOUR) : null);
-  const title = $derived(band ? `Label colour: ${band}, protected by ${protection}` : `Protected by ${protection}`);
+  const title = $derived(`Protected by ${protection}`);
+  /** The devices that can feed it, by panel, each with what the select calls it. */
+  const choices = $derived(supplyChoices(editor.site!, self, record.supply_device_id));
 
   /**
    * The supply a choice names, keeping the phase map `current` has when the change's turn comes;
@@ -67,22 +83,25 @@
 
 <select
   class="supply"
+  bind:this={element}
   {value}
   aria-label={label}
   {title}
   style:border-left="6px solid {band ?? record.group_colour ?? "var(--line)"}"
   onchange={choose}
+  onblur={() => onclose?.("blur")}
+  onkeydown={(event) => {
+    if (event.key === "Escape" && onclose) {
+      event.preventDefault();
+      onclose("escape");
+    }
+  }}
 >
   <option value="">Nothing</option>
-  {#each site.panels as panel (panel.id)}
-    {@const devices = site.devices.filter(
-      (device) => panel.rows.some((row) => row.id === device.row_id) && !(self.kind === "device" && self.id === device.id),
-    )}
-    {#if devices.length > 0}
-      <optgroup label={panel.name}>
-        {#each devices as device (device.id)}<option value="d:{device.id}">{deviceTitle(device)}</option>{/each}
-      </optgroup>
-    {/if}
+  {#each choices as { panel, devices } (panel.id)}
+    <optgroup label={panel.name}>
+      {#each devices as { device, name } (device.id)}<option value="d:{device.id}">{name}</option>{/each}
+    </optgroup>
   {/each}
   {#if site.nodes.some((node) => !(self.kind === "node" && self.id === node.id))}
     <optgroup label="Supply equipment">

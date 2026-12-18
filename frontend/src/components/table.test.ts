@@ -33,11 +33,11 @@ describe("Circuit table", () => {
     const any = expect.any(String);
     const rows = within(table()).getAllByRole("row").slice(1);
     expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))).toEqual([
-      ["RCD 1", "Hall 1", "", "", any, "", any, "No RCD", any, "3-phase"],
-      ["1", "Hall 1", "", "", any, "", any, "RCD 1", any, "L3"],
-      ["Hob", "Hall 1", "", "", any, "", any, "RCD 1", any, "3-phase"],
-      ["3", "Hall 2", "", "", any, "", any, "Itself", any, "L2"],
-      ["Main switch", "Hall 2", "", "", any, "", any, "No RCD", any, "–"],
+      ["RCD 1", "Hall, row 1", "", "", any, "", any, "No RCD", any, "3-phase"],
+      ["1", "Hall, row 1", "", "", any, "", any, "RCD 1", any, "L3"],
+      ["Hob", "Hall, row 1", "", "", any, "", any, "RCD 1", any, "3-phase"],
+      ["3", "Hall, row 2", "", "", any, "", any, "Itself", any, "L2"],
+      ["Main switch", "Hall, row 2", "", "", any, "", any, "No RCD", any, "–"],
     ]);
     expect(screen.getByLabelText("Name of 1 Kitchen")).toHaveValue("Kitchen");
     expect(screen.getByLabelText("Details of Hob")).toHaveValue("Induction");

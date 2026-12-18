@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import type { Device, SiteDetail, SupplyNode } from "../lib/api";
 import Site from "../pages/Site.svelte";
@@ -49,14 +49,14 @@ describe("Supply", () => {
       ["Supply equipment", ["Grid connection", "Box", "Battery"]],
     ]);
     expect(fedFrom.style.borderLeft).toBe("6px solid rgb(232, 163, 61)");
-    expect(fedFrom).toHaveAttribute("title", "Label colour: #e8a33d, protected by RCD 1");
+    expect(fedFrom).toHaveAttribute("title", "Protected by RCD 1");
 
     await fireEvent.click(screen.getByRole("button", { name: "Main switch" }));
     await settle();
     expect(field("Fed from").value).toBe("");
     // In no group, its label is banded grey, as the drawing bands it.
     expect(field("Fed from").style.borderLeft).toBe("6px solid rgb(75, 85, 99)");
-    expect(field("Fed from")).toHaveAttribute("title", "Label colour: #4b5563, protected by no RCD");
+    expect(field("Fed from")).toHaveAttribute("title", "Protected by no RCD");
     expect(within(inspector()).queryByRole("group", { name: /Phases from the supply/ })).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
@@ -93,15 +93,59 @@ describe("Supply", () => {
     await waitFor(() => expect(field("Fed from").value).toBe("n:31"));
   });
 
-  it("edits the supply from the circuit table too", async () => {
+  it("edits the supply from the circuit table too, one select at a time in place of the supply's name", async () => {
     const { writes } = await open((state) => ({ "PUT /devices/23": storeDevice(state, 23) }));
-    const supply = screen.getByLabelText("Supply of 3 Garden") as HTMLSelectElement;
+    const table = screen.getByRole("region", { name: "All devices" });
+    expect(within(table).queryAllByRole("combobox", { name: /^Supply of/ })).toHaveLength(0);
+    expect(within(table).getByRole("button", { name: "Supply of 1 Kitchen: RCD 1. Change it" })).toHaveTextContent("RCD 1");
+    const name = within(table).getByRole("button", { name: "Supply of 3 Garden: Nothing. Change it" });
+    expect(name.style.borderLeftColor).toBe("rgb(91, 103, 112)");
+    await fireEvent.click(name);
+    const supply = within(table).getByLabelText("Supply of 3 Garden") as HTMLSelectElement;
+    expect(document.activeElement).toBe(supply);
     expect(supply.value).toBe("");
     expect(supply.style.borderLeft).toBe("6px solid rgb(91, 103, 112)");
     await fireEvent.change(supply, { target: { value: "d:24" } });
     await settle();
     expect(writes()[0]).toMatchObject({ path: "/devices/23", body: { supply_device_id: 24, supply_node_id: null, supply_phase_map: null } });
-    await waitFor(() => expect((screen.getByLabelText("Supply of 3 Garden") as HTMLSelectElement).value).toBe("d:24"));
+    await waitFor(() => expect(supply.value).toBe("d:24"));
+
+    // Escape puts the name back and hands it the focus; leaving the select puts it back too.
+    await fireEvent.keyDown(supply, { key: "Escape" });
+    const back = await within(table).findByRole("button", { name: "Supply of 3 Garden: Main switch. Change it" });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    await fireEvent.click(within(table).getByRole("button", { name: /^Supply of Hob:/ }));
+    await fireEvent.blur(within(table).getByLabelText("Supply of Hob"));
+    expect(within(table).queryAllByRole("combobox", { name: /^Supply of/ })).toHaveLength(0);
+  });
+
+  it("offers no surge protector as a supply, unless it is one already, and tells same-named devices apart by panel", async () => {
+    const shed = SITE_DETAIL.panels[1]!;
+    const site: SiteDetail = {
+      ...SITE_DETAIL,
+      panels: [SITE_DETAIL.panels[0]!, { ...shed, rows: [{ id: 12, panel_id: 2, position: 0, modules: 12, label_height_mm: 57, print: true }] }],
+      devices: [
+        ...SITE_DETAIL.devices,
+        { ...SITE_DETAIL.devices[0]!, id: 25, row_id: 12, position: 0, supply_node_id: null, protects: [] },
+        { ...SITE_DETAIL.devices[1]!, id: 26, row_id: 12, position: 3, kind: "spd", name: "Surge", number: null, display_label: "Surge", supply_device_id: null, protecting_device_id: null },
+      ],
+    };
+    await open(() => ({}), site);
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    expect(options(field("Fed from"))).toEqual([
+      ["Hall", ["RCD 1 (Hall)", "Hob", "3 Garden", "Main switch"]],
+      ["Shed", ["RCD 1 (Shed)"]],
+      ["Supply equipment", ["Grid connection", "Box", "Battery"]],
+    ]);
+
+    const fedFromSurge = { ...site, devices: site.devices.map((d) => (d.id === 21 ? { ...d, supply_device_id: 26 } : d)) };
+    cleanup();
+    await open(() => ({}), fedFromSurge);
+    await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
+    await settle();
+    expect(field("Fed from").value).toBe("d:26");
+    expect(options(field("Fed from"))[1]).toEqual(["Shed", ["RCD 1 (Shed)", "Surge"]]);
   });
 });
 
