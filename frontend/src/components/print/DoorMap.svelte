@@ -1,18 +1,20 @@
 <!--
-  The door map: one A4 page for a sleeve inside the cupboard door, with each panel drawn small
-  and coloured by RCD group, the legend, the table of every device, and the tips. A site with
-  more devices than one page holds runs onto a second.
+  The door map: an A4 page for a sleeve inside the cupboard door, with each panel drawn small
+  and coloured by RCD group, the legend, the table of every device (one line each, long text cut
+  short), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
+  site that runs onto more pages keeps it on every one, and no panel, table line, legend entry
+  or tip is split between two pages. On screen the margin is padding around the page.
 -->
 <script lang="ts">
   import type { SiteDetail } from "../../lib/api";
-  import { legend, mapRows, table, tips } from "../../lib/print/doormap";
+  import { legend, MAP_MARGIN_MM, mapRows, table, tips } from "../../lib/print/doormap";
 
   let { site, today = new Date() }: { site: SiteDetail; today?: Date } = $props();
 
   const date = $derived(today.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
 </script>
 
-<div class="page map">
+<div class="page map" style:--margin="{MAP_MARGIN_MM}mm">
   <h1>{site.name}: circuit map</h1>
   <p class="sub">Updated {date} · the colour shows which RCD protects a circuit</p>
   <div class="panels">
@@ -43,6 +45,9 @@
     {/each}
   </ul>
   <table>
+    <colgroup>
+      <col class="c-label" /><col class="c-name" /><col /><col class="c-device" /><col class="c-rcd" /><col class="c-phase" />
+    </colgroup>
     <thead>
       <tr><th>Label</th><th>Name</th><th>What's on it</th><th>Device</th><th>RCD</th><th>Phase</th></tr>
     </thead>
@@ -52,7 +57,7 @@
         {#each group.lines as line (line.device.id)}
           <tr>
             <td class="label" style:border-left-color={line.colour}>{line.label}</td>
-            <td><b>{line.name}</b></td>
+            <td class="name">{line.name}</td>
             <td class="details">{line.details}</td>
             <td class="short">{line.equipment}</td>
             <td class="short">{line.rcd}</td>
@@ -71,46 +76,61 @@
 
 <style>
   .map {
+    box-sizing: border-box;
     width: 210mm;
     min-height: 297mm;
-    padding: 11mm 12mm 8mm;
+    padding: var(--margin);
     background: #fff;
     color: #111;
     font: 8pt/1.25 system-ui, sans-serif;
   }
 
+  @media print {
+    .map {
+      width: auto;
+      min-height: 0;
+      padding: 0;
+    }
+  }
+
   h1 {
     margin: 0 0 1mm;
-    font: 700 19pt/1.05 system-ui, sans-serif;
+    font: 700 17pt/1.05 system-ui, sans-serif;
+    break-after: avoid;
   }
 
   .sub {
-    margin: 0 0 5mm;
+    margin: 0 0 4mm;
     color: #555;
+    break-after: avoid;
   }
 
   .panels {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6mm;
-    margin-bottom: 3mm;
+    margin-bottom: 1mm;
+    column-gap: 6mm;
+    columns: 2;
+  }
+
+  section {
+    padding-bottom: 2mm;
+    break-inside: avoid;
   }
 
   h2 {
-    margin: 0 0 1.5mm;
+    margin: 0 0 1mm;
     font: 700 9pt system-ui, sans-serif;
   }
 
   .rn {
-    margin: 0 0 0.6mm;
+    margin: 0 0 0.4mm;
     color: #666;
     font-size: 6.5pt;
   }
 
   .row {
     display: flex;
-    height: 11mm;
-    margin-bottom: 1.6mm;
+    height: 10mm;
+    margin-bottom: 1.2mm;
     border: 0.3mm solid #222;
     background: #fff;
   }
@@ -149,7 +169,7 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 1.5mm 6mm;
+    gap: 1mm 6mm;
     margin: 0 0 3mm;
     padding: 0;
     list-style: none;
@@ -159,10 +179,12 @@
     display: inline-flex;
     gap: 1.5mm;
     align-items: center;
+    break-inside: avoid;
   }
 
   .legend i {
     display: inline-block;
+    flex: none;
     width: 4mm;
     height: 3mm;
     border-radius: 0.5mm;
@@ -171,35 +193,67 @@
   table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 7pt;
+    line-height: 1.15;
+  }
+
+  .c-label {
+    width: 17mm;
+  }
+
+  .c-name {
+    width: 40mm;
+  }
+
+  .c-device {
+    width: 40mm;
+  }
+
+  .c-rcd {
+    width: 21mm;
+  }
+
+  .c-phase {
+    width: 13mm;
+  }
+
+  tr {
+    break-inside: avoid;
   }
 
   th,
   td {
-    padding: 0.3mm 1.4mm;
+    overflow: hidden;
+    padding: 0.1mm 1.2mm;
     border-bottom: 0.2mm solid #d2d2d2;
     text-align: left;
-    vertical-align: top;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   th {
     border-bottom-color: #222;
     color: #555;
-    font-size: 7pt;
+    font-size: 6.5pt;
     font-weight: 600;
   }
 
   .group th {
-    padding-top: 1.5mm;
+    padding-top: 1.2mm;
     border-bottom-color: #888;
     color: #111;
-    font-size: 8pt;
+    font-size: 7.5pt;
     font-weight: 700;
   }
 
   .label {
     border-left: 2.2mm solid #999;
     font-weight: 700;
-    white-space: nowrap;
+  }
+
+  .name {
+    font-weight: 600;
   }
 
   .details {
@@ -208,7 +262,6 @@
 
   .short {
     color: #444;
-    white-space: nowrap;
   }
 
   .tips {
@@ -225,5 +278,6 @@
 
   .tips div {
     white-space: pre-line;
+    break-inside: avoid;
   }
 </style>

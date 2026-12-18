@@ -56,5 +56,6 @@
   sticker, at least 60 × 25 mm, for each panel with a second power source behind it, naming the
   sources, saying so when a backup unit with a source keeps the panel live with the grid supply
   off, and printing the isolation instructions the owner writes; and a door map with every panel
-  drawn small, the RCD groups, the table of every device and tips, naming the panel with a label
-  wherever more than one panel has devices.
+  drawn small, the RCD groups, the table of every device (one line each) and tips, which keeps a
+  margin on every page it runs onto and names the panel with a label wherever more than one
+  panel has devices.

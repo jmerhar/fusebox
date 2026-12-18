@@ -250,14 +250,15 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   sideways instead). A plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its
   name and "No rows yet."; a longer name is cut short with an ellipsis.
 - **Printing stays in the browser.** The print view draws every sheet at true size in
-  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open, and hides the
-  app around the pages in print. Labels take `labelFace` (the drawing's) and `fit`, run once the
-  pages are drawn and again when the fonts have loaded, so the stickers say what the drawing
-  says. A piece too large for the template's labels is listed on the page, never printed
-  overflowing, and a warning sticker is never shrunk below 60 × 25 mm (`WARNING_MIN_MM`): a
-  smaller label lists it with them. The warning sticker's words come from the panel's
-  `warning_sources` and `backup_sourced`; the isolation instructions are the site's own text,
-  and nothing writes a safety procedure for the owner.
+  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open (the door map
+  takes a `MAP_MARGIN_MM` margin instead, kept on every page it runs onto, and splits no panel,
+  table line or tip between pages), and hides the app around the pages in print. Labels take
+  `labelFace` (the drawing's) and `fit`, run once the pages are drawn and again when the fonts
+  have loaded, so the stickers say what the drawing says. A piece too large for the template's
+  labels is listed on the page, never printed overflowing, and a warning sticker is never shrunk
+  below 60 × 25 mm (`WARNING_MIN_MM`): a smaller label lists it with them. The warning sticker's
+  words come from the panel's `warning_sources` and `backup_sourced`; the isolation instructions
+  are the site's own text, and nothing writes a safety procedure for the owner.
 - **A site's settings go back through `lib/settings.ts`**: `settings()` for a PUT body and
   `settingsIn()` for a form's starting point, both carrying every setting, so a page that
   changes some keeps the others (the settings form keeps the print view's, and the reverse); a

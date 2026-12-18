@@ -3,7 +3,7 @@
   the door map, at true size, for the browser to print at 100%. The controls (the template, the
   rows to print, the printer nudge and the isolation instructions) save to the site; they and
   the rest of the app are hidden in print, and @page takes the size of what is shown, without
-  margins. Every label's text is shrunk to fit once the page is drawn and its fonts are loaded.
+  margins for the sticker sheets and with the door map's own. Every label's text is shrunk to fit once the page is drawn and its fonts are loaded.
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
@@ -12,6 +12,7 @@
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
   import { errorMessage } from "../lib/errors";
   import { fit } from "../lib/fit";
+  import { MAP_MARGIN_MM } from "../lib/print/doormap";
   import { layout } from "../lib/print/sheets";
   import { settings } from "../lib/settings";
 
@@ -35,7 +36,7 @@
   const HOW: Record<View, string> = {
     stickers: "Print on the sticker sheets at 100% (actual size), margins none, background graphics on. Cut along the dashed lines.",
     test: "Print on plain paper at 100% (actual size), margins none, background graphics on. The pink bar must measure 100 mm and the pink outlines are the labels' edges: hold the page against a sticker sheet and the panel, and set the printer nudge if it is off.",
-    map: "Print on plain A4 at 100% (actual size), margins none, background graphics on.",
+    map: "Print on plain A4 at 100% (actual size), margins default, background graphics on.",
   };
   /** The door map's page. */
   const A4 = "210mm 297mm";
@@ -126,11 +127,12 @@
     void tick().then(fitAll);
   });
 
-  // The printed page takes the size of what is shown, without margins.
+  // The printed page takes the size of what is shown: the sticker sheets without margins, the
+  // door map with its own on every page.
   $effect(() => {
     const style = document.createElement("style");
     style.dataset.print = "";
-    style.textContent = `@page { size: ${size}; margin: 0; }`;
+    style.textContent = `@page { size: ${size}; margin: ${view === "map" ? `${MAP_MARGIN_MM}mm` : "0"}; }`;
     document.head.append(style);
     return () => style.remove();
   });

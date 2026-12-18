@@ -184,7 +184,7 @@ describe("Print test page, door map and instructions", () => {
     await open({}, { ...WITH_SOURCES, default_template_id: 2 });
     expect(pageSize()).toContain("215.9mm");
     await fireEvent.click(screen.getByLabelText("Door map"));
-    expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 0; }");
+    expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     expect(screen.getByRole("heading", { name: "Farmhouse: circuit map" })).toBeInTheDocument();
     expect(screen.getByText("Updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
     const hall = screen.getByRole("region", { name: "Panel Hall" });

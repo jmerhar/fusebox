@@ -10,6 +10,9 @@ import { ranges } from "../format";
 import { DEVICE_KINDS } from "../words";
 import { warnings } from "./warning";
 
+/** The margin kept clear on every side of each printed page of the door map. */
+export const MAP_MARGIN_MM = 10;
+
 /** One module or device of a row as the door map draws it. */
 export interface MapCell {
   position: number;
