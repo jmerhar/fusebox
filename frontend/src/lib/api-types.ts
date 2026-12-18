@@ -467,6 +467,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Document
+         * @description Make a new site from an exported document, checked as every other write is: a broken
+         *     rule refuses the whole document with its code and ``at``, where it is broken.
+         */
+        post: operations["import_document_api_sites_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}": {
         parameters: {
             query?: never;
@@ -534,6 +555,26 @@ export interface paths {
          * @description Put a device on one of the site's rows.
          */
         post: operations["create_device_api_sites__site_id__devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export
+         * @description The whole site as a document, without database ids, which imports as a copy of it.
+         */
+        get: operations["export_api_sites__site_id__export_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -800,6 +841,76 @@ export interface components {
             } | null;
         };
         /**
+         * DeviceDocument
+         * @description A device on a row: its position along the rail, what it is, and its supply.
+         */
+        DeviceDocument: {
+            /** Colour */
+            colour?: string | null;
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breaker" | "rcd" | "rcbo" | "spd" | "isolator" | "meter" | "terminal" | "other";
+            /** Label */
+            label?: string | null;
+            /**
+             * Make Model
+             * @default
+             */
+            make_model: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Phase */
+            phase?: string | null;
+            /**
+             * Poles
+             * @default 1
+             */
+            poles: number;
+            /** Position */
+            position: number;
+            /**
+             * Rating
+             * @default
+             */
+            rating: string;
+            /** Rcd Type */
+            rcd_type?: ("AC" | "A" | "F" | "B") | null;
+            /** Sensitivity Ma */
+            sensitivity_ma?: number | null;
+            /**
+             * Span
+             * @default 1
+             */
+            span: number;
+            /** Spd Config */
+            spd_config?: ("1+1" | "3+1" | "4+0") | null;
+            /**
+             * Spd Signalling
+             * @default false
+             */
+            spd_signalling: boolean;
+            /** Spd Type */
+            spd_type?: ("1" | "2" | "1+2" | "3") | null;
+            /** Supply */
+            supply?: string | null;
+            /** Supply Phase Map */
+            supply_phase_map?: {
+                [key: string]: string;
+            } | null;
+        };
+        /**
          * DeviceIn
          * @description A device, as made or changed: its place on a row, what it is, and its supply.
          */
@@ -890,6 +1001,15 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * ImportResult
+         * @description The site an import made, and what it could not carry over, one sentence each.
+         */
+        ImportResult: {
+            /** Report */
+            report: string[];
+            site: components["schemas"]["SiteOut"];
+        };
         /** LoginIn */
         LoginIn: {
             /** Login */
@@ -948,6 +1068,35 @@ export interface components {
             supply_node_id: number | null;
             /** Supply Phase Map */
             supply_phase_map: {
+                [key: string]: string;
+            } | null;
+        };
+        /**
+         * NodeDocument
+         * @description Supply equipment outside the panels.
+         */
+        NodeDocument: {
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "grid" | "meter" | "backup_unit" | "inverter" | "microinverters" | "battery" | "generator" | "switch" | "other";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Supply */
+            supply?: string | null;
+            /** Supply Phase Map */
+            supply_phase_map?: {
                 [key: string]: string;
             } | null;
         };
@@ -1012,6 +1161,27 @@ export interface components {
             rows: components["schemas"]["RowOut"][];
             /** Site Id */
             site_id: number;
+        };
+        /**
+         * PanelDocument
+         * @description A panel, with its rows from top to bottom.
+         */
+        PanelDocument: {
+            /**
+             * Module Width Mm
+             * @default 17.5
+             */
+            module_width_mm: number;
+            /** Name */
+            name: string;
+            /**
+             * Numbering
+             * @default sequential
+             * @enum {string}
+             */
+            numbering: "sequential" | "module";
+            /** Rows */
+            rows?: components["schemas"]["RowDocument"][];
         };
         /**
          * PanelIn
@@ -1094,6 +1264,26 @@ export interface components {
             current: string;
             /** New */
             new: string;
+        };
+        /**
+         * RowDocument
+         * @description A row, with its devices from left to right.
+         */
+        RowDocument: {
+            /** Devices */
+            devices?: components["schemas"]["DeviceDocument"][];
+            /**
+             * Label Height Mm
+             * @default 57
+             */
+            label_height_mm: number;
+            /** Modules */
+            modules: number;
+            /**
+             * Print
+             * @default true
+             */
+            print: boolean;
         };
         /**
          * RowIn
@@ -1212,6 +1402,27 @@ export interface components {
             updated_at: string;
         };
         /**
+         * SiteDocument
+         * @description A whole site, as exported and imported.
+         */
+        SiteDocument: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "fusebox-site";
+            /** Nodes */
+            nodes?: components["schemas"]["NodeDocument"][];
+            /** Panels */
+            panels?: components["schemas"]["PanelDocument"][];
+            site: components["schemas"]["SiteSettingsDocument"];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
          * SiteIn
          * @description A site's settings, as made or changed.
          */
@@ -1271,6 +1482,32 @@ export interface components {
             updated_at: string;
         };
         /**
+         * SiteSettingsDocument
+         * @description A site's settings, with its default sticker template, if it has one.
+         */
+        SiteSettingsDocument: {
+            default_template?: components["schemas"]["TemplateDocument"] | null;
+            /** Name */
+            name: string;
+            /** Phase Names */
+            phase_names?: string[];
+            /**
+             * Show Details
+             * @default true
+             */
+            show_details: boolean;
+            /**
+             * Show Phase
+             * @default true
+             */
+            show_phase: boolean;
+            /**
+             * Show Rating
+             * @default true
+             */
+            show_rating: boolean;
+        };
+        /**
          * SiteUpdate
          * @description A site's settings as changed, from the revision the client read.
          */
@@ -1298,6 +1535,46 @@ export interface components {
              * @default true
              */
             show_rating: boolean;
+        };
+        /**
+         * TemplateDocument
+         * @description A sticker template by its dimensions; importing finds one the same or adds it.
+         */
+        TemplateDocument: {
+            /** Columns */
+            columns: number;
+            /**
+             * Gap X Mm
+             * @default 0
+             */
+            gap_x_mm: number;
+            /**
+             * Gap Y Mm
+             * @default 0
+             */
+            gap_y_mm: number;
+            /** Label Height Mm */
+            label_height_mm: number;
+            /** Label Width Mm */
+            label_width_mm: number;
+            /**
+             * Margin Left Mm
+             * @default 0
+             */
+            margin_left_mm: number;
+            /**
+             * Margin Top Mm
+             * @default 0
+             */
+            margin_top_mm: number;
+            /** Name */
+            name: string;
+            /** Page Height Mm */
+            page_height_mm: number;
+            /** Page Width Mm */
+            page_width_mm: number;
+            /** Rows */
+            rows: number;
         };
         /**
          * TemplateIn
@@ -2225,6 +2502,39 @@ export interface operations {
             };
         };
     };
+    import_document_api_sites_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_site_api_sites__site_id__get: {
         parameters: {
             query?: never;
@@ -2380,6 +2690,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_api_sites__site_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDocument"];
                 };
             };
             /** @description Validation Error */

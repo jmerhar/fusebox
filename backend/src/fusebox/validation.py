@@ -28,11 +28,13 @@ KIND_FIELDS: dict[str, frozenset[str]] = {
 
 
 class Invalid(Exception):
-    """A change that would break one of the rules; ``code`` says which."""
+    """A change that would break one of the rules; ``code`` says which, and ``at``, when given,
+    where in the request's body, as a path of keys and list indexes like FastAPI's ``loc``."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, at: Sequence[str | int] | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.at = list(at) if at is not None else None
 
 
 def check_template(template: TemplateIn) -> None:

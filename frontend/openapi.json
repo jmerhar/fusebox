@@ -426,6 +426,214 @@
         "title": "DeviceDetail",
         "type": "object"
       },
+      "DeviceDocument": {
+        "additionalProperties": false,
+        "description": "A device on a row: its position along the rail, what it is, and its supply.",
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "details": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Details",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "breaker",
+              "rcd",
+              "rcbo",
+              "spd",
+              "isolator",
+              "meter",
+              "terminal",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "make_model": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Make Model",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "poles": {
+            "default": 1,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Poles",
+            "type": "integer"
+          },
+          "position": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "rating": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Rating",
+            "type": "string"
+          },
+          "rcd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "AC",
+                  "A",
+                  "F",
+                  "B"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rcd Type"
+          },
+          "sensitivity_ma": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity Ma"
+          },
+          "span": {
+            "default": 1,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Span",
+            "type": "integer"
+          },
+          "spd_config": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1+1",
+                  "3+1",
+                  "4+0"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Config"
+          },
+          "spd_signalling": {
+            "default": false,
+            "title": "Spd Signalling",
+            "type": "boolean"
+          },
+          "spd_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1",
+                  "2",
+                  "1+2",
+                  "3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spd Type"
+          },
+          "supply": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "key",
+          "position",
+          "kind"
+        ],
+        "title": "DeviceDocument",
+        "type": "object"
+      },
       "DeviceIn": {
         "description": "A device, as made or changed: its place on a row, what it is, and its supply.",
         "properties": {
@@ -689,6 +897,27 @@
         "title": "Health",
         "type": "object"
       },
+      "ImportResult": {
+        "description": "The site an import made, and what it could not carry over, one sentence each.",
+        "properties": {
+          "report": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Report",
+            "type": "array"
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteOut"
+          }
+        },
+        "required": [
+          "site",
+          "report"
+        ],
+        "title": "ImportResult",
+        "type": "object"
+      },
       "LoginIn": {
         "properties": {
           "login": {
@@ -878,6 +1107,78 @@
         "title": "NodeDetail",
         "type": "object"
       },
+      "NodeDocument": {
+        "additionalProperties": false,
+        "description": "Supply equipment outside the panels.",
+        "properties": {
+          "details": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Details",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "grid",
+              "meter",
+              "backup_unit",
+              "inverter",
+              "microinverters",
+              "battery",
+              "generator",
+              "switch",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          },
+          "supply": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply"
+          },
+          "supply_phase_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Phase Map"
+          }
+        },
+        "required": [
+          "key",
+          "kind"
+        ],
+        "title": "NodeDocument",
+        "type": "object"
+      },
       "NodeIn": {
         "description": "Supply equipment outside the panels, as made or changed.",
         "properties": {
@@ -1025,6 +1326,47 @@
           "rows"
         ],
         "title": "PanelDetail",
+        "type": "object"
+      },
+      "PanelDocument": {
+        "additionalProperties": false,
+        "description": "A panel, with its rows from top to bottom.",
+        "properties": {
+          "module_width_mm": {
+            "default": 17.5,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "Module Width Mm",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "numbering": {
+            "default": "sequential",
+            "enum": [
+              "sequential",
+              "module"
+            ],
+            "title": "Numbering",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowDocument"
+            },
+            "maxItems": 50,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PanelDocument",
         "type": "object"
       },
       "PanelIn": {
@@ -1206,6 +1548,43 @@
           "new"
         ],
         "title": "PasswordChange",
+        "type": "object"
+      },
+      "RowDocument": {
+        "additionalProperties": false,
+        "description": "A row, with its devices from left to right.",
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceDocument"
+            },
+            "maxItems": 200,
+            "title": "Devices",
+            "type": "array"
+          },
+          "label_height_mm": {
+            "default": 57.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 300.0,
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "modules": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Modules",
+            "type": "integer"
+          },
+          "print": {
+            "default": true,
+            "title": "Print",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "modules"
+        ],
+        "title": "RowDocument",
         "type": "object"
       },
       "RowIn": {
@@ -1460,6 +1839,48 @@
         "title": "SiteDetail",
         "type": "object"
       },
+      "SiteDocument": {
+        "additionalProperties": false,
+        "description": "A whole site, as exported and imported.",
+        "properties": {
+          "format": {
+            "const": "fusebox-site",
+            "title": "Format",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeDocument"
+            },
+            "maxItems": 500,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/PanelDocument"
+            },
+            "maxItems": 100,
+            "title": "Panels",
+            "type": "array"
+          },
+          "site": {
+            "$ref": "#/components/schemas/SiteSettingsDocument"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "site"
+        ],
+        "title": "SiteDocument",
+        "type": "object"
+      },
       "SiteIn": {
         "description": "A site's settings, as made or changed.",
         "properties": {
@@ -1586,6 +2007,59 @@
         "title": "SiteOut",
         "type": "object"
       },
+      "SiteSettingsDocument": {
+        "additionalProperties": false,
+        "description": "A site's settings, with its default sticker template, if it has one.",
+        "properties": {
+          "default_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phase_names": {
+            "items": {
+              "maxLength": 20,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Phase Names",
+            "type": "array"
+          },
+          "show_details": {
+            "default": true,
+            "title": "Show Details",
+            "type": "boolean"
+          },
+          "show_phase": {
+            "default": true,
+            "title": "Show Phase",
+            "type": "boolean"
+          },
+          "show_rating": {
+            "default": true,
+            "title": "Show Rating",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SiteSettingsDocument",
+        "type": "object"
+      },
       "SiteUpdate": {
         "description": "A site's settings as changed, from the revision the client read.",
         "properties": {
@@ -1645,6 +2119,93 @@
           "revision"
         ],
         "title": "SiteUpdate",
+        "type": "object"
+      },
+      "TemplateDocument": {
+        "additionalProperties": false,
+        "description": "A sticker template by its dimensions; importing finds one the same or adds it.",
+        "properties": {
+          "columns": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Columns",
+            "type": "integer"
+          },
+          "gap_x_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Gap X Mm",
+            "type": "number"
+          },
+          "gap_y_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Gap Y Mm",
+            "type": "number"
+          },
+          "label_height_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Label Height Mm",
+            "type": "number"
+          },
+          "label_width_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Label Width Mm",
+            "type": "number"
+          },
+          "margin_left_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Margin Left Mm",
+            "type": "number"
+          },
+          "margin_top_mm": {
+            "default": 0,
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Margin Top Mm",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "page_height_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Page Height Mm",
+            "type": "number"
+          },
+          "page_width_mm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2000.0,
+            "title": "Page Width Mm",
+            "type": "number"
+          },
+          "rows": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "page_width_mm",
+          "page_height_mm",
+          "label_width_mm",
+          "label_height_mm",
+          "columns",
+          "rows"
+        ],
+        "title": "TemplateDocument",
         "type": "object"
       },
       "TemplateIn": {
@@ -3033,6 +3594,48 @@
         ]
       }
     },
+    "/api/sites/import": {
+      "post": {
+        "description": "Make a new site from an exported document, checked as every other write is: a broken\nrule refuses the whole document with its code and ``at``, where it is broken.",
+        "operationId": "import_document_api_sites_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Document",
+        "tags": [
+          "exchange"
+        ]
+      }
+    },
     "/api/sites/{site_id}": {
       "delete": {
         "description": "Delete a site with everything in it and its history. This cannot be undone.",
@@ -3313,6 +3916,51 @@
         "summary": "Create Device",
         "tags": [
           "devices"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/export": {
+      "get": {
+        "description": "The whole site as a document, without database ids, which imports as a copy of it.",
+        "operationId": "export_api_sites__site_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export",
+        "tags": [
+          "exchange"
         ]
       }
     },

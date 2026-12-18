@@ -36,6 +36,8 @@ const BY_CODE: Record<string, string> = {
   device_overlap: "That would overlap another device on the rail.",
   device_outside_row: "That would put a device past the end of its rail.",
   field_not_for_kind: "That kind of device does not take some of those details.",
+  duplicate_key: "Two things in the file have the same key.",
+  unknown_key: "Something in the file is fed from a key that nothing in the file has.",
   invalid: "Some of that is not valid.",
 };
 

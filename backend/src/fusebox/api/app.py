@@ -20,7 +20,7 @@ from ..auth import WRITE_HEADER_VALUE
 from ..config import Settings, get_settings
 from ..validation import Invalid
 from .deps import build_services, get_session
-from .routers import account, auth, devices, panels, passkeys, setup, sites, templates
+from .routers import account, auth, devices, exchange, panels, passkeys, setup, sites, templates
 
 API_PREFIX = "/api"
 #: The app's name and description for its manifest, in English: the interface's language.
@@ -66,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(module.router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names
     # the user; tests/test_access.py sweeps the schema for any route that answers without one.
-    for module in (sites, panels, devices, templates):
+    for module in (sites, panels, devices, templates, exchange):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
     app.add_exception_handler(Invalid, refuse_invalid)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
@@ -87,6 +87,10 @@ async def check_database(request: Request) -> None:
 
 
 async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:
-    """Answer a change that breaks one of a site's rules with 422 and the rule's code."""
+    """Answer a change that breaks one of a site's rules with 422, the rule's code, and where
+    in the body it is broken when the rule says."""
     assert isinstance(failure, Invalid)
-    return JSONResponse({"detail": failure.code}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+    body: dict[str, object] = {"detail": failure.code}
+    if failure.at is not None:
+        body["at"] = failure.at
+    return JSONResponse(body, status.HTTP_422_UNPROCESSABLE_CONTENT)
