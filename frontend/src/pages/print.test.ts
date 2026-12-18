@@ -406,11 +406,16 @@ describe("Print test page, door map and instructions", () => {
     expect(document.querySelector(".cal")).toBeNull();
   });
 
-  it("shows the door map on A4, with the panels, legend, table and tips", async () => {
+  it("shows the door map on the paper of the sticker sheets, or the other, with the panels, legend, table and tips", async () => {
     await open({}, { ...WITH_SOURCES, default_template_id: 2 });
     expect(pageSize()).toContain("215.9mm");
     await fireEvent.click(screen.getByLabelText("Door map"));
+    // The sticker sheets are Letter, so the door map takes Letter until A4 is chosen.
+    expect(pageSize()).toBe("@page { size: 215.9mm 279.4mm; margin: 10mm; }");
+    expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("215.9mm");
+    await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
+    expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("210mm");
     expect(screen.getByRole("heading", { name: "Farmhouse: circuit map" })).toBeInTheDocument();
     expect(screen.getByText("Updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
     const hall = screen.getByRole("region", { name: "Panel Hall" });
@@ -441,6 +446,8 @@ describe("Print test page, door map and instructions", () => {
   it("heads each panel's lines of the door map's table where more than one panel has devices", async () => {
     await open({}, { ...TWO_PANELS, name: "Farmhouse" });
     await fireEvent.click(screen.getByLabelText("Door map"));
+    // On the A4 of its sticker sheets.
+    expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Hall", "Shed"]);
     expect(screen.getByText("Shed · RCD 1: protects 1")).toBeInTheDocument();
     // The Hall's RCD 1 also protects the Shed's 2, which its line names with its panel.

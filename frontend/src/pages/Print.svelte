@@ -45,10 +45,11 @@
   const HOW: Record<View, string> = {
     stickers: "Print on the sticker sheets at 100% (actual size), margins none, background graphics on. Cut along the dashed lines.",
     test: "Print on plain paper at 100% (actual size), margins none, background graphics on. The pink bar must measure 100 mm and the pink outlines are the labels' edges: hold the page against a sticker sheet and the panel, and set the printer nudge if it is off.",
-    map: "Print on plain A4 at 100% (actual size), margins default, background graphics on.",
+    map: "Print on plain paper of the size chosen at 100% (actual size), margins default, background graphics on.",
   };
-  /** The door map's page. */
-  const A4 = "210mm 297mm";
+  /** The paper the door map prints on, in millimetres. */
+  const MAP_PAPER = { A4: { width: 210, height: 297 }, Letter: { width: 215.9, height: 279.4 } } as const;
+  type MapPaper = keyof typeof MAP_PAPER;
   /** The most characters of isolation instructions the API takes. */
   const MAX_INSTRUCTIONS = 4000;
   /** The furthest the printer nudge shifts a sheet either way, in millimetres, as the API takes it. */
@@ -119,7 +120,16 @@
       ? calibration(template, sheets.pages, { x: site!.nudge_x_mm, y: site!.nudge_y_mm })
       : { spots: [], extra: null },
   );
-  const size = $derived(view === "map" || !template ? A4 : `${template.page_width_mm}mm ${template.page_height_mm}mm`);
+  /** The door map's paper as chosen, else Letter when the sticker sheets are Letter, else A4. */
+  let chosenPaper = $state<MapPaper | null>(null);
+  const mapPaper = $derived<MapPaper>(
+    chosenPaper ?? (template && Math.abs(template.page_width_mm - MAP_PAPER.Letter.width) < 1 && Math.abs(template.page_height_mm - MAP_PAPER.Letter.height) < 1 ? "Letter" : "A4"),
+  );
+  const size = $derived(
+    view === "map" || !template
+      ? `${MAP_PAPER[mapPaper].width}mm ${MAP_PAPER[mapPaper].height}mm`
+      : `${template.page_width_mm}mm ${template.page_height_mm}mm`,
+  );
 
   async function load(): Promise<void> {
     try {
@@ -345,6 +355,14 @@
         {/each}
       </div>
       <p class="note">{HOW[view]}</p>
+      {#if view === "map"}
+        <label class="paper"
+          >Paper
+          <select value={mapPaper} onchange={(event) => (chosenPaper = event.currentTarget.value as MapPaper)}>
+            {#each Object.keys(MAP_PAPER) as name (name)}<option value={name}>{name}</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if view !== "map"}
         <div class="controls">
           <label>
@@ -510,7 +528,7 @@
   {#if site}
     <div class="pages" bind:this={pages}>
       {#if view === "map"}
-        <DoorMap {site} {today} />
+        <DoorMap {site} {today} paper={MAP_PAPER[mapPaper]} />
       {:else if template && sheets}
         {#each sheets.pages as page, index (index)}
           <StickerSheet {site} {template} {page} test={view === "test"} cal={bar.spots[index] ?? null} />
@@ -530,6 +548,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem 1.25rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .paper {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
     margin-bottom: 0.5rem;
   }
 

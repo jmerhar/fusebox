@@ -1,5 +1,5 @@
 <!--
-  The door map: an A4 page for a sleeve inside the cupboard door, with each panel drawn small
+  The door map: a page (A4 unless `paper` says otherwise) for a sleeve inside the cupboard door, with each panel drawn small
   and coloured by RCD group (each row as long as its modules beside the panel's widest), the
   legend, the table of every device (long text wrapped), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
   site that runs onto more pages keeps it on every one, and no panel, table line, legend entry
@@ -13,12 +13,16 @@
   /** The band's font size, which a label too long for its cell shrinks from. */
   const BAND_FONT_MM = 2.2;
 
-  let { site, today = new Date() }: { site: SiteDetail; today?: Date } = $props();
+  let {
+    site,
+    today = new Date(),
+    paper = { width: 210, height: 297 },
+  }: { site: SiteDetail; today?: Date; paper?: { width: number; height: number } } = $props();
 
   const date = $derived(today.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
 </script>
 
-<div class="page map" style:--margin="{MAP_MARGIN_MM}mm">
+<div class="page map" style:--margin="{MAP_MARGIN_MM}mm" style:width="{paper.width}mm" style:min-height="{paper.height}mm">
   <h1>{site.name}: circuit map</h1>
   <p class="sub">Updated {date} · the colour shows which RCD protects a circuit</p>
   <div class="boards">
@@ -81,8 +85,6 @@
 <style>
   .map {
     box-sizing: border-box;
-    width: 210mm;
-    min-height: 297mm;
     padding: var(--margin);
     background: #fff;
     color: #111;
@@ -91,8 +93,8 @@
 
   @media print {
     .map {
-      width: auto;
-      min-height: 0;
+      width: auto !important;
+      min-height: 0 !important;
       padding: 0;
     }
   }
