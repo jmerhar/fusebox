@@ -173,7 +173,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   every record made before any is checked, then each checked with `validation.py` as the other
   writes are and refused with `at`; the transaction rolls back, leaving nothing. The prototype's
   `data.js` is read as JSON after `window.METERKAST_DATA =` (never run) and mapped to a
-  `SiteDocument` that imports the same way; what it cannot map goes in the answer's `report`.
+  `SiteDocument` that imports the same way; what it cannot map goes in the answer's `report`,
+  among it a link that would close a loop of RCDs. Its refusals give `at` in the file's terms
+  (a line, a path into its data, `["row", n]` with `"circuit", id` after it, or
+  `["panel", name]`), never a path into the document the person never sees.
   A new format version means a new `Literal` and a reader for the old one.
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it

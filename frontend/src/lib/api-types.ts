@@ -500,7 +500,8 @@ export interface paths {
         /**
          * Import Prototype
          * @description Make a new site from the single-page prototype's data file, with a report of what it
-         *     could not carry over; 422 ``prototype_unreadable`` for a file that is not one.
+         *     could not carry over; 422 ``prototype_unreadable`` for a file that is not one. A refusal's
+         *     ``at`` is where in the file, in its own terms.
          */
         post: operations["import_prototype_api_sites_import_prototype_post"];
         delete?: never;

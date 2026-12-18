@@ -5,6 +5,7 @@ from fastapi import APIRouter, status
 
 from ...models import Site, StickerTemplate
 from ...state import load_site
+from ...validation import Invalid
 from ..deps import DbDep, PathId, UserDep, get_or_404
 from ..document import ImportResult, PrototypeIn, SiteDocument
 from ..exchange import export_site, import_site
@@ -37,7 +38,11 @@ async def import_document(body: SiteDocument, user: UserDep, db: DbDep) -> Impor
 @router.post("/sites/import/prototype", status_code=status.HTTP_201_CREATED)
 async def import_prototype(body: PrototypeIn, user: UserDep, db: DbDep) -> ImportResult:
     """Make a new site from the single-page prototype's data file, with a report of what it
-    could not carry over; 422 ``prototype_unreadable`` for a file that is not one."""
-    document, report = read_prototype(body.text, body.name)
-    state = await import_site(db, user, document)
-    return ImportResult(site=SiteOut.model_validate(state.site), report=report)
+    could not carry over; 422 ``prototype_unreadable`` for a file that is not one. A refusal's
+    ``at`` is where in the file, in its own terms."""
+    reading = read_prototype(body.text, body.name)
+    try:
+        state = await import_site(db, user, reading.document)
+    except Invalid as failure:
+        raise Invalid(failure.code, at=reading.where(failure.at)) from None
+    return ImportResult(site=SiteOut.model_validate(state.site), report=reading.report)

@@ -12,10 +12,16 @@ its cells' spans. A device's kind, rating, poles and sensitivity are guessed fro
 text, its phase taken from ``phase``, and its supply from ``prot`` when that names one of the
 file's RCDs ("RCD 2"). Its label is the circuit's id unless the panel's numbering gives it the
 same. Anything else is left for the owner to set in the editor, and said in the report.
+
+A file that cannot make a site is refused with where in the file, in its own terms: a line of
+its text, a path into its data, or ``["row", n]`` for its nth row, with ``"circuit", id`` after
+it for a circuit placed there, or ``["panel", name]``.
 """
 
 import json
 import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Annotated, Any
 
@@ -53,6 +59,8 @@ CIRCUIT_TEXT = 10_000
 #: Text the prototype writes for "nothing here".
 NOTHING = frozenset({"", "-"})
 NO_LABEL = "(no label)"
+#: A place in a document or in the prototype's file, as a refusal's ``at`` gives it.
+type Place = list[str | int]
 #: How the report names the fields whose text it cuts to fit.
 FIELD_WORDS = {"label": "label", "name": "name", "details": "details", "make_model": "device text"}
 
@@ -211,6 +219,8 @@ class Mapper:
         self.name = name
         self.report: list[str] = []
         self.devices = 0
+        #: The place in the file each panel, row and device of the document came from.
+        self.places: dict[tuple[str | int, ...], Place] = {}
         self.circuits: dict[str, Circuit] = {}
         for circuit in data.circuits:
             folded = circuit.id.strip().casefold()
@@ -267,11 +277,36 @@ class Mapper:
                 for name, rows in panels.items()
             ],
         }
+        self.locate(document)
         self.unnumber(document)
         try:
             return SiteDocument.model_validate(document)
         except ValidationError as failure:
-            raise Invalid("prototype_unreadable", at=failure.errors()[0]["loc"]) from None
+            at = self.where(failure.errors()[0]["loc"])
+            raise Invalid("prototype_unreadable", at=at) from None
+
+    def locate(self, document: dict[str, Any]) -> None:
+        """Note where in the file each panel, row and device of ``document`` came from."""
+        for p, panel in enumerate(document["panels"]):
+            rows = panel["rows"]
+            self.places["panels", p] = ["panel", rows[0]["_panel"]]
+            for r, row in enumerate(rows):
+                self.places["panels", p, "rows", r] = ["row", row["_row"]]
+                for d, device in enumerate(row["devices"]):
+                    circuit = device["_circuit"].id
+                    self.places["panels", p, "rows", r, "devices", d] = [
+                        "row", row["_row"], "circuit", circuit
+                    ]  # fmt: skip
+
+    def where(self, at: Sequence[str | int] | None) -> Place | None:
+        """``at``, a place in the document, as the place in the file it came from: the panel,
+        row or circuit it lies in; None for the document as a whole."""
+        path = tuple(at or ())
+        for end in range(len(path), 0, -1):
+            place = self.places.get(path[:end])
+            if place is not None:
+                return place
+        return None
 
     def module_width(self) -> float:
         """The module width the file gives, if it is one the API takes."""
@@ -317,6 +352,8 @@ class Mapper:
             "label_height_mm": height,
             "print": layout.print,
             "devices": devices,
+            "_row": index,
+            "_panel": layout.panel.strip(),
         }
 
     def device(self, circuit: Circuit, position: int, span: int) -> dict[str, Any]:
@@ -370,7 +407,8 @@ class Mapper:
 
     def supplies(self, placed: dict[str, dict[str, Any]]) -> None:
         """Feed each device from the RCD its ``prot`` names, noting any other protection it
-        names that is not its own."""
+        names that is not its own, and any link that would close a loop of RCDs feeding each
+        other."""
         rcds = {}
         for device in placed.values():
             number = rcd_number(device["_circuit"].id, RCD_ID)
@@ -381,8 +419,14 @@ class Mapper:
             prot = BRACKETED.sub("", circuit.prot).strip()
             number = rcd_number(prot, RCD_PROT)
             supply = rcds.get(number) if number is not None else None
-            if supply is not None and supply is not device:
+            if supply is not None and supply is not device and feeds(device, supply):
+                self.report.append(
+                    f"{circuit.id}: protected by “{circuit.prot}”, which is fed through "
+                    f"{circuit.id} itself; set what it is fed from in the editor."
+                )
+            elif supply is not None and supply is not device:
                 device["supply"] = supply["key"]
+                device["_supply"] = supply
             elif prot in NOTHING or (
                 prot.casefold().startswith("own") and device["kind"] == "rcbo"
             ):
@@ -427,6 +471,9 @@ class Mapper:
     def unnumber(self, document: dict[str, Any]) -> None:
         """Drop each label the panel's numbering gives the device anyway, so it keeps its
         number if the panel changes; and the working fields."""
+        for panel in document["panels"]:
+            for row in panel["rows"]:
+                del row["_row"], row["_panel"]
         panels, rows, devices = [], [], []
         for p, panel in enumerate(document["panels"]):
             panels.append(SimpleNamespace(id=p, position=p, numbering="sequential"))
@@ -448,10 +495,35 @@ class Mapper:
             if topology.number(item.id) == device["label"]:
                 device["label"] = None
             del device["_circuit"]
+            device.pop("_supply", None)
 
 
-def read_prototype(text: str, name: str) -> tuple[SiteDocument, list[str]]:
-    """The prototype's data file as a document for a site called ``name``, and the report of
+def feeds(device: dict[str, Any], supply: dict[str, Any]) -> bool:
+    """Whether ``device`` is on the chain ``supply`` is fed through, by the links made so far."""
+    current: dict[str, Any] | None = supply
+    while current is not None:
+        if current is device:
+            return True
+        current = current.get("_supply")
+    return False
+
+
+@dataclass
+class Reading:
+    """The prototype's file as a document, the report of what it could not carry over, and the
+    mapper that made it, which says where in the file a place in the document came from."""
+
+    document: SiteDocument
+    report: list[str]
+    mapper: Mapper
+
+    def where(self, at: Sequence[str | int] | None) -> Place | None:
+        """``at``, a place in the document, as the place in the file it came from."""
+        return self.mapper.where(at)
+
+
+def read_prototype(text: str, name: str) -> Reading:
+    """The prototype's data file as a document for a site called ``name``, with the report of
     what it could not carry over."""
     mapper = Mapper(parse(text), name)
-    return mapper.document(), mapper.report
+    return Reading(mapper.document(), mapper.report, mapper)

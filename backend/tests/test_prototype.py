@@ -327,6 +327,27 @@ class TestSmallFiles:
         assert time.perf_counter() - started < 0.5
         assert len(site["devices"]) == 20
 
+    async def test_rcds_protecting_each_other_keep_the_first_link(self, client, user) -> None:
+        text = data_file(
+            [
+                circuit("RCD 1", "Brightline RC-2 40 A 30 mA", prot="RCD 3"),
+                circuit("RCD 2", "Brightline RC-2 40 A 30 mA", prot="RCD 1"),
+                circuit("RCD 3", "Brightline RC-2 40 A 30 mA", prot="RCD 2"),
+                circuit("A1", prot="RCD 3"),
+            ],
+            [{"cells": "RCD 1*2, RCD 2*2, RCD 3*2, A1"}],
+        )
+        site, report = await imported_site(client, text)
+        rcd1, rcd2, rcd3, a1 = site["devices"]
+        assert rcd1["supply_device_id"] == rcd3["id"]
+        assert rcd2["supply_device_id"] == rcd1["id"]
+        assert rcd3["supply_device_id"] is None
+        assert a1["supply_device_id"] == rcd3["id"]
+        assert report == [
+            "RCD 3: protected by “RCD 2”, which is fed through RCD 3 itself; set what it is fed "
+            "from in the editor."
+        ]
+
     async def test_a_label_that_would_be_its_number_under_the_rules_is_dropped(
         self, client, user
     ) -> None:
@@ -369,8 +390,27 @@ class TestRefusals:
         await self.refused(client, data_file([], "A1"), ["cfg", "rows"])
 
     async def test_a_row_too_long_for_a_rail(self, client) -> None:
-        text = data_file([circuit("A1")], [{"cells": "A1*201"}])
-        await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+        # Refusals say where in the file: its third row, the second of the first panel.
+        rows = [{"panel": "A"}, {"panel": "B"}, {"panel": "A", "cells": "A1*201"}]
+        await self.refused(client, data_file([circuit("A1")], rows), ["row", 3])
+
+    async def test_too_many_rows_or_panels(self, client) -> None:
+        rows = [{"panel": "B"}, *[{"panel": "A"}] * 51]
+        await self.refused(client, data_file([], rows), ["panel", "A"])
+        rows = [{"panel": f"P{i}"} for i in range(101)]
+        await self.refused(client, data_file([], rows), None)
+
+    async def test_more_circuits_than_a_site_holds(self, client) -> None:
+        circuits = [circuit(f"A{i}") for i in range(2001)]
+        rows = [
+            {"panel": f"P{p}", "cells": ", ".join(f"A{i}" for i in range(p * 200, p * 200 + 200))}
+            for p in range(11)
+        ]
+        response = await client.post(
+            "/api/sites/import/prototype", json={"text": data_file(circuits, rows)}
+        )
+        assert response.status_code == 422, response.text
+        assert response.json() == {"detail": "too_many_devices"}
 
     async def test_a_number_too_long_to_read(self, client) -> None:
         text = 'window.METERKAST_DATA = {"cfg": {"mw": ' + "9" * 5000 + "}};"
@@ -379,7 +419,7 @@ class TestRefusals:
     async def test_a_span_too_long_to_read(self, client) -> None:
         for span in ("9" * 5000, "1000000"):
             text = data_file([circuit("A1")], [{"cells": f"A1*{span}"}])
-            await self.refused(client, text, ["panels", 0, "rows", 0, "modules"])
+            await self.refused(client, text, ["row", 1])
 
     async def test_a_circuit_field_too_long_to_read(self, client) -> None:
         text = data_file([circuit("A1", "M" * 10_001)], [{"cells": "A1"}])
@@ -453,6 +493,19 @@ def test_ratings_are_read_as_the_prototype_reads_them(device: str, expected: str
 )
 def test_poles_are_read_from_the_text(device: str, expected: int) -> None:
     assert poles(device) == expected
+
+
+def test_places_in_the_document_are_told_as_places_in_the_file() -> None:
+    text = data_file(
+        [circuit("A1"), circuit("B1"), circuit("B2")],
+        [{"panel": "Hall", "cells": "A1"}, {"panel": "Shed", "cells": "_, B1, B2"}],
+    )
+    reading = prototype.read_prototype(text, "Cottage")
+    devices = ["panels", 1, "rows", 0, "devices"]
+    assert reading.where([*devices, 1, "rating"]) == ["row", 2, "circuit", "B2"]
+    assert reading.where(devices) == ["row", 2]
+    assert reading.where(["panels", 0, "name"]) == ["panel", "Hall"]
+    assert reading.where(["panels"]) is reading.where(None) is None
 
 
 def test_cells_take_spans_and_gaps() -> None:
