@@ -13,7 +13,7 @@
   import { errorMessage } from "../lib/errors";
   import { fit } from "../lib/fit";
   import { MAP_MARGIN_MM } from "../lib/print/doormap";
-  import { layout } from "../lib/print/sheets";
+  import { calibration, layout } from "../lib/print/sheets";
   import { settings } from "../lib/settings";
 
   let {
@@ -51,6 +51,12 @@
   /** The site's template, or the first there is when it has none or it is gone. */
   const template = $derived(templates.find((each) => each.id === site?.default_template_id) ?? templates[0] ?? null);
   const sheets = $derived(site && template ? layout(site, template) : null);
+  /** Where the test print's calibration bar goes on each sheet, or on an extra sheet of its own. */
+  const bar = $derived(
+    view === "test" && template && sheets
+      ? calibration(template, sheets.pages, { x: site!.nudge_x_mm, y: site!.nudge_y_mm })
+      : { spots: [], extra: null },
+  );
   const size = $derived(view === "map" || !template ? A4 : `${template.page_width_mm}mm ${template.page_height_mm}mm`);
 
   async function load(): Promise<void> {
@@ -253,10 +259,13 @@
         <DoorMap {site} {today} />
       {:else if template && sheets}
         {#each sheets.pages as page, index (index)}
-          <StickerSheet {site} {template} {page} test={view === "test"} />
+          <StickerSheet {site} {template} {page} test={view === "test"} cal={bar.spots[index] ?? null} />
         {:else}
           <p class="empty">Nothing to print: choose a row with devices on it.</p>
         {/each}
+        {#if bar.extra && sheets.pages.length > 0}
+          <StickerSheet {site} {template} page={{ stickers: [] }} test cal={bar.extra} />
+        {/if}
       {/if}
     </div>
   {/if}

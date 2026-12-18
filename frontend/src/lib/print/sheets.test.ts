@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { device, SITE_DETAIL } from "../../testing";
 import type { Device, Panel, SiteDetail } from "../api";
 import {
+  CALIBRATION_MM,
+  calibration,
+  calibrationSpot,
   CAPTION_MM,
   GAP_MM,
   INSET_MM,
   layout,
+  NUMBER_MM,
   pack,
   type Piece,
   pieces,
@@ -379,5 +383,94 @@ describe("pack and layout", () => {
 
   it("prints nothing for a site with nothing to print", () => {
     expect(layout(siteOf([[{ modules: 4, spans: [null] }]]), L7168)).toEqual({ pages: [], tooLarge: [] });
+  });
+});
+
+/** A page of LETTER's twelve labels, each holding a piece as tall as the label's room. */
+const FULL_PAGE = {
+  stickers: slots(LETTER).map((spot, index) => ({
+    number: index + 1,
+    ...spot,
+    items: [{ x: 0, y: 0, piece: { kind: "warning", caption: "", width: 62, height: 62 - CAPTION_MM } as Piece }],
+  })),
+};
+
+describe("calibrationSpot", () => {
+  const none = { x: 0, y: 0 };
+  const { edge, width, height } = CALIBRATION_MM;
+  /** A sheet of 3 × 7 labels with a deep top margin. */
+  const DEEP = { ...LETTER, page_width_mm: 210, page_height_mm: 297, label_width_mm: 63.5, label_height_mm: 38.1, columns: 3, rows: 7, margin_left_mm: 7.2, margin_top_mm: 20, gap_x_mm: 2.5, gap_y_mm: 0 };
+
+  /** Every piece and label number printed on a page, as boxes on the page. */
+  const printed = (template: typeof L7168, page: ReturnType<typeof layout>["pages"][number], nudge = none) =>
+    page.stickers.flatMap((sticker) => [
+      ...sticker.items.map((item) => ({
+        x: sticker.x + INSET_MM + item.x + nudge.x,
+        y: sticker.y + INSET_MM + item.y + nudge.y,
+        width: item.piece.width,
+        height: item.piece.height + CAPTION_MM,
+      })),
+      {
+        x: sticker.x + template.label_width_mm - NUMBER_MM.width + nudge.x,
+        y: sticker.y + template.label_height_mm - NUMBER_MM.height + nudge.y,
+        ...NUMBER_MM,
+      },
+    ]);
+  const clear = (spot: { x: number; y: number }, boxes: { x: number; y: number; width: number; height: number }[]) =>
+    boxes.every((b) => spot.x + width <= b.x || b.x + b.width <= spot.x || spot.y + height <= b.y || b.y + b.height <= spot.y);
+  const inside = (spot: { x: number; y: number }, template: typeof L7168) =>
+    spot.x >= edge && spot.y >= edge && spot.x + width <= template.page_width_mm - edge && spot.y + height <= template.page_height_mm - edge;
+
+  it("goes in a margin clear of every label when there is one, where the nudge prints them", () => {
+    const page = layout(siteOf([[{ modules: 3, height: 20, spans: [1, 1, 1] }]]), DEEP).pages[0]!;
+    expect(calibrationSpot(DEEP, page, none)).toEqual({ x: edge, y: edge });
+    expect(calibrationSpot(DEEP, page, { x: 0, y: 5 })).toEqual({ x: edge, y: edge });
+    // Nudged 8 mm up, the labels print from 12 mm: the margin is too shallow for the bar.
+    const nudged = calibrationSpot(DEEP, page, { x: 0, y: -8 });
+    expect(nudged!.y).toBeGreaterThan(edge);
+    expect(clear(nudged!, printed(DEEP, page, { x: 0, y: -8 }))).toBe(true);
+  });
+
+  it("goes below the last label used when no margin or gap has room", () => {
+    const page = layout(siteOf([[{ modules: 3, spans: [1, 1, 1] }]]), L7168).pages[0]!;
+    expect(page.stickers).toHaveLength(1);
+    expect(calibrationSpot(L7168, page, none)).toEqual({ x: edge, y: 5 + 143.5 + 1 });
+  });
+
+  it("goes clear of every piece and label number, inside the edge, wherever it goes", () => {
+    let found = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const template of [L7168, LETTER]) {
+        for (const page of layout(randomSite(seed), template).pages) {
+          const spot = calibrationSpot(template, page, { x: 1.5, y: -0.5 });
+          if (!spot) continue;
+          found++;
+          expect(inside(spot, template), `seed ${seed} on ${template.name}`).toBe(true);
+          expect(clear(spot, printed(template, page, { x: 1.5, y: -0.5 })), `seed ${seed} on ${template.name}`).toBe(true);
+        }
+      }
+    }
+    expect(found).toBeGreaterThan(60);
+  });
+
+  it("finds no room on a page too small for it or full", () => {
+    const small = { ...LETTER, page_width_mm: 100, page_height_mm: 100, label_width_mm: 80, label_height_mm: 80, columns: 1, rows: 1 };
+    expect(calibrationSpot(small, { stickers: [] }, none)).toBeNull();
+    expect(calibrationSpot(LETTER, FULL_PAGE, none)).toBeNull();
+  });
+});
+
+describe("calibration", () => {
+  const none = { x: 0, y: 0 };
+
+  it("puts the bar on every page with room, with no page of its own", () => {
+    const { pages } = layout(siteOf([[{ modules: 3, spans: [1, 1, 1] }]]), L7168);
+    expect(calibration(L7168, pages, none)).toEqual({ spots: [{ x: 10, y: 149.5 }], extra: null });
+  });
+
+  it("gives the bar a sheet of its own when no page has room, centred on a narrow one", () => {
+    expect(calibration(LETTER, [FULL_PAGE], none)).toEqual({ spots: [null], extra: { x: 10, y: 10 } });
+    const narrow = { ...LETTER, page_width_mm: 110, label_width_mm: 30 };
+    expect(calibration(narrow, [], none).extra).toEqual({ x: 5, y: 10 });
   });
 });

@@ -72,8 +72,9 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/drawing.ts  the drawing's geometry in millimetres and each label's face; fit.ts
                    shrinks a label's text until it fits, as the printed labels will
   src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, shelf
-                   packing), warning.ts (each panel's warning), doormap.ts; testing.ts holds
-                   made-up templates and a site with sources for their tests
+                   packing, where the test print's calibration bar goes), warning.ts (each
+                   panel's warning), doormap.ts; testing.ts holds made-up templates and a site
+                   with sources for their tests
   src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
                    settings (a PUT body: those, the revision read and changes on top)
   src/lib/api.ts   the API client; api-types.ts is generated from the API's schema (make openapi)

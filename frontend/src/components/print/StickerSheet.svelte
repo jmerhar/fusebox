@@ -3,12 +3,12 @@
   piece captioned with where it goes (in smaller type where the piece is too narrow for it) and
   outlined where to cut. The whole sheet is shifted by the site's printer nudge. As the
   plain-paper test print, it also outlines each label's edge, numbers the labels and shows a bar
-  that must measure 100 mm.
+  that must measure 100 mm where `calibration` puts it, which the nudge does not shift.
 -->
 <script lang="ts">
   import type { SiteDetail, Template } from "../../lib/api";
   import { labelFace } from "../../lib/drawing";
-  import { CAPTION_MM, INSET_MM, type Page } from "../../lib/print/sheets";
+  import { CALIBRATION_MM, CAPTION_MM, INSET_MM, NUMBER_MM, type Page } from "../../lib/print/sheets";
   import { warningFor } from "../../lib/print/warning";
   import StickerLabel from "./StickerLabel.svelte";
   import WarningSticker from "./WarningSticker.svelte";
@@ -16,8 +16,13 @@
   /** The caption's starting font size, shrunk to fit a narrow piece's width. */
   const CAPTION_FONT_MM = 2.3;
 
-  let { site, template, page, test = false }: { site: SiteDetail; template: Template; page: Page; test?: boolean } =
-    $props();
+  let {
+    site,
+    template,
+    page,
+    test = false,
+    cal = null,
+  }: { site: SiteDetail; template: Template; page: Page; test?: boolean; cal?: { x: number; y: number } | null } = $props();
 </script>
 
 <div
@@ -26,8 +31,12 @@
   style:width="{template.page_width_mm}mm"
   style:height="{template.page_height_mm}mm"
 >
+  {#if cal}
+    <div class="cal" style:left="{cal.x}mm" style:top="{cal.y}mm" style:width="{CALIBRATION_MM.width}mm" style:height="{CALIBRATION_MM.height}mm">
+      <i style:width="{CALIBRATION_MM.bar}mm"></i>should measure 100 mm
+    </div>
+  {/if}
   <div class="off" style:transform="translate({site.nudge_x_mm}mm, {site.nudge_y_mm}mm)">
-    {#if test}<div class="cal"><i></i>should measure 100 mm</div>{/if}
     {#each page.stickers as sticker (sticker.number)}
       <div
         class="stk"
@@ -67,7 +76,9 @@
             </div>
           </div>
         {/each}
-        {#if test}<div class="sn">Sticker {sticker.number}</div>{/if}
+        {#if test}
+          <div class="sn" style:max-width="{NUMBER_MM.width - 2}mm">Sticker {sticker.number}</div>
+        {/if}
       </div>
     {/each}
   </div>
@@ -98,6 +109,8 @@
 
   .sn {
     position: absolute;
+    overflow: hidden;
+    white-space: nowrap;
     right: 2mm;
     bottom: 1.2mm;
     color: #ff3d9a;
@@ -121,19 +134,16 @@
 
   .cal {
     position: absolute;
-    top: 1.2mm;
-    left: 5.2mm;
-    display: flex;
-    gap: 2mm;
-    align-items: center;
+    overflow: hidden;
     color: #ff3d9a;
-    font: 2.2mm system-ui, sans-serif;
+    font: 2.2mm/2.6mm system-ui, sans-serif;
+    white-space: nowrap;
   }
 
   .cal i {
     display: block;
-    width: 100mm;
     height: 0.6mm;
+    margin-bottom: 1mm;
     background: #ff3d9a;
   }
 </style>

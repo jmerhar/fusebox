@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App.svelte";
 import type { SiteDetail } from "../lib/api";
+import { calibration, layout } from "../lib/print/sheets";
 import { L7168, LETTER, TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
 import { ME, fakeApi, fakeAuthenticator, refuse, type Answer } from "../testing";
 import Print from "./Print.svelte";
@@ -174,10 +175,31 @@ describe("Print test page, door map and instructions", () => {
   it("adds the calibration bar, the labels' outlines and their numbers to the test print", async () => {
     await open();
     await fireEvent.click(screen.getByLabelText("Test print"));
-    expect(document.querySelector(".cal")).toHaveTextContent("should measure 100 mm");
+    const bar = document.querySelector<HTMLElement>(".cal")!;
+    expect(bar).toHaveTextContent("should measure 100 mm");
+    expect(bar.querySelector<HTMLElement>("i")!.style.width).toBe("100mm");
+    // Where calibration puts it, well inside the paper, and not moved by the printer nudge.
+    const spot = calibration(L7168, layout(WITH_SOURCES, L7168).pages, { x: 1.5, y: -0.5 }).spots[0]!;
+    expect(spot.x).toBeGreaterThanOrEqual(10);
+    expect(spot.y).toBeGreaterThanOrEqual(10);
+    expect([bar.style.left, bar.style.top]).toEqual([`${spot.x}mm`, `${spot.y}mm`]);
+    expect(bar.closest(".off")).toBeNull();
     expect(sheets()[0]).toHaveClass("test");
     expect(document.querySelector(".sn")).toHaveTextContent("Sticker 1");
     expect(screen.getByText(/The pink bar must measure 100 mm/)).toBeInTheDocument();
+  });
+
+  it("prints the calibration bar on a sheet of its own when no sheet has room for it", async () => {
+    const narrow = { ...LETTER, id: 7, name: "Narrow", page_width_mm: 110, label_width_mm: 30 };
+    await open({ "GET /templates": [L7168, narrow] }, { ...WITH_SOURCES, default_template_id: 7 });
+    await fireEvent.click(screen.getByLabelText("Test print"));
+    const all = [...sheets()];
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.slice(0, -1).some((sheet) => sheet.querySelector(".cal"))).toBe(false);
+    expect(all.at(-1)!.querySelectorAll(".stk")).toHaveLength(0);
+    expect(all.at(-1)!.querySelector<HTMLElement>(".cal")!.style.left).toBe("5mm");
+    await fireEvent.click(screen.getByLabelText("Stickers"));
+    expect(document.querySelector(".cal")).toBeNull();
   });
 
   it("shows the door map on A4, with the panels, legend, table and tips", async () => {

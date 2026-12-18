@@ -265,3 +265,87 @@ export function layout(site: SiteDetail, template: Template): Layout {
   });
   return { pages, tooLarge: all.filter((piece) => !fits(piece, template)) };
 }
+
+/**
+ * The test print's calibration bar, in millimetres: the bar that must measure 100 mm with its
+ * words under it, the box the two take, and how far inside the paper's edge it is kept, clear of
+ * the margin a printer cannot reach.
+ */
+export const CALIBRATION_MM = { bar: 100, width: 100, height: 4.5, edge: 10 };
+/** The room a label's number takes in its corner on the test print, from the label's edges. */
+export const NUMBER_MM = { width: 22, height: 5 };
+/** The room kept between the calibration bar and anything printed near it. */
+const CLEARANCE_MM = 1;
+
+/** A rectangle on the page. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Whether two rectangles, one grown by `CLEARANCE_MM` on every side, overlap. */
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width + CLEARANCE_MM &&
+  b.x - CLEARANCE_MM < a.x + a.width &&
+  a.y < b.y + b.height + CLEARANCE_MM &&
+  b.y - CLEARANCE_MM < a.y + a.height;
+
+/**
+ * Where the calibration bar goes on a page of the test print: its top-left corner, at least
+ * `CALIBRATION_MM.edge` inside the paper's edge. The first place from the top, then from the
+ * left, clear of every label of the template (in a margin or a gap between labels); else clear
+ * of the labels used on this page (below the last of them); else clear of every piece printed on
+ * it and its label's number. Null where nothing is clear, or the page is too small. The labels
+ * and pieces print shifted by the printer nudge, so they are compared where they print.
+ */
+export function calibrationSpot(template: Template, page: Page, nudge: { x: number; y: number }): { x: number; y: number } | null {
+  const { width, height, edge } = CALIBRATION_MM;
+  const shifted = (box: Box): Box => ({ ...box, x: box.x + nudge.x, y: box.y + nudge.y });
+  const label = (spot: { x: number; y: number }): Box =>
+    shifted({ ...spot, width: template.label_width_mm, height: template.label_height_mm });
+  const printed = page.stickers.flatMap((sticker) => [
+    ...sticker.items.map((item) =>
+      shifted({
+        x: sticker.x + INSET_MM + item.x,
+        y: sticker.y + INSET_MM + item.y,
+        width: item.piece.width,
+        height: item.piece.height + CAPTION_MM,
+      }),
+    ),
+    // The label's number, in its bottom-right corner.
+    shifted({
+      x: sticker.x + template.label_width_mm - NUMBER_MM.width,
+      y: sticker.y + template.label_height_mm - NUMBER_MM.height,
+      ...NUMBER_MM,
+    }),
+  ]);
+  const passes = [slots(template).map(label), page.stickers.map(label), printed];
+  for (const boxes of passes) {
+    for (let y = edge; y + height <= template.page_height_mm - edge + SLACK_MM; y += 0.5) {
+      for (let x = edge; x + width <= template.page_width_mm - edge + SLACK_MM; x += 0.5) {
+        const bar = { x, y, width, height };
+        if (!boxes.some((box) => overlaps(bar, box))) return { x, y };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the calibration bar goes on each page of the test print, and whether it needs a page of
+ * its own: when no page has room for it, it is printed on an extra, otherwise empty, sheet,
+ * centred across a sheet too narrow for its margin.
+ */
+export function calibration(
+  template: Template,
+  pages: Page[],
+  nudge: { x: number; y: number },
+): { spots: ({ x: number; y: number } | null)[]; extra: { x: number; y: number } | null } {
+  const spots = pages.map((page) => calibrationSpot(template, page, nudge));
+  if (spots.some(Boolean)) return { spots, extra: null };
+  const { width, edge } = CALIBRATION_MM;
+  const extra = calibrationSpot(template, { stickers: [] }, nudge) ?? { x: Math.max(0, (template.page_width_mm - width) / 2), y: edge };
+  return { spots, extra };
+}

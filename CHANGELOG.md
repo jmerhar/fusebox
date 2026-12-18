@@ -52,10 +52,11 @@
 - Printing, from a site's print view at 100%: the label strips of the rows chosen, cut at device
   boundaries into as few pieces as fit the chosen template's labels, as even as the devices
   allow, packed onto its sheets and each captioned with where it goes; a plain-paper test print
-  with the labels' outlines and a 100 mm bar, and a printer nudge kept per site; a warning
-  sticker, at least 60 × 25 mm, for each panel with a second power source behind it, naming the
-  sources, saying so when a backup unit with a source keeps the panel live with the grid supply
-  off, and printing the isolation instructions the owner writes; and a door map with every panel
-  drawn small, the RCD groups, the table of every device (one line each) and tips, which keeps a
-  margin on every page it runs onto and names the panel with a label wherever more than one
-  panel has devices.
+  with the labels' outlines and a 100 mm bar kept 10 mm inside the paper's edge, clear of the
+  labels where the sheet leaves room and of everything printed, and a printer nudge kept per
+  site; a warning sticker, at least 60 × 25 mm, for each panel with a second power source behind
+  it, naming the sources, saying so when a backup unit with a source keeps the panel live with
+  the grid supply off, and printing the isolation instructions the owner writes; and a door map
+  with every panel drawn small, the RCD groups, the table of every device (one line each) and
+  tips, which keeps a margin on every page it runs onto and names the panel with a label
+  wherever more than one panel has devices.
