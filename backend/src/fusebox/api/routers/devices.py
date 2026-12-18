@@ -9,12 +9,12 @@ from fastapi import APIRouter, status
 from ...history import Recorder, snapshot
 from ...models import Device, Node
 from ...validation import check_device, check_room, check_supply
-from ..deps import DbDep, PathId, Revision, UserDep
+from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep
 from ..editing import apply, load, load_holding, remove
 from ..schemas import DeviceDetail, DeviceIn, NodeDetail, NodeIn
 from ..views import device_detail, node_detail
 
-router = APIRouter(tags=["devices"])
+router = APIRouter(tags=["devices"], route_class=SessionFirst)
 
 
 @router.post("/sites/{site_id}/devices", status_code=status.HTTP_201_CREATED)

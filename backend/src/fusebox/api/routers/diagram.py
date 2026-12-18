@@ -6,7 +6,7 @@ from ...diagram import Diagram, Rect, layout
 from ...models import Site
 from ...state import load_site
 from ...topology import Ref
-from ..deps import DbDep, PathId, get_or_404
+from ..deps import DbDep, PathId, SessionFirst, get_or_404
 from ..schemas import (
     CrossedPhase,
     DiagramBox,
@@ -18,7 +18,7 @@ from ..schemas import (
     DiagramRegion,
 )
 
-router = APIRouter(tags=["diagram"])
+router = APIRouter(tags=["diagram"], route_class=SessionFirst)
 
 
 @router.get("/sites/{site_id}/diagram")

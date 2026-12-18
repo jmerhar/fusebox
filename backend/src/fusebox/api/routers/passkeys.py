@@ -21,10 +21,13 @@ from sqlalchemy import select
 from ...auth import CEREMONY_COOKIE, CEREMONY_PATH, SESSIONS
 from ...models import Passkey, utcnow
 from .. import cookies
-from ..deps import DbDep, PathId, ServicesDep, SessionDep, client_address
+from ..deps import DbDep, PathId, ServicesDep, SessionDep, SessionFirst, client_address
 from ..schemas import Me, PasskeyIn, PasskeyLogin, PasskeyOut
 
-router = APIRouter(prefix="/auth", tags=["passkeys"])
+#: The account's passkeys, which need a session.
+router = APIRouter(prefix="/auth", tags=["passkeys"], route_class=SessionFirst)
+#: Logging in with a passkey, open without one.
+login = APIRouter(prefix="/auth", tags=["passkeys"])
 
 #: The name the site goes by on a person's device when they add a passkey.
 RP_NAME = "Fusebox"
@@ -118,7 +121,7 @@ async def remove_passkey(passkey_id: PathId, session: SessionDep, db: DbDep) -> 
     await db.delete(passkey)
 
 
-@router.post("/passkey-login/options")
+@login.post("/passkey-login/options")
 async def passkey_login_options(
     request: Request, response: Response, services: ServicesDep
 ) -> dict[str, Any]:
@@ -129,7 +132,7 @@ async def passkey_login_options(
     return options.public_key
 
 
-@router.post("/passkey-login")
+@login.post("/passkey-login")
 async def log_in_with_passkey(
     body: PasskeyLogin, request: Request, response: Response, db: DbDep, services: ServicesDep
 ) -> Me:

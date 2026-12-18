@@ -34,6 +34,10 @@ from .schemas import (
 #: What a document says it is, and the version of its format.
 FORMAT = "fusebox-site"
 VERSION = 1
+#: The largest body an import takes, in bytes: a document at every limit with each text field
+#: full of four-byte characters, the most any character takes in UTF-8, and the prototype's
+#: largest file, fit with room to spare.
+MAX_IMPORT_BYTES = 24 * 2**20
 
 #: A device's or node's name within one document; devices and nodes share the names.
 Key = Annotated[str, StringConstraints(min_length=1, max_length=50)]

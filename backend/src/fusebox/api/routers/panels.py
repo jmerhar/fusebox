@@ -11,12 +11,12 @@ from fastapi import APIRouter, status
 from ...history import Recorder, snapshot
 from ...models import Panel, Row
 from ...validation import check_row
-from ..deps import DbDep, PathId, Revision, UserDep
+from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep
 from ..editing import apply, arrange, load, load_holding, place, remove, renumber, reorder
 from ..schemas import OrderIn, PanelDetail, PanelIn, PanelOut, RowIn, RowOut
 from ..views import panel_detail
 
-router = APIRouter(tags=["panels"])
+router = APIRouter(tags=["panels"], route_class=SessionFirst)
 
 
 @router.post("/sites/{site_id}/panels", status_code=status.HTTP_201_CREATED)

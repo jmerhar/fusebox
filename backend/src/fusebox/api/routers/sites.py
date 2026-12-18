@@ -7,12 +7,12 @@ from ...history import NothingToUndo, Recorder, snapshot, undo
 from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
-from ..deps import DbDep, PathId, Revision, UserDep, get_or_404
+from ..deps import DbDep, PathId, Revision, SessionFirst, UserDep, get_or_404
 from ..editing import apply, check_revision, first_template, load, lock, lock_template
 from ..schemas import MAX_INT, ChangeOut, SiteDetail, SiteIn, SiteOut, SiteUpdate
 from ..views import site_detail
 
-router = APIRouter(tags=["sites"])
+router = APIRouter(tags=["sites"], route_class=SessionFirst)
 
 
 async def _check(db: DbDep, body: SiteIn) -> None:

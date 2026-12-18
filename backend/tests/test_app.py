@@ -1,14 +1,33 @@
 """The application as a whole: the health check, the write guard and the built interface."""
 
+import json
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
+from conftest import L7168
 from helpers import Builder
+from pydantic import BaseModel
 
-from fusebox.api.app import create_app
+from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, create_app
+from fusebox.api.document import FORMAT, MAX_IMPORT_BYTES, VERSION, PrototypeIn
+from fusebox.api.prototype import max_length
+from fusebox.api.schemas import (
+    DeviceFields,
+    NodeFields,
+    PanelFields,
+    PhaseName,
+    SiteFields,
+    TemplateIn,
+)
+from fusebox.auth import SESSION_COOKIE
 from fusebox.config import Settings
+from fusebox.validation import MAX_DEVICES, MAX_NODES
 
 BASE_URL = "http://fusebox.test"
+JSON = {"content-type": "application/json"}
+#: The most panels a document holds.
+MAX_PANELS = 100
 
 
 async def test_the_health_check_queries_the_database(client: httpx.AsyncClient) -> None:
@@ -129,3 +148,140 @@ async def test_a_body_that_cannot_be_read_is_refused_with_a_code(client, user) -
     # Every other HTTP error answers as FastAPI does.
     response = await client.post("/api/sites/99/panels", json={"name": "P"}, params={"revision": 0})
     assert (response.status_code, response.json()) == (404, {"detail": "not_found"})
+
+
+class TestBodyLimits:
+    """A body larger than its route takes is refused without being read whole, and a route
+    behind a session reads none without one."""
+
+    async def test_a_body_past_the_limit_is_refused_with_a_code(self, client, user) -> None:
+        body = b'{"name": "' + b"a" * MAX_BODY_BYTES + b'"}'
+        response = await client.post("/api/sites", content=body, headers=JSON)
+        assert (response.status_code, response.json()) == (413, {"detail": "body_too_large"})
+
+        # Sent in parts with no length given, it is refused once the parts pass the limit.
+        async def parts() -> AsyncIterator[bytes]:
+            yield b'{"name": "'
+            for _ in range(MAX_BODY_BYTES // 2**16 + 1):
+                yield b"a" * 2**16
+            yield b'"}'
+
+        response = await client.post("/api/sites", content=parts(), headers=JSON)
+        assert (response.status_code, response.json()) == (413, {"detail": "body_too_large"})
+        response = await client.post("/api/auth/login", content=body, headers=JSON)
+        assert (response.status_code, response.json()) == (413, {"detail": "body_too_large"})
+
+    async def test_an_import_takes_more_up_to_its_own_limit(self, client, user) -> None:
+        # Past the routes' common limit, within the import's.
+        node = {"kind": "switch", "name": "😀" * 200, "details": "😀" * 2000}
+        nodes = [{"key": f"n{index}", **node} for index in range(200)]
+        document = {"format": "fusebox-site", "version": 1, "site": {"name": "S"}, "nodes": nodes}
+        body = json.dumps(document, ensure_ascii=False).encode()
+        assert MAX_BODY_BYTES < len(body) < MAX_IMPORT_BYTES
+        response = await client.post("/api/sites/import", content=body, headers=JSON)
+        assert response.status_code == 201, response.text
+
+        body = b'{"text": "' + b"a" * MAX_IMPORT_BYTES + b'"}'
+        for path in ("/api/sites/import", "/api/sites/import/prototype"):
+            response = await client.post(path, content=body, headers=JSON)
+            assert (response.status_code, response.json()) == (413, {"detail": "body_too_large"})
+
+    async def test_without_a_session_no_body_is_read(self, client, user, new_client) -> None:
+        async with new_client() as stranger:
+            response = await stranger.post("/api/sites/import", content=b"[", headers=JSON)
+            assert (response.status_code, response.json()["detail"]) == (401, "not_authenticated")
+            response = await stranger.post("/api/sites", content=b"[", headers=JSON)
+            assert response.status_code == 401
+            # An ended session is no session.
+            stranger.cookies.set(SESSION_COOKIE, "ended")
+            response = await stranger.post("/api/sites", content=b"[", headers=JSON)
+            assert response.status_code == 401
+        # The same request with a session is read, and refused for what it holds.
+        response = await client.post("/api/sites", content=b"[", headers=JSON)
+        assert response.status_code == 422
+
+
+async def test_the_body_limit_passes_on_what_is_not_a_request() -> None:
+    seen = []
+
+    async def app(scope, receive, send) -> None:
+        seen.append(scope["type"])
+
+    await BodyLimit(app, default=0, limits={})({"type": "lifespan"}, None, None)
+    assert seen == ["lifespan"]
+
+
+async def test_a_body_announced_as_too_large_is_refused_unread() -> None:
+    sent: list[dict] = []
+
+    async def app(scope, receive, send) -> None:
+        raise AssertionError("passed on")
+
+    async def receive() -> dict:
+        raise AssertionError("read")
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "path": "/api/sites", "headers": [(b"content-length", b"11")]}
+    await BodyLimit(app, default=10, limits={})(scope, receive, send)
+    assert (sent[0]["status"], json.loads(sent[1]["body"])) == (413, {"detail": "body_too_large"})
+
+
+def largest_document(character: str) -> dict:
+    """A document at every limit an import checks, each text field as long as it may be, written
+    in ``character``."""
+
+    def text(model: type[BaseModel], field: str) -> str:
+        """``field`` of ``model`` at its longest."""
+        return character * max_length(model.model_fields[field])
+
+    phase_map = {"L1": "L2", "L2": "L3", "L3": "L1"}
+
+    def device(key: int, position: int) -> dict:
+        """A device with every field filled."""
+        strings = ("rating", "make_model", "label", "name", "details", "phase")
+        return {
+            "key": f"d{key}",
+            "supply": f"d{key - 1}",
+            "supply_phase_map": phase_map,
+            "position": position,
+            "kind": "breaker",
+            **{field: text(DeviceFields, field) for field in strings},
+        }
+
+    per_row = MAX_DEVICES // MAX_PANELS
+    panels = [
+        {
+            "name": text(PanelFields, "name"),
+            "rows": [{"modules": per_row, "devices": []}],
+        }
+        for _ in range(MAX_PANELS)
+    ]
+    for index in range(MAX_DEVICES):
+        panels[index // per_row]["rows"][0]["devices"].append(device(index, index % per_row))
+    nodes = [
+        {
+            "key": f"n{index}",
+            "kind": "switch",
+            "name": text(NodeFields, "name"),
+            "details": text(NodeFields, "details"),
+            "supply_phase_map": phase_map,
+        }
+        for index in range(MAX_NODES)
+    ]
+    site = {
+        "name": text(SiteFields, "name"),
+        "phase_names": [character * PhaseName.__metadata__[0].max_length] * 3,
+        "isolation_instructions": text(SiteFields, "isolation_instructions"),
+        "default_template": {**L7168, "name": text(TemplateIn, "name")},
+    }
+    return {"format": FORMAT, "version": VERSION, "site": site, "panels": panels, "nodes": nodes}
+
+
+def test_the_largest_import_fits_its_limit() -> None:
+    for character in ("a", "\n", "中", "😀"):
+        body = json.dumps(largest_document(character), ensure_ascii=False).encode()
+        assert len(body) < MAX_IMPORT_BYTES, (character, len(body))
+    text = "😀" * max_length(PrototypeIn.model_fields["text"])
+    assert len(json.dumps({"text": text}, ensure_ascii=False).encode()) < MAX_IMPORT_BYTES

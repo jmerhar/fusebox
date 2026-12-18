@@ -21,10 +21,12 @@ PUBLIC = {
 async def test_every_route_but_the_public_ones_needs_a_session(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
+    # A body that cannot be read: a route reads none without a session.
     answered = []
     for method, path in sorted(route_templates(app) - PUBLIC):
         concrete = re.sub(r"\{[^}]+\}", "1", path)
-        response = await client.request(method, concrete, json={})
+        headers = {"content-type": "application/json"}
+        response = await client.request(method, concrete, content=b"[", headers=headers)
         if response.status_code != 401:
             answered.append((method, path, response.status_code))
 

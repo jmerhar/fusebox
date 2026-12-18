@@ -1,11 +1,12 @@
 """Request dependencies and the services the application holds for its lifetime."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Path, Query, Request, status
+from fastapi import Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi.routing import APIRoute
 from jigkit.auth import LoginThrottle
 from jigkit.auth.passkeys import Ceremonies
 from jigkit.db import create_engine, create_sessionmaker, session_scope
@@ -71,6 +72,36 @@ async def get_session(request: Request, db: DbDep) -> Session:
 
 
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+async def require_session(request: Request) -> None:
+    """Refuse a request without a live session with 401, looking it up in a transaction of its
+    own that writes nothing."""
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        async with get_services(request).sessionmaker() as db:
+            if await SESSIONS.find(db, token) is not None:
+                return
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, NOT_AUTHENTICATED)
+
+
+class SessionFirst(APIRoute):
+    """A route that refuses a request without a live session before it reads the body.
+
+    FastAPI reads and parses a body before it solves a route's dependencies, the session's
+    among them, so without this anyone could make the server parse a body as large as the
+    route takes. The session dependency still runs after it, in the request's transaction.
+    """
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        """The route's handler, behind the session check."""
+        handle = super().get_route_handler()
+
+        async def handle_logged_in(request: Request) -> Response:
+            await require_session(request)
+            return await handle(request)
+
+        return handle_logged_in
 
 
 async def get_user(session: SessionDep) -> User:

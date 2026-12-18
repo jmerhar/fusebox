@@ -51,6 +51,7 @@ const BY_CODE: Record<string, string> = {
   prototype_unreadable: "That is neither a fusebox export nor the prototype's data file, or it is damaged.",
   invalid: "Some of that is not valid.",
   unreadable_body: "The app could not read what this page sent; reload the page and try again.",
+  body_too_large: "That is too large for the app to take; a file to import has to be smaller.",
 };
 
 /**

@@ -5,10 +5,10 @@ from jigkit.auth import PasswordTooShort, hash_password, verify_password
 
 from ...auth import SESSIONS
 from .. import cookies
-from ..deps import DbDep, SessionDep
+from ..deps import DbDep, SessionDep, SessionFirst
 from ..schemas import Me, MeUpdate, PasswordChange
 
-router = APIRouter(prefix="/account", tags=["account"])
+router = APIRouter(prefix="/account", tags=["account"], route_class=SessionFirst)
 
 
 @router.put("")

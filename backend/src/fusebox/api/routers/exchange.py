@@ -6,13 +6,13 @@ from fastapi import APIRouter, status
 from ...models import Site, StickerTemplate
 from ...state import load_site
 from ...validation import Invalid
-from ..deps import DbDep, PathId, UserDep, get_or_404
+from ..deps import DbDep, PathId, SessionFirst, UserDep, get_or_404
 from ..document import ImportResult, PrototypeIn, SiteDocument
 from ..exchange import export_site, import_site
 from ..prototype import read_prototype
 from ..schemas import SiteOut
 
-router = APIRouter(tags=["exchange"])
+router = APIRouter(tags=["exchange"], route_class=SessionFirst)
 
 
 @router.get("/sites/{site_id}/export")

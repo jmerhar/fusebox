@@ -1,6 +1,6 @@
 """The application factory."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -17,12 +17,14 @@ from jigkit.web import (
 )
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .. import __summary__, __version__
 from ..auth import WRITE_HEADER_VALUE
 from ..config import Settings, get_settings
 from ..validation import Invalid
 from .deps import build_services, get_session
+from .document import MAX_IMPORT_BYTES
 from .routers import (
     account,
     auth,
@@ -43,6 +45,15 @@ WORDS = {"en": (APP_NAME, __summary__)}
 #: The splash screen behind the icon while the app opens, and the colour of the system bars.
 BACKGROUND = "#f7f6f2"
 THEME = "#2f6f5e"
+#: The largest request body a route takes unless ``BODY_LIMITS`` says otherwise, in bytes: many
+#: times the largest record or setting, and small enough that parsing any body this size stays
+#: cheap.
+MAX_BODY_BYTES = 2**20
+#: The routes that take larger bodies, by path, and the most they take.
+BODY_LIMITS = {
+    f"{API_PREFIX}/sites/import": MAX_IMPORT_BYTES,
+    f"{API_PREFIX}/sites/import/prototype": MAX_IMPORT_BYTES,
+}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -76,8 +87,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Each route that acts on an account asks for the session itself (SessionDep or UserDep);
     # setup and the two logins are the only routes open without one.
-    for module in (setup, auth, passkeys, account):
-        app.include_router(module.router, prefix=API_PREFIX)
+    for router in (setup.router, auth.router, passkeys.router, passkeys.login, account.router):
+        app.include_router(router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names
     # the user; tests/test_access.py sweeps the schema for any route that answers without one.
     for module in (sites, panels, devices, templates, exchange, diagram):
@@ -85,6 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Invalid, refuse_invalid)
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)
     app.add_exception_handler(StarletteHTTPException, refuse_unreadable)
+    # Inside the headers' middleware, so its refusals carry them too.
+    app.add_middleware(BodyLimit, default=MAX_BODY_BYTES, limits=BODY_LIMITS)
     # Every write needs the interface's header and, with an Origin, the app's own; with the
     # SameSite=Lax session cookie this is the second of two locks against cross-site writes.
     install_write_guard(
@@ -140,3 +153,40 @@ async def refuse_invalid(_request: Request, failure: Exception) -> JSONResponse:
     if failure.at is not None:
         body["at"] = failure.at
     return JSONResponse(body, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+class BodyLimit:
+    """Refuse a request whose body is larger than its route takes, with 413 ``body_too_large``:
+    at once when its Content-Length says so, else as soon as what has arrived passes the limit,
+    so a large body is never held whole. The limit is ``limits``' for the request's path, else
+    ``default``."""
+
+    def __init__(self, app: ASGIApp, *, default: int, limits: Mapping[str, int]) -> None:
+        self.app = app
+        self.default = default
+        self.limits = limits
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Pass the request on, counting its body against its limit."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = self.limits.get(scope["path"], self.default)
+        declared = Request(scope).headers.get("content-length", "")
+        if declared.isdecimal() and int(declared) > limit:
+            too_large = HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "body_too_large")
+            refusal = await http_exception_handler(Request(scope), too_large)
+            await refusal(scope, receive, send)
+            return
+        received = 0
+
+        async def receive_counted() -> Message:
+            """The next part of the request, refused once the parts pass the limit."""
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "body_too_large")
+            return message
+
+        await self.app(scope, receive_counted, send)
