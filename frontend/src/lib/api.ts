@@ -180,6 +180,8 @@ export class Api extends ApiClient {
   /** A site's changes, newest first, CHANGES_PAGE at a time: the next page is those before the last one's id. */
   changes = (siteId: number, before?: number) =>
     this.request<Change[]>("GET", `/sites/${siteId}/changes?limit=${CHANGES_PAGE}${before === undefined ? "" : `&before=${before}`}`);
+  /** The changes undo would revert next, newest first, up to a page of them; empty when nothing is left to undo. */
+  nextUndo = (siteId: number) => this.request<Change[]>("GET", `/sites/${siteId}/undo?limit=${CHANGES_PAGE}`);
   /**
    * Revert the site's newest batch of changes not yet undone, from the site at `revision`;
    * answers its changes, marked undone. Refused with `site_changed` when the site moved on since.

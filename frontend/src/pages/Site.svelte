@@ -1,8 +1,9 @@
 <!--
-  The site editor: the panels drawn to scale beside an inspector that edits what is selected,
-  adding panels, the table of every circuit, the site's supply equipment, its settings and its
-  history, with undo. `select` is the address's `select` value ("device:20"), which a link such
-  as a box of the wiring diagram uses to open the editor with that record selected.
+  The site editor, in tabs: the panels drawn to scale with adding panels, the table of every
+  device, or the site's supply equipment, each beside an inspector that edits what is selected;
+  or the site's settings and its history. Undo, in the head, names what it reverts. The selection
+  is kept from tab to tab. `select` is the address's `select` value ("device:20"), which a link
+  such as a box of the wiring diagram uses to open the editor with that record selected.
 -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
@@ -12,20 +13,26 @@
   import Inspector from "../components/Inspector.svelte";
   import Nodes from "../components/Nodes.svelte";
   import NotFound from "../components/NotFound.svelte";
+  import SiteHeader, { TABS } from "../components/SiteHeader.svelte";
   import SiteSettings from "../components/SiteSettings.svelte";
   import type { Api } from "../lib/api";
   import { SiteEditor, selectionOf } from "../lib/editor.svelte";
   import { LIMITS } from "../lib/limits";
 
-  let { api, id, select = null, confirmDelete = (question: string) => confirm(question) }: {
+  /** The editor's tabs. */
+  type EditorTab = "panels" | "devices" | "equipment" | "settings";
+
+  let { api, id, tab = "panels", select = null, confirmDelete = (question: string) => confirm(question) }: {
     api: Api;
     id: number;
+    tab?: EditorTab;
     select?: string | null;
     confirmDelete?: (question: string) => boolean;
   } = $props();
 
   // App keys this page by the site's id, so the editor is made once for the site it shows. It
-  // reads the props untracked, so a new address for the same site (another `select`) keeps it.
+  // reads the props untracked, so a new address for the same site (another tab or `select`)
+  // keeps it.
   const editor = $derived(untrack(() => new SiteEditor(api, id, confirmDelete)));
   /** The name of the panel being added. */
   let panelName = $state("");
@@ -65,9 +72,24 @@
     if (!editor.site) return;
     const selection = editor.selection;
     const query = selection && selection.kind !== "slot" ? `?select=${selection.kind}:${selection.id}` : "";
-    const address = `#/sites/${id}${query}`;
+    const address = `#/sites/${id}${TABS.find((each) => each.tab === tab)!.path}${query}`;
     if (location.hash !== address) history.replaceState(history.state, "", address);
   });
+
+  /** The editor's hand-offs of the focus already acted on here. */
+  let handed = untrack(() => editor.handoffs);
+  // The settings tab has no inspector to take the focus at a hand-off, so the site's name takes it.
+  $effect(() => {
+    if (editor.handoffs > handed) {
+      handed = editor.handoffs;
+      if (tab === "settings") untrack(() => document.querySelector<HTMLElement>(".site-header h1")?.focus());
+    }
+  });
+
+  /** Undo's words: what it reverts, as far as that is known. */
+  const undoText = $derived(
+    editor.undoable === null ? "Nothing to undo" : editor.undoable ? `Undo: ${editor.undoable}` : "Undo the last change",
+  );
 
   /** The field for a new panel's name, which the skip past the drawing hands the focus to. */
   let panelField = $state<HTMLInputElement>();
@@ -82,10 +104,22 @@
 {#if editor.gone}
   <NotFound message="There is no site here: it may have been deleted." />
 {:else}
-<p>
-  <a href="#/">All sites</a> · <a href="#/sites/{id}/print">Print</a> · <a href="#/sites/{id}/print?view=map">Door map</a> ·
-  <a href="#/sites/{id}/diagram">Wiring diagram</a>
-</p>
+{#if editor.site}
+  <SiteHeader {id} name={editor.site.name} current={tab}>
+    {#snippet actions()}
+      <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
+      <button
+        type="button"
+        class="secondary undo"
+        title={undoText}
+        aria-label={undoText}
+        aria-disabled={editor.busy || editor.stale !== "" || editor.undoable === null}
+        onclick={() => editor.busy || editor.stale !== "" || editor.undoable === null || editor.undo()}
+        >Undo{#if editor.undoable}<span class="undo-what">: {editor.undoable}</span>{/if}</button
+      >
+    {/snippet}
+  </SiteHeader>
+{/if}
 {#if editor.error}
   <div role="alert" class="alert bad editor-alert">
     <p>{editor.error}</p>
@@ -104,30 +138,32 @@
 {#if editor.site}
   {@const site = editor.site}
   <!-- Out of reach while the site could not be fetched again, as its changes would be refused. -->
-  <div class="held" inert={editor.stale !== ""}>
-    <div class="site-head">
-      <h1>{site.name}</h1>
-      <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
-      <button type="button" class="secondary undo" aria-disabled={editor.busy} onclick={() => editor.busy || editor.undo()}>Undo</button>
-    </div>
-    <p class="muted">Phases {site.phase_names.join(", ")}</p>
-    <div class="editor" aria-busy={editor.busy}>
-      <div class="board">
-        <button type="button" class="skip secondary small" onclick={() => panelField?.focus()}>Skip past the drawing</button>
-        <Drawing {editor} />
-        <form class="add" onsubmit={addPanel}>
-          <label
-            >New panel<input bind:this={panelField} bind:value={panelName} required maxlength={LIMITS.panel.name} placeholder="Name" /></label
-          >
-          <button type="submit" aria-disabled={editor.busy}>Add</button>
-        </form>
+  <div class="held" inert={editor.stale !== ""} aria-busy={editor.busy}>
+    {#if tab === "settings"}
+      <SiteSettings {editor} />
+    {:else}
+      <div class="editor">
+        <div class="board">
+          {#if tab === "panels"}
+            <p class="muted">Phases {site.phase_names.join(", ")}</p>
+            <button type="button" class="skip secondary small" onclick={() => panelField?.focus()}>Skip past the drawing</button>
+            <Drawing {editor} />
+            <form class="add" onsubmit={addPanel}>
+              <label
+                >New panel<input bind:this={panelField} bind:value={panelName} required maxlength={LIMITS.panel.name} placeholder="Name" /></label
+              >
+              <button type="submit" aria-disabled={editor.busy}>Add</button>
+            </form>
+          {:else if tab === "devices"}
+            <CircuitTable {editor} />
+          {:else}
+            <Nodes {editor} />
+          {/if}
+        </div>
+        <Inspector {editor} />
       </div>
-      <Inspector {editor} />
-    </div>
-    <CircuitTable {editor} />
-    <Nodes {editor} />
-    <SiteSettings {editor} />
+    {/if}
   </div>
-  <History {editor} />
+  {#if tab === "settings"}<History {editor} />{/if}
 {/if}
 {/if}

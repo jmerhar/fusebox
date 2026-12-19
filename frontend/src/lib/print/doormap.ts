@@ -9,7 +9,7 @@
 import type { Device, Panel, Row, SiteDetail } from "../api";
 import { phaseText } from "../diagram";
 import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
-import { type Cupboard, cupboards, deviceCupboard, labelIn, labelsByCupboard } from "../labels";
+import { type Cupboard, cupboards, deviceCupboard, labelsByCupboard, siteLabel } from "../labels";
 import { DEVICE_KINDS } from "../words";
 
 /** The margin kept clear on every side of each printed page of the door map. */
@@ -141,7 +141,7 @@ export function legend(site: SiteDetail, cupboard: Cupboard): LegendEntry[] {
       .flatMap((id) => deviceOf(site, id) ?? [])
       .filter((each) => each.display_label && (!foreign || deviceCupboard(site, each)?.key === cupboard.key));
     const protects = labelsByCupboard(site, listed, cupboard);
-    entries.push({ colour, text: `${labelIn(site, device, cupboard)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
+    entries.push({ colour, text: `${siteLabel(site, device, cupboard)}: ${protects ? `protects ${protects}` : "protects nothing yet"}` });
   }
   for (const [colour, devices] of rcbos) entries.push({ colour, text: `RCBO, its own RCD built in: ${labelsByCupboard(site, devices, cupboard)}` });
   if (inside.some((device) => device.group === null)) {
@@ -185,7 +185,7 @@ export function table(site: SiteDetail, cupboard: Cupboard): TableGroup[] {
           const protector = device.protecting_device_id === null ? undefined : deviceOf(site, device.protecting_device_id);
           let rcd = "–";
           if (device.protecting_device_id === device.id) rcd = "own";
-          else if (protector) rcd = labelIn(site, protector, cupboard);
+          else if (protector) rcd = siteLabel(site, protector, cupboard);
           return {
             device,
             colour: face.colour,

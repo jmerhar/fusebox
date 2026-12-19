@@ -5,7 +5,7 @@ import Site from "../pages/Site.svelte";
 import { type Answer, SITE_DETAIL, cupboard, device, fakeApi, inCupboards, refuse, settle } from "../testing";
 
 /**
- * The Site page over a fake API whose site is `state.site`: a write's answer can change it, and
+ * The Site page, on its panels tab, over a fake API whose site is `state.site`: a write's answer can change it, and
  * the page fetches it again after every change, as it does from the real API.
  */
 async function open(
@@ -15,11 +15,13 @@ async function open(
 ) {
   const state = { site: initial };
   const fake = fakeApi({ "GET /sites/3": () => state.site, ...answers(state) });
-  render(Site, { api: fake.api, id: 3, confirmDelete });
+  const page = render(Site, { api: fake.api, id: 3, confirmDelete });
   await screen.findByRole("heading", { name: "Farmhouse" });
   const writes = () => fake.calls.filter((call) => call.method !== "GET");
   const fetches = () => fake.calls.filter((call) => call.method === "GET" && call.path === "/sites/3").length;
-  return { ...fake, state, writes, fetches, confirmDelete };
+  /** Show another of the editor's tabs, keeping the editor. */
+  const show = (tab: "panels" | "devices" | "equipment" | "settings") => page.rerender({ tab });
+  return { ...fake, state, writes, fetches, confirmDelete, show };
 }
 
 /** `site` with the device `id` changed by `fields`. */
@@ -83,7 +85,7 @@ describe("Editing a device", () => {
   });
 
   it("shows what the API stored, when it tidied what was typed", async () => {
-    await open((state) => ({
+    const { show } = await open((state) => ({
       "PUT /devices/21": (body: unknown) => {
         const fields = body as Device;
         const tidied = { ...fields, name: fields.name.trim(), label: fields.label?.trim() || null };
@@ -98,6 +100,7 @@ describe("Editing a device", () => {
     await waitFor(() => expect(field("Name").value).toBe("Kitchen"));
     await enter("Label", "   ");
     await waitFor(() => expect(field("Label").value).toBe(""));
+    await show("devices");
     expect(screen.getByLabelText("Name of 1 Kitchen")).toHaveValue("Kitchen");
   });
 
@@ -370,7 +373,7 @@ describe("Editing a device", () => {
       ["panel", "Panel Hall", "/panels/1", "Module width (mm)"],
       ["node", "Box", "/nodes/31", "Name"],
     ] as const) {
-      await open((state) => ({
+      const { show } = await open((state) => ({
         [`PUT ${path}`]: () => {
           state.site = {
             ...state.site,
@@ -386,6 +389,7 @@ describe("Editing a device", () => {
           return refuse(404, "not_found");
         },
       }));
+      if (kind === "node") await show("equipment");
       await fireEvent.click(screen.getAllByRole("button", { name }).at(-1)!);
       await settle();
       await enter(field, kind === "device" || kind === "node" ? "Elsewhere" : "13");
@@ -809,7 +813,7 @@ describe("Editing a cupboard", () => {
 
 describe("Changes in quick succession", () => {
   it("makes each change once the one before is done, from the record as that one left it", async () => {
-    const { writes } = await open((state) => ({
+    const { writes, show } = await open((state) => ({
       "PUT /devices/21": (body: unknown) => {
         state.site = changed(state.site, 21, body as Partial<Device>);
         return state.site.devices[1];
@@ -827,6 +831,7 @@ describe("Changes in quick succession", () => {
     await waitFor(() => expect(writes()).toHaveLength(2));
     expect(writes()[1]!.body).toMatchObject({ name: "Cooker", rating: "B20" });
     expect(await screen.findByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+    await show("devices");
     expect(screen.getByLabelText("Rating of 1 Cooker")).toHaveValue("B20");
   });
 
@@ -888,7 +893,7 @@ describe("Changes in quick succession", () => {
   });
 
   it("still says why a change was refused when the next was made before its answer", async () => {
-    await open((state) => ({
+    const { show } = await open((state) => ({
       "PUT /devices/21": (body: unknown) => {
         if ((body as Device).position === 9) return refuse(422, "device_overlap");
         state.site = changed(state.site, 21, body as Partial<Device>);
@@ -903,6 +908,7 @@ describe("Changes in quick succession", () => {
     void fireEvent.change(field("Rating"));
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("That would overlap another device on the row.");
+    await show("devices");
     expect(screen.getByLabelText("Rating of 1 Kitchen")).toHaveValue("B20");
   });
 
@@ -1020,7 +1026,7 @@ describe("The keyboard's focus", () => {
     await settle();
     expect(document.activeElement).toBe(down);
 
-    const undo = screen.getByRole("button", { name: "Undo" });
+    const undo = screen.getByRole("button", { name: /^Undo/ });
     undo.focus();
     void fireEvent.click(undo);
     expect(undo).toHaveAttribute("aria-disabled", "true");
@@ -1032,18 +1038,30 @@ describe("The keyboard's focus", () => {
 
   it("goes to the heading of what is selected, from the drawing or the table, and brings it into view", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-    await open(() => ({}));
+    const { show } = await open(() => ({}));
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "1 Kitchen" }));
     expect(scrolled.mock.contexts.at(-1)).toBe(inspector());
     expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" });
 
+    // Another editing tab shows what is selected without taking the focus or scrolling.
+    await show("devices");
+    expect(within(inspector()).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalledOnce();
     await fireEvent.click(screen.getByRole("button", { name: "Select Hob" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Hob" }));
+    await show("panels");
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Row 2 of Hall" }));
+    await show("equipment");
     await fireEvent.click(screen.getByRole("button", { name: "Box" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Box" }));
+    expect(scrolled).toHaveBeenCalledTimes(4);
+    // Back from the settings, which have no inspector, a new one takes neither.
+    await show("settings");
+    await show("equipment");
+    expect(within(inspector()).getByRole("heading", { name: "Box" })).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(within(inspector()).getByRole("heading", { name: "Box" }));
     expect(scrolled).toHaveBeenCalledTimes(4);
     scrolled.mockRestore();
   });
@@ -1069,7 +1087,7 @@ describe("Escape and an empty site", () => {
     await fireEvent.keyDown(name, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hob" }));
     // Escape elsewhere on the page is left alone.
-    const undo = screen.getByRole("button", { name: "Undo" });
+    const undo = screen.getByRole("button", { name: /^Undo/ });
     undo.focus();
     await fireEvent.keyDown(undo, { key: "Escape" });
     expect(document.activeElement).toBe(undo);
@@ -1077,7 +1095,7 @@ describe("Escape and an empty site", () => {
 
   it("points a site without panels to adding one, and skips past the drawing to it", async () => {
     await open(() => ({}), undefined, { ...SITE_DETAIL, panels: [], devices: [] });
-    expect(inspector()).toHaveTextContent("Start with a panel: name it under New panel, below the drawing, and add it.");
+    expect(inspector()).toHaveTextContent("Start with a panel: on the Panels tab, name it under New panel and add it.");
     await fireEvent.click(screen.getByRole("button", { name: "Skip past the drawing" }));
     expect(document.activeElement).toBe(screen.getByLabelText("New panel"));
   });
@@ -1093,7 +1111,7 @@ describe("A change waiting its turn", () => {
 
   it("is built from the record as last fetched when the change before it deleted the record", async () => {
     const deletion = deferred();
-    const { writes } = await open((state) => ({
+    const { writes, show } = await open((state) => ({
       "DELETE /devices/21": async () => {
         await deletion.promise;
         state.site = { ...state.site, devices: state.site.devices.filter((each) => each.id !== 21) };
@@ -1117,6 +1135,7 @@ describe("A change waiting its turn", () => {
     expect(writes()[1]!.body).toMatchObject({ name: "Cooker", rating: "B16", supply_device_id: 20 });
     expect(await screen.findByRole("alert")).toHaveTextContent("That is no longer here.");
 
+    await show("equipment");
     await fireEvent.click(within(screen.getByRole("region", { name: "Supply equipment" })).getByRole("button", { name: "Battery" }));
     await settle();
     void fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the equipment" }));

@@ -31,6 +31,7 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte";
   import NotFound from "../components/NotFound.svelte";
+  import SiteHeader from "../components/SiteHeader.svelte";
   import { ApiError, type Api, type Diagram, type DiagramRef, type SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
@@ -205,11 +206,10 @@
 <!-- Clicks are only noted here, for the focus to come back to the link followed. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="diagram-page" onclick={follow}>
-  <p class="screen-only"><a href="#/sites/{id}">{site ? site.name : "Back to the site"}</a></p>
+  {#if site}<SiteHeader {id} name={site.name} current="diagram" />{/if}
   {#if error}<p role="alert" class="alert bad">{error}</p>{/if}
   {#if site && diagram && plan}
     <div class="screen-only">
-      <h1>Wiring diagram</h1>
       {#if diagram.power_sources}<p class="warning" role="note">{SOURCES_NOTE}</p>{/if}
       <div class="toolbar">
         <!-- Marked unavailable at a bound rather than disabled, so a button keeps the focus. -->

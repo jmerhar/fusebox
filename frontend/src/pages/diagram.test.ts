@@ -27,9 +27,10 @@ describe("Diagram", () => {
   it("draws every box the API placed, with its text, and every line", async () => {
     const { calls } = open();
 
-    expect(await screen.findByRole("heading", { name: "Wiring diagram" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Diagram", current: "page" })).toBeInTheDocument();
     expect(calls.map((call) => call.path).sort()).toEqual(["/sites/3", "/sites/3/diagram"]);
-    expect(screen.getAllByRole("link", { name: "Farmhouse" })[0]).toHaveAttribute("href", "#/sites/3");
+    expect(screen.getByRole("heading", { name: "Farmhouse", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Panels" })).toHaveAttribute("href", "#/sites/3");
     const drawing = screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
     expect(drawing).toHaveAttribute("viewBox", "0 0 502 696");
 
@@ -70,7 +71,7 @@ describe("Diagram", () => {
 
   it("warns on screen and on every printed page that a site with power sources can be live with the grid off", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     const note = "With power sources present, parts of the installation can be live with the grid switched off. Isolate and verify before working.";
     expect(screen.getByRole("note")).toHaveTextContent(note);
@@ -85,7 +86,7 @@ describe("Diagram", () => {
 
   it("says in the legend that phases are in the grid connection's terms, in the site's own names", async () => {
     open({ "GET /sites/3": { ...DIAGRAM_SITE, phase_names: ["Brown", "Black", "Grey"] } });
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     const legend = document.querySelector(".screen-only .legend")!;
     const phases = [...legend.querySelectorAll("li")].find((item) => item.textContent!.includes("grid connection's terms"))!;
@@ -94,7 +95,7 @@ describe("Diagram", () => {
 
   it("leaves the warning out for a site without a power source", async () => {
     open({ "GET /sites/3/diagram": { ...DIAGRAM, power_sources: false } });
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     await startPrinting();
@@ -103,7 +104,7 @@ describe("Diagram", () => {
 
   it("gives the drawing's view to the keyboard, labelled, and the legend in the site's own phase names", async () => {
     open({ "GET /sites/3": { ...DIAGRAM_SITE, phase_names: ["Brown", "Black", "Grey"] } });
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     const view = screen.getByRole("region", { name: "The drawing: drag it, or use the arrow keys, to move around" });
     expect(view).toHaveAttribute("tabindex", "0");
@@ -115,7 +116,7 @@ describe("Diagram", () => {
 
   it("gives a text version of the diagram: the supply tree, with everything each box says, uncut", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     const toggle = screen.getByRole("button", { name: "Text version" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("list", { name: "The supply tree" })).not.toBeInTheDocument();
@@ -158,7 +159,7 @@ describe("Diagram", () => {
 
   it("links every box, entry of the text version and unconnected element to the editor with it selected", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     const href = (link: Element) => link.getAttribute("href");
 
     const drawing = screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
@@ -167,33 +168,33 @@ describe("Diagram", () => {
       ["Edit Hall: RCD 1 · kept supplied by Backup box", "#/sites/3?select=device:20"],
       ["Edit 1 · Kitchen · kept supplied by Backup box", "#/sites/3?select=device:21"],
       ["Edit Hob · kept supplied by Backup box", "#/sites/3?select=device:22"],
-      ["Edit Grid · Grid connection", "#/sites/3?select=node:30"],
-      ["Edit Backup box · Backup unit", "#/sites/3?select=node:31"],
-      ["Edit Battery · kept supplied by Backup box", "#/sites/3?select=node:32"],
+      ["Edit Grid · Grid connection", "#/sites/3/equipment?select=node:30"],
+      ["Edit Backup box · Backup unit", "#/sites/3/equipment?select=node:31"],
+      ["Edit Battery · kept supplied by Backup box", "#/sites/3/equipment?select=node:32"],
     ]);
     // Each link holds its whole box, so the box is what is pressed.
     expect(boxes[0]!.querySelector(":scope > .box")).toHaveAttribute("data-key", "device:20");
 
     const section = screen.getByRole("region", { name: "Not connected" });
-    expect(within(section).getAllByRole("link").map(href)).toEqual(["#/sites/3?select=device:23", "#/sites/3?select=node:33"]);
+    expect(within(section).getAllByRole("link").map(href)).toEqual(["#/sites/3?select=device:23", "#/sites/3/equipment?select=node:33"]);
 
     await fireEvent.click(screen.getByRole("button", { name: "Text version" }));
     const tree = screen.getByRole("list", { name: "The supply tree" });
     const entries = within(tree).getAllByRole("link");
     expect(entries.map(href)).toEqual([
-      "#/sites/3?select=node:30",
-      "#/sites/3?select=node:31",
+      "#/sites/3/equipment?select=node:30",
+      "#/sites/3/equipment?select=node:31",
       "#/sites/3?select=device:20",
       "#/sites/3?select=device:21",
       "#/sites/3?select=device:22",
-      "#/sites/3?select=node:32",
+      "#/sites/3/equipment?select=node:32",
     ]);
     expect(entries[3]).toHaveTextContent(/^1 · Kitchen · B16/);
   });
 
   it("prints the drawing as an image, without links", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     await startPrinting();
 
     const printed = [...document.querySelectorAll(".print-only svg.wiring")];
@@ -207,7 +208,7 @@ describe("Diagram", () => {
 
   it("zooms in and out within bounds", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     const zoom = screen.getByRole("status", { name: "Zoom" });
     const drawing = () => screen.getByRole("group", { name: "Wiring diagram of Farmhouse" });
     expect(zoom).toHaveTextContent("100%");
@@ -236,7 +237,7 @@ describe("Diagram", () => {
     const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(251);
     try {
       open();
-      await screen.findByRole("heading", { name: "Wiring diagram" });
+      await screen.findByRole("link", { name: "Diagram", current: "page" });
       const zoom = screen.getByRole("status", { name: "Zoom" });
       expect(zoom).toHaveTextContent("50%");
       await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -252,7 +253,7 @@ describe("Diagram", () => {
 
   it("sets the printed page from the paper chosen, and prints", async () => {
     const { print, unmount } = open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     expect(pageRules()).toEqual(["@page { size: A3 landscape; margin: 10mm; }"]);
     // The diagram on one page, and the list of what is not connected on another.
@@ -280,7 +281,7 @@ describe("Diagram", () => {
     const box = DIAGRAM.boxes[3]!;
     const large = { ...DIAGRAM, width: 4000, boxes: [...DIAGRAM.boxes, { ...box, ref: { type: "node", id: 33 }, rect: { ...box.rect, x: 3700 } }] };
     open({ "GET /sites/3/diagram": large });
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
 
     expect(screen.getByText(/Prints on 3 pages/)).toBeInTheDocument();
     await startPrinting();
@@ -297,7 +298,7 @@ describe("Diagram", () => {
     const { print } = open({ "GET /sites/3/diagram": { ...DIAGRAM, width: 4000, boxes: [...DIAGRAM.boxes, far] } }, vi.fn(() => {
       pagesAtPrint.push(document.querySelectorAll(".print-only .sheet").length);
     }));
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(document.querySelector(".print-only")).toBeNull();
     expect(document.querySelectorAll("svg.wiring")).toHaveLength(1);
 
@@ -336,7 +337,7 @@ describe("Diagram", () => {
 
   it("finds the zoom, text version, scroll and the link followed as they were left, on coming back", async () => {
     const first = open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     const view = document.querySelector<HTMLElement>(".view")!;
     view.scrollLeft = 40;
@@ -348,7 +349,7 @@ describe("Diagram", () => {
     first.unmount();
 
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(screen.getByRole("status", { name: "Zoom" })).toHaveTextContent("125%");
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: /^Edit 1 · Kitchen/ })));
     expect([document.querySelector<HTMLElement>(".view")!.scrollLeft, document.querySelector<HTMLElement>(".view")!.scrollTop]).toEqual([40, 30]);
@@ -356,21 +357,21 @@ describe("Diagram", () => {
     cleanup();
 
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(screen.getByRole("list", { name: "The supply tree" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Text version" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("names itself in the browser's title", async () => {
     open();
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(document.title).toBe(`Wiring diagram of ${DIAGRAM_SITE.name} · Fusebox`);
   });
 
   it("says why the site could not be fetched, other than that it is not there", async () => {
     open({ "GET /sites/3": refuse(500, "boom"), "GET /sites/3/diagram": refuse(500, "boom") });
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong (boom).");
-    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+    expect(screen.queryByRole("navigation", { name: "Site pages" })).not.toBeInTheDocument();
   });
 
   it("says when the site is not there", async () => {

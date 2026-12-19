@@ -118,28 +118,40 @@ class Recorder:
         self.db.add(change)
 
 
+async def undoable(db: AsyncSession, site_id: int, limit: int | None = None) -> list[Change]:
+    """The changes undo would revert next, newest first: the site's newest batch not yet undone,
+    its first ``limit`` changes when given. Empty when nothing is left to undo but the site's own
+    creation, where undo stops.
+    """
+    newest = await db.scalar(
+        select(Change.batch)
+        .where(Change.site_id == site_id, Change.undone.is_(False))
+        .order_by(Change.id.desc())
+        .limit(1)
+    )
+    if newest is None or await db.scalar(
+        select(Change.id)
+        .where(Change.batch == newest, Change.entity == "site", Change.action == "create")
+        .limit(1)
+    ):
+        return []
+    statement = select(Change).where(Change.batch == newest).order_by(Change.id.desc())
+    if limit is not None:
+        statement = statement.limit(limit)
+    return list((await db.scalars(statement)).all())
+
+
 async def undo(db: AsyncSession, site: Site) -> list[Change]:
-    """Revert the newest batch of ``site``'s changes not yet undone, and mark it undone.
+    """Revert the newest batch of ``site``'s changes not yet undone (``undoable``), and mark it
+    undone.
 
     Undo records nothing new; the batch's changes are marked undone and stay in the history,
     and the site's revision counts the undo.
     The site's own creation is where undo stops (``NothingToUndo``); deleting a site removes
     it and its history.
     """
-    newest = await db.scalar(
-        select(Change)
-        .where(Change.site_id == site.id, Change.undone.is_(False))
-        .order_by(Change.id.desc())
-        .limit(1)
-    )
-    if newest is None:
-        raise NothingToUndo
-    batch = (
-        await db.scalars(
-            select(Change).where(Change.batch == newest.batch).order_by(Change.id.desc())
-        )
-    ).all()
-    if any(change.entity == "site" and change.action == "create" for change in batch):
+    batch = await undoable(db, site.id)
+    if not batch:
         raise NothingToUndo
     for change in batch:
         await _revert(db, change)

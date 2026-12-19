@@ -198,7 +198,7 @@ export function change(fields: Partial<Change>): Change {
 /** Wait until the site editor has no change waiting or on its way (its `aria-busy`). */
 export async function settle(): Promise<void> {
   await waitFor(() => {
-    const editor = document.querySelector(".editor");
+    const editor = document.querySelector(".held");
     if (editor?.getAttribute("aria-busy") === "true") throw new Error("the editor is busy");
   });
 }

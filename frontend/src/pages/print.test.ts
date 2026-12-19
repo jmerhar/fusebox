@@ -13,9 +13,9 @@ const TODAY = new Date("2026-12-18T12:00:00Z");
 async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES, query = "") {
   const fake = fakeApi({ "GET /sites/3": site, "GET /templates": [L7168, LETTER], ...answers });
   const printPage = vi.fn();
-  render(Print, { api: fake.api, id: 3, today: TODAY, printPage, query, confirmDelete: () => true });
-  await screen.findByRole("heading", { name: `Print ${site.name}` });
-  return { ...fake, printPage };
+  const page = render(Print, { api: fake.api, id: 3, today: TODAY, printPage, query, confirmDelete: () => true });
+  await screen.findByRole("heading", { name: site.name, level: 1 });
+  return { ...fake, printPage, page };
 }
 
 /** The size the printed page takes, from the @page rule the view adds. */
@@ -219,7 +219,7 @@ describe("Print stickers", () => {
 
   it("sizes the printed page only while the view is open", async () => {
     const { unmount } = render(Print, { api: fakeApi({ "GET /sites/3": WITH_SOURCES, "GET /templates": [L7168] }).api, id: 3 });
-    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    await screen.findByRole("heading", { name: "Farmhouse", level: 1 });
     expect(document.head.querySelectorAll("style[data-print]")).toHaveLength(1);
     unmount();
     expect(document.head.querySelector("style[data-print]")).toBeNull();
@@ -298,14 +298,14 @@ describe("Print stickers", () => {
       expect(parseFloat(caption.style.fontSize) * 0.94).toBeLessThan(1.2);
 
       wide = (element) => element.dataset.part === "band" && element.textContent === "1";
-      await fireEvent.click(screen.getByLabelText("Test print"));
+      await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
       await waitFor(() =>
         expect([...screen.getByText(/^Too much text/).querySelectorAll("li")].map((item) => item.textContent)).toEqual([
           "Hall · Row 1 · modules 1–5: a label's number",
         ]),
       );
       wide = () => false;
-      await fireEvent.click(screen.getByLabelText("Stickers"));
+      await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
       await waitFor(() => expect(screen.queryByText(/^Too much text/)).toBeNull());
     } finally {
       room.mockRestore();
@@ -395,7 +395,7 @@ describe("Print stickers", () => {
     let answer = true;
     const fake = fakeApi({ "GET /sites/3": WITH_SOURCES, "GET /templates": [L7168, LETTER], "DELETE /templates/1": refuse(409, "template_in_use") });
     render(Print, { api: fake.api, id: 3, today: TODAY, printPage: vi.fn(), confirmDelete: (question: string) => (asked.push(question), answer) });
-    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    await screen.findByRole("heading", { name: "Farmhouse", level: 1 });
     answer = false;
     await fireEvent.click(screen.getByRole("button", { name: "Delete Letter 3 × 4" }));
     expect(asked).toEqual(["Delete the sticker template “Letter 3 × 4”? Every site shares the templates."]);
@@ -426,7 +426,7 @@ describe("Print stickers", () => {
       "PUT /templates/1": refuse(404, "not_found"),
     });
     render(Print, { api: fake.api, id: 3, today: TODAY, printPage: vi.fn(), confirmDelete: () => true });
-    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    await screen.findByRole("heading", { name: "Farmhouse", level: 1 });
     await fireEvent.change(screen.getByLabelText("Printer nudge right (mm)"), { target: { value: "2" } });
     const remove = screen.getByRole("button", { name: "Delete Letter 3 × 4" });
     expect(remove).toHaveAttribute("aria-disabled", "true");
@@ -471,7 +471,7 @@ describe("Print stickers", () => {
 describe("Print test page, door map and instructions", () => {
   it("adds the calibration bar, the labels' outlines and their numbers to the test print", async () => {
     await open();
-    await fireEvent.click(screen.getByLabelText("Test print"));
+    await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
     const bar = document.querySelector<HTMLElement>(".cal")!;
     expect(bar).toHaveTextContent("should measure 100 mm");
     expect(bar.querySelector<HTMLElement>("i")!.style.width).toBe("100mm");
@@ -489,20 +489,20 @@ describe("Print test page, door map and instructions", () => {
   it("prints the calibration bar on a sheet of its own when no sheet has room for it", async () => {
     const narrow = { ...LETTER, id: 7, name: "Narrow", page_width_mm: 110, label_width_mm: 30 };
     await open({ "GET /templates": [L7168, narrow] }, { ...WITH_SOURCES, default_template_id: 7 });
-    await fireEvent.click(screen.getByLabelText("Test print"));
+    await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
     const all = [...sheets()];
     expect(all.length).toBeGreaterThan(1);
     expect(all.slice(0, -1).some((sheet) => sheet.querySelector(".cal"))).toBe(false);
     expect(all.at(-1)!.querySelectorAll(".stk")).toHaveLength(0);
     expect(all.at(-1)!.querySelector<HTMLElement>(".cal")!.style.left).toBe("5mm");
-    await fireEvent.click(screen.getByLabelText("Stickers"));
+    await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
     expect(document.querySelector(".cal")).toBeNull();
   });
 
   it("shows the door map on the paper of the sticker sheets, or the other, with the panels, legend, table and tips", async () => {
-    await open({}, { ...WITH_SOURCES, default_template_id: 2 });
+    const { page } = await open({}, { ...WITH_SOURCES, default_template_id: 2 });
     expect(pageSize()).toContain("215.9mm");
-    await fireEvent.click(screen.getByLabelText("Door map"));
+    await page.rerender({ query: "view=map" });
     // The sticker sheets are Letter, so the door map takes Letter until A4 is chosen.
     expect(pageSize()).toBe("@page { size: 215.9mm 279.4mm; margin: 10mm; }");
     expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("215.9mm");
@@ -539,28 +539,28 @@ describe("Print test page, door map and instructions", () => {
   });
 
   it("prints one cupboard's door map, the one chosen, or each cupboard's on a page of its own", async () => {
-    await open({}, { ...TWO_PANELS, name: "Farmhouse" });
-    await fireEvent.click(screen.getByLabelText("Door map"));
+    const { page } = await open({}, { ...TWO_PANELS, name: "Farmhouse" });
+    await page.rerender({ query: "view=map" });
     // On the A4 of its sticker sheets.
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     const choice = screen.getByRole("combobox", { name: "Cupboard" });
     expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Hall", "Shed", "All cupboards, each on its own page"]);
     const maps = () => screen.queryAllByRole("region", { name: /^Door map of/ }).map((map) => map.getAttribute("aria-label"));
     expect(maps()).toEqual(["Door map of Hall"]);
-    expect(location.hash).toBe("#/sites/3/print?view=map&cupboard=Hall");
+    expect(location.hash).toBe("#/sites/3/map?cupboard=Hall");
     // The Hall's RCD 1 also protects the Shed's 2, which its map names with its cupboard.
     expect(screen.getByText("RCD 1: protects 1, Hob; Shed · 2")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Panel Shed" })).toBeNull();
 
     await fireEvent.change(choice, { target: { value: "cupboard:2" } });
     expect(maps()).toEqual(["Door map of Shed"]);
-    expect(location.hash).toBe("#/sites/3/print?view=map&cupboard=Shed");
+    expect(location.hash).toBe("#/sites/3/map?cupboard=Shed");
     expect(screen.getByText("Hall · RCD 1: protects 2")).toBeInTheDocument();
     expect(screen.getAllByRole("row").map((row) => row.querySelector("td:nth-child(5)")?.textContent ?? "")).toContain("Hall · RCD 1");
 
     await fireEvent.change(choice, { target: { value: "all" } });
     expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
-    expect(location.hash).toBe("#/sites/3/print?view=map&maps=all");
+    expect(location.hash).toBe("#/sites/3/map?maps=all");
     expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
   });
 
@@ -593,13 +593,17 @@ describe("Print test page, door map and instructions", () => {
   });
 
   it("opens on what its address names, and follows the address", async () => {
-    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&cupboard=Shed");
-    expect(screen.getByLabelText("Door map")).toBeChecked();
+    const { page } = await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&cupboard=Shed");
+    expect(screen.getByRole("link", { name: "Door map" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { name: "Shed: circuit map" })).toBeInTheDocument();
-    await fireEvent.click(screen.getByLabelText("Test print"));
-    expect(location.hash).toBe("#/sites/3/print?view=test");
-    await fireEvent.click(screen.getByLabelText("Stickers"));
-    expect(location.hash).toBe("#/sites/3/print");
+    expect(location.hash).toBe("#/sites/3/map?cupboard=Shed");
+    await page.rerender({ query: "" });
+    expect(screen.getByRole("link", { name: "Stickers" })).toHaveAttribute("aria-current", "page");
+    expect(location.hash).toBe("#/sites/3/stickers");
+    await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
+    expect(location.hash).toBe("#/sites/3/stickers?test");
+    await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
+    expect(location.hash).toBe("#/sites/3/stickers");
     cleanup();
     await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&maps=all");
     expect(screen.getAllByRole("region", { name: /^Door map of/ })).toHaveLength(2);
@@ -609,7 +613,7 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
     cleanup();
     await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=nonsense");
-    expect(screen.getByLabelText("Stickers")).toBeChecked();
+    expect(screen.getByRole("link", { name: "Stickers" })).toHaveAttribute("aria-current", "page");
     cleanup();
     await open({}, { ...TWO_PANELS, name: "Farmhouse", panels: [], devices: [] }, "view=map");
     expect(screen.getByText("Nothing to print: add a panel first.")).toBeInTheDocument();
@@ -823,7 +827,7 @@ describe("Print failures", () => {
       { revision: 4, nudge_x_mm: 3 },
       { revision: 7, nudge_x_mm: 3 },
     ]);
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Print Farmhouse" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Farmhouse", level: 1 }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
@@ -871,7 +875,7 @@ describe("Print refusals", () => {
 
 describe("App", () => {
   it("opens a site's print view from its address", async () => {
-    location.hash = "#/sites/3/print";
+    location.hash = "#/sites/3/stickers";
     const { api } = fakeApi({
       "GET /setup": { required: false },
       "GET /auth/me": ME,
@@ -879,7 +883,8 @@ describe("App", () => {
       "GET /templates": [L7168],
     });
     render(App, { api, authenticator: fakeAuthenticator() });
-    expect(await screen.findByRole("heading", { name: "Print Farmhouse" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to the site" })).toHaveAttribute("href", "#/sites/3");
+    expect(await screen.findByRole("heading", { name: "Farmhouse", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Stickers" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Panels" })).toHaveAttribute("href", "#/sites/3");
   });
 });

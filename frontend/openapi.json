@@ -5362,6 +5362,65 @@
       }
     },
     "/api/sites/{site_id}/undo": {
+      "get": {
+        "description": "The changes undo would revert next, newest first: the site's newest batch not yet undone,\nup to ``limit`` of them. Empty when nothing is left to undo but the site's own creation.",
+        "operationId": "next_undo_api_sites__site_id__undo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response Next Undo Api Sites  Site Id  Undo Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Undo",
+        "tags": [
+          "sites"
+        ]
+      },
       "post": {
         "description": "Revert the site's newest change not yet undone: everything one request changed.\n\nIt carries the site's revision as read, so it reverts the change its client saw as newest:\n409 ``site_changed`` when the site has changed since. The changes come back marked undone.\n409 ``nothing_to_undo`` when only the site's own creation is left.",
         "operationId": "undo_change_api_sites__site_id__undo_post",

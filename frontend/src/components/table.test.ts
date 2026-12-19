@@ -5,7 +5,7 @@ import Site from "../pages/Site.svelte";
 import { TWO_PANELS } from "../lib/print/testing";
 import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
 
-/** The Site page over a fake API whose site a write can change. */
+/** The Site page's devices tab over a fake API whose site a write can change. */
 async function open(site: SiteDetail = SITE_DETAIL) {
   const state = { site };
   const fake = fakeApi({
@@ -18,13 +18,15 @@ async function open(site: SiteDetail = SITE_DETAIL) {
     },
     "PUT /devices/22": (body: unknown) => body,
   });
-  render(Site, { api: fake.api, id: 3 });
+  const page = render(Site, { api: fake.api, id: 3, tab: "devices" });
   await screen.findByRole("heading", { name: "Farmhouse" });
   const writes = () => fake.calls.filter((call) => call.method !== "GET");
-  return { ...fake, writes };
+  return { ...fake, writes, page };
 }
 
 const table = () => screen.getByRole("table");
+/** The table's rows of devices, without its head and the cupboards' names. */
+const deviceRows = () => within(table()).getAllByRole("row").filter((row) => within(row).queryAllByRole("cell").length > 0);
 const rowOf = (name: string) => screen.getByRole("button", { name: `Select ${name}` }).closest("tr")!;
 
 describe("Circuit table", () => {
@@ -32,7 +34,8 @@ describe("Circuit table", () => {
     await open();
     // The cells holding a control: their text is the control's options.
     const any = expect.any(String);
-    const rows = within(table()).getAllByRole("row").slice(1);
+    const rows = deviceRows();
+    expect(table().querySelector("tr.group")).toBeNull();
     expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))).toEqual([
       ["RCD 1", "Hall, row 1", "", "", any, "", any, "No RCD", any, "3-phase"],
       ["1", "Hall, row 1", "", "", any, "", any, "RCD 1", any, "L3"],
@@ -53,29 +56,30 @@ describe("Circuit table", () => {
     expect(within(rowOf("1 Kitchen")).getAllByRole("cell")[2]).toHaveAttribute("data-label", "Name");
   });
 
-  it("names the cupboard of a label another cupboard shows too, in its number, supply and protection", async () => {
+  it("groups devices under their cupboards, naming only a supply or protector in another cupboard", async () => {
     await open(TWO_PANELS);
-    // Both cupboards have an RCD 1, a 1 and a 3; the Shed's 2, behind the Hall's RCD 1, is the only 2.
-    expect(within(table()).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0]!.textContent?.trim())).toEqual([
-      "Hall · RCD 1",
-      "Hall · 1",
+    expect([...table().querySelectorAll("tr.group th")].map((cell) => cell.textContent)).toEqual(["Hall", "Shed"]);
+    expect(deviceRows().map((row) => within(row).getAllByRole("cell")[0]!.textContent?.trim())).toEqual([
+      "RCD 1",
+      "1",
       "Hob",
-      "Hall · 3",
+      "3",
       "Main switch",
-      "Shed · RCD 1",
-      "Shed · 1",
+      "RCD 1",
+      "1",
       "2",
-      "Shed · 3",
+      "3",
     ]);
-    const lights = rowOf("2 Lights");
+    // The Shed's 2 Lights is behind the Hall's RCD 1, its 1 Bench behind its own.
+    const lights = rowOf("Shed · 2 Lights");
     expect(within(lights).getAllByRole("cell")[7]).toHaveTextContent("Hall · RCD 1");
-    expect(within(lights).getByRole("button", { name: /^Supply of 2 Lights/ })).toHaveTextContent("Nothing");
+    expect(within(lights).getByRole("button", { name: /^Supply of Shed · 2 Lights/ })).toHaveTextContent("Nothing");
     const bench = rowOf("Shed · 1 Bench");
-    expect(within(bench).getAllByRole("cell")[7]).toHaveTextContent("Shed · RCD 1");
+    expect(within(bench).getAllByRole("cell")[7]).toHaveTextContent(/^RCD 1$/);
     const fed = { ...TWO_PANELS, devices: TWO_PANELS.devices.map((d) => (d.id === 52 ? { ...d, supply_device_id: 20 } : d)) };
     cleanup();
     await open(fed);
-    expect(within(rowOf("2 Lights")).getByRole("button", { name: /^Supply of 2 Lights/ })).toHaveTextContent("Hall · RCD 1");
+    expect(within(rowOf("Shed · 2 Lights")).getByRole("button", { name: /^Supply of Shed · 2 Lights/ })).toHaveTextContent("Hall · RCD 1");
   });
 
   it("saves a cell the moment it changes, and puts a refused one back", async () => {
@@ -86,7 +90,7 @@ describe("Circuit table", () => {
     await settle();
     expect(writes()[0]).toMatchObject({ method: "PUT", path: "/devices/21", body: { name: "Cooker", rating: "B16", supply_device_id: 20 } });
     expect(await screen.findByLabelText("Name of 1 Cooker")).toHaveValue("Cooker");
-    expect(screen.getByRole("button", { name: "1 Cooker" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select 1 Cooker" })).toBeInTheDocument();
 
     const details = screen.getByLabelText("Details of 1 Cooker");
     await fireEvent.input(details, { target: { value: "Oven" } });
@@ -126,23 +130,26 @@ describe("Circuit table", () => {
   });
 
   it("selects a device from its number, in step with the drawing and the inspector", async () => {
-    await open();
+    const { page } = await open();
     const select = screen.getByRole("button", { name: "Select 1 Kitchen" });
     await fireEvent.click(select);
     await settle();
     expect(select).toHaveAttribute("aria-pressed", "true");
     expect(rowOf("1 Kitchen")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).toHaveClass("selected");
-    expect(screen.getByRole("button", { name: "1 Kitchen" })).toHaveAttribute("aria-pressed", "true");
     const inspector = screen.getByRole("complementary", { name: "Selected" });
     expect(within(inspector).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
 
-    // Selecting in the drawing marks the table's row and lets go of the other.
+    // The drawing, on the panels tab, has it selected; selecting there marks the table's row
+    // and lets go of the other.
+    await page.rerender({ tab: "panels" });
+    expect(screen.getByRole("button", { name: "1 Kitchen" })).toHaveAttribute("aria-pressed", "true");
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
     await settle();
+    await page.rerender({ tab: "devices" });
     expect(rowOf("Hob")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).not.toHaveAttribute("aria-current");
-    expect(select).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Select 1 Kitchen" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("numbers a device without a label with a dash", async () => {
@@ -153,7 +160,7 @@ describe("Circuit table", () => {
 
   it("says when there are no devices", async () => {
     await open({ ...SITE_DETAIL, devices: [] });
-    expect(screen.getByText("No devices yet: select a free module in the drawing to add one.")).toBeInTheDocument();
+    expect(screen.getByText("No devices yet: add one on the Panels tab, at a free module in the drawing.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

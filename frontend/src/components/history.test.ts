@@ -4,15 +4,24 @@ import type { SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
 import { type Answer, SITE_DETAIL, change, fakeApi, refuse, settle } from "../testing";
 
-/** The Site page over a fake API whose site a write's answer can change. */
-async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({})) {
+/** The Site page, at `tab`, over a fake API whose site a write's answer can change. */
+async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({}), tab: "panels" | "settings" = "panels") {
   const state = { site: SITE_DETAIL };
-  const fake = fakeApi({ "GET /sites/3": () => state.site, "GET /templates": [{ id: 1, name: "Avery L7168" }], ...answers(state) });
-  render(Site, { api: fake.api, id: 3 });
+  const fake = fakeApi({
+    "GET /sites/3": () => state.site,
+    "GET /sites/3/changes": [],
+    "GET /templates": [{ id: 1, name: "Avery L7168" }],
+    ...answers(state),
+  });
+  render(Site, { api: fake.api, id: 3, tab });
   await screen.findByRole("heading", { name: "Farmhouse" });
   const writes = () => fake.calls.filter((call) => call.method !== "GET");
   return { ...fake, state, writes };
 }
+
+/** The Site page's settings tab, as `open`. */
+const openSettings = (answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({})) => open(answers, "settings");
+const undoButton = () => screen.getByRole("button", { name: /^Undo|^Nothing to undo$/ });
 
 const KITCHEN = { name: "Kitchen", label: null, kind: "breaker", rating: "B16" };
 const CHANGES = [
@@ -27,7 +36,7 @@ describe("Undo", () => {
     const { writes, calls, urls } = await open(() => ({
       "POST /sites/3/undo": () => (++undos === 1 ? CHANGES.slice(0, 2) : refuse(409, "nothing_to_undo")),
     }));
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
     expect(urls).toContain(`/api/sites/3/undo?revision=${SITE_DETAIL.revision}`);
@@ -41,7 +50,7 @@ describe("Undo", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Move right" }));
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved."));
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
     expect(screen.getByRole("status")).not.toHaveClass("alert");
@@ -49,7 +58,7 @@ describe("Undo", () => {
 
   it("fetches the site again and reverts nothing when someone else changed it meanwhile", async () => {
     const { calls } = await open(() => ({ "POST /sites/3/undo": refuse(409, "site_changed") }));
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
     expect(screen.getByRole("status").textContent).toBe("");
@@ -58,23 +67,48 @@ describe("Undo", () => {
 
   it("says when there is nothing left to undo", async () => {
     await open(() => ({ "POST /sites/3/undo": refuse(409, "nothing_to_undo") }));
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("There is nothing left to undo.");
     expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("names what it would revert, as the API says, and is unavailable when nothing is left", async () => {
+    let next = CHANGES.slice(0, 2);
+    const { writes } = await open(() => ({
+      "GET /sites/3/undo": () => next,
+      "POST /sites/3/undo": () => {
+        next = [];
+        return CHANGES.slice(0, 2);
+      },
+    }));
+    const named = "Undo: Changed Kitchen (name, rating); Added the panel Loft";
+    await waitFor(() => expect(undoButton()).toHaveAccessibleName(named));
+    expect(undoButton()).toHaveTextContent(named);
+    expect(undoButton()).toHaveAttribute("title", named);
+    expect(undoButton()).toHaveAttribute("aria-disabled", "false");
+
+    await fireEvent.click(undoButton());
+    await settle();
+    await waitFor(() => expect(undoButton()).toHaveAccessibleName("Nothing to undo"));
+    expect(undoButton()).toHaveTextContent(/^Undo$/);
+    expect(undoButton()).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(undoButton());
+    await settle();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("says only that it undoes the last change when what that was could not be fetched", async () => {
+    await open(() => ({ "GET /sites/3/undo": refuse(500, "boom") }));
+    await waitFor(() => expect(undoButton()).toHaveAccessibleName("Undo the last change"));
+    expect(undoButton()).toHaveAttribute("aria-disabled", "false");
   });
 });
 
 describe("Change history", () => {
   it("lists each batch with who made it and when once opened, and fetches it again after a change", async () => {
-    const { calls } = await open(() => ({ "GET /sites/3/changes": CHANGES, "POST /sites/3/undo": [] }));
-    expect(calls.some((call) => call.path === "/sites/3/changes")).toBe(false);
-
-    const history = screen.getByText("Change history").closest("details")!;
-    await fireEvent.click(within(history).getByText("Change history"));
-    await settle();
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    const { calls } = await openSettings(() => ({ "GET /sites/3/changes": CHANGES, "POST /sites/3/undo": [] }));
+    const history = screen.getByRole("region", { name: "Change history" });
     const items = await within(history).findAllByRole("listitem");
     expect(items.map((item) => item.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       expect.stringMatching(/^Changed Kitchen \(name, rating\); Added the panel Loft Ana, \d{1,2} Dec 2026, \d\d:\d\d$/),
@@ -84,7 +118,7 @@ describe("Change history", () => {
     expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
 
     const before = calls.filter((call) => call.path === "/sites/3/changes").length;
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     await waitFor(() => expect(calls.filter((call) => call.path === "/sites/3/changes").length).toBe(before + 1));
   });
@@ -96,10 +130,8 @@ describe("Change history", () => {
       change({ id: 11, batch: "i", entity: "panel", action: "create", after: { name: "Hall" }, summary }),
       change({ id: 10, batch: "i", entity: "site", action: "create", after: { name: "Farmhouse" }, summary }),
     ];
-    await open(() => ({ "GET /sites/3/changes": imported }));
-    const history = screen.getByText("Change history").closest("details")!;
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    await openSettings(() => ({ "GET /sites/3/changes": imported }));
+    const history = screen.getByRole("region", { name: "Change history" });
     const items = await within(history).findAllByRole("listitem");
     expect(items).toHaveLength(1);
     expect(items[0]!.textContent).toMatch(/^Imported from the earlier label maker: 2 panels and 17 devices/);
@@ -110,12 +142,12 @@ describe("Change history", () => {
       change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),
     );
     const older = [change({ id: 50, batch: "b50", entity: "site", before: { name: "A" }, after: { name: "B" } })];
-    const { urls } = await open(() => ({
+    // The history is fetched as the tab shows, before `open` answers with the URLs asked for.
+    let urls: string[] = [];
+    ({ urls } = await openSettings(() => ({
       "GET /sites/3/changes": () => (urls.some((url) => url.includes("before=")) ? older : page),
-    }));
-    const history = screen.getByText("Change history").closest("details")!;
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    })));
+    const history = screen.getByRole("region", { name: "Change history" });
     await within(history).findAllByRole("listitem");
     await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
     await settle();
@@ -128,17 +160,15 @@ describe("Change history", () => {
   it("lands fetches that overlap in the order they were asked for", async () => {
     let answerFirst!: (changes: unknown) => void;
     let asked = 0;
-    await open(() => ({
+    await openSettings(() => ({
       "GET /sites/3/changes": () => (++asked === 1 ? new Promise((resolve) => (answerFirst = resolve)) : CHANGES.slice(0, 2)),
       "POST /sites/3/undo": [],
     }));
-    const history = screen.getByText("Change history").closest("details")!;
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    const history = screen.getByRole("region", { name: "Change history" });
     await waitFor(() => expect(asked).toBe(1));
     // A change while the first fetch is on its way asks for the history again; the first answer,
     // older, arrives last.
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     answerFirst(CHANGES);
     await waitFor(() => expect(asked).toBe(2));
@@ -151,18 +181,17 @@ describe("Change history", () => {
       change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),
     );
     const older = [change({ id: 50, batch: "b50", entity: "site", before: { name: "A" }, after: { name: "B" } })];
-    const { urls } = await open(() => ({
-      "GET /sites/3/changes": () => (urls.at(-1)!.includes("before=") ? older : page),
+    let urls: string[] = [];
+    ({ urls } = await openSettings(() => ({
+      "GET /sites/3/changes": () => (urls.at(-1)?.includes("before=") ? older : page),
       "POST /sites/3/undo": [],
-    }));
-    const history = screen.getByText("Change history").closest("details")!;
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    })));
+    const history = screen.getByRole("region", { name: "Change history" });
     await within(history).findAllByRole("listitem");
     await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
     await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
 
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(undoButton());
     await settle();
     await waitFor(() => expect(urls.filter((url) => url.includes("/changes"))).toHaveLength(4));
     expect(urls.filter((url) => url.includes("/changes")).slice(2)).toEqual(["/api/sites/3/changes?limit=50", "/api/sites/3/changes?limit=50&before=51"]);
@@ -171,23 +200,21 @@ describe("Change history", () => {
   });
 
   it("says why the history could not be fetched", async () => {
-    await open(() => ({ "GET /sites/3/changes": refuse(404, "not_found") }));
-    const history = screen.getByText("Change history").closest("details")!;
-    history.open = true;
-    await fireEvent(history, new Event("toggle"));
+    await openSettings(() => ({ "GET /sites/3/changes": refuse(404, "not_found") }));
+    const history = screen.getByRole("region", { name: "Change history" });
     expect(await within(history).findByRole("alert")).toHaveTextContent("That is no longer here.");
   });
 });
 
 describe("Site settings", () => {
   it("saves each setting the moment it changes, with every other setting, from the revision fetched", async () => {
-    const { writes } = await open((state) => ({
+    const { writes } = await openSettings((state) => ({
       "PUT /sites/3": (body: unknown) => {
         state.site = { ...state.site, ...(body as object), revision: state.site.revision + 1 };
         return state.site;
       },
     }));
-    const settings = screen.getByText("Site settings").closest("details")!;
+    const settings = screen.getByRole("region", { name: "Site settings" });
     const field = (name: string) => within(settings).getByLabelText(name) as HTMLInputElement;
     expect(field("Name").value).toBe("Farmhouse");
     expect([field("Phase 1").value, field("Phase 2").value, field("Phase 3").value]).toEqual(["L1", "L2", "L3"]);
@@ -220,19 +247,18 @@ describe("Site settings", () => {
     ]);
     expect(writes().every((write) => write.method === "PUT" && write.path === "/sites/3")).toBe(true);
     expect(await screen.findByRole("heading", { name: "Old farm" })).toBeInTheDocument();
-    expect(screen.getByText("Phases L1, L2, L3b")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Saved the site's settings.");
     expect(template.value).toBe("");
   });
 
   it("keeps a setting typed while the site is fetched again after another change", async () => {
-    await open((state) => ({
+    await openSettings((state) => ({
       "PUT /sites/3": (body: unknown) => {
         state.site = { ...state.site, ...(body as object), revision: state.site.revision + 1 };
         return state.site;
       },
     }));
-    const settings = screen.getByText("Site settings").closest("details")!;
+    const settings = screen.getByRole("region", { name: "Site settings" });
     const name = within(settings).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.change(within(settings).getByLabelText("Phase 1"), { target: { value: "R" } });
     await fireEvent.input(name, { target: { value: "Half typ" } });
@@ -242,7 +268,7 @@ describe("Site settings", () => {
 
   it("puts a refused setting back, fetches the site when someone changed it meanwhile, and can apply it again", async () => {
     let changedMeanwhile = true;
-    const { writes, calls } = await open((state) => ({
+    const { writes, calls } = await openSettings((state) => ({
       "PUT /sites/3": (body: unknown) => {
         if (changedMeanwhile) {
           changedMeanwhile = false;
@@ -253,7 +279,7 @@ describe("Site settings", () => {
         return state.site;
       },
     }));
-    const settings = screen.getByText("Site settings").closest("details")!;
+    const settings = screen.getByRole("region", { name: "Site settings" });
     const name = within(settings).getByLabelText("Name") as HTMLInputElement;
     await fireEvent.change(name, { target: { value: "Mine" } });
     await settle();
@@ -270,12 +296,13 @@ describe("Site settings", () => {
     expect(writes()[1]!.body).toMatchObject({ name: "Mine", phase_names: ["R", "S", "T"], revision: 7 });
     expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
     await waitFor(() => expect(name.value).toBe("Mine"));
-    expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "Selected" }));
+    // The button has gone, and the settings tab has no inspector: the site's name takes the focus.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Mine", level: 1 })));
   });
 
   it("says why the templates could not be fetched", async () => {
-    await open(() => ({ "GET /templates": refuse(401, "not_authenticated") }));
-    const settings = screen.getByText("Site settings").closest("details")!;
+    await openSettings(() => ({ "GET /templates": refuse(401, "not_authenticated") }));
+    const settings = screen.getByRole("region", { name: "Site settings" });
     expect(await within(settings).findByRole("alert")).toHaveTextContent("You are not logged in; log in again.");
   });
 });

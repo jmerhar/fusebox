@@ -122,10 +122,49 @@ button[aria-disabled="true"] {
   margin-bottom: 0.5rem;
 }
 
-details.card > summary h2 {
-  display: inline;
-  margin: 0;
+/* The tabs between a site's pages, scrolling sideways when they do not fit. */
+.site-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
 }
+
+.site-tabs a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+
+.site-tabs a:hover {
+  border-bottom-color: var(--line);
+}
+
+.site-tabs a[aria-current="page"] {
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+/* Undo names what it reverts, cut short where it is long. */
+.undo {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media print {
+  .screen-only {
+    display: none !important;
+  }
+}
+
 
 .history li.undone .what > span {
   text-decoration: line-through;
@@ -197,11 +236,15 @@ details.card > summary h2 {
     transform: none;
   }
 
-  main:has(.site-head) {
+  .undo-what {
+    display: none;
+  }
+
+  main:has(.undo) {
     padding-bottom: 5rem;
   }
 
-  :root:has(.site-head) {
+  :root:has(.undo) {
     scroll-padding-bottom: 5rem;
   }
 }
@@ -597,6 +640,13 @@ details.card > summary h2 {
 
 .phase-map > fieldset {
   margin-top: 0.5rem;
+}
+
+/* The name of the cupboard heading its devices in the table. */
+.circuits tr.group th {
+  padding-top: 1rem;
+  text-align: start;
+  font-size: 1rem;
 }
 
 /* On a narrow screen each device's cells stack, each under its heading. */

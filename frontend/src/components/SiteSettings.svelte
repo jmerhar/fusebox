@@ -55,8 +55,8 @@
   });
 </script>
 
-<details class="card settings">
-  <summary><h2>Site settings</h2></summary>
+<section class="card settings" aria-labelledby="settings-heading">
+  <h2 id="settings-heading">Site settings</h2>
   {#if problem}<p role="alert" class="alert bad">{problem}</p>{/if}
   <div class="stack-form">
     <label>Name<input value={site.name} required maxlength={LIMITS.site.name} onchange={(event) => saveName(event.currentTarget)} /></label>
@@ -83,4 +83,4 @@
       </select>
     </label>
   </div>
-</details>
+</section>

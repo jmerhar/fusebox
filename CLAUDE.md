@@ -67,17 +67,20 @@ backend/tests/     pytest; helpers.py (ok, refused, and Builder, which makes a s
                    test_exchange.py and test_prototype.py import, the latter
                    tests/fixtures/example-cottage.js, a made-up file in the prototype's shape
 frontend/          Svelte 5, Vite, TypeScript, in English
-  src/App.svelte   setup, login, then the hash routes: #/ (sites), #/sites/<id> (with
-                   ?select=device:<id> to open it with that selected), #/sites/<id>/print
-                   (with ?view=test, ?view=map&cupboard=<name> or ?view=map&maps=all),
-                   #/sites/<id>/diagram, #/account; any other address shows NotFound
+  src/App.svelte   setup, login, then the hash routes: #/ (sites), a site's tabs at
+                   #/sites/<id> (panels), /devices, /equipment and /settings (each with
+                   ?select=device:<id> to open it with that selected), /stickers (?test for
+                   the test print), /map (?cupboard=<name> or ?maps=all) and /diagram,
+                   #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor), Print.svelte (sticker sheets, test print, a door map per cupboard, the sticker
-                   templates), Diagram.svelte (the wiring diagram: zoom, drag and arrow keys,
-                   legend, a text version of the supply tree, the unconnected list, and its
-                   print pages), Account.svelte (the account's name, password, passkeys and
+                   editor's tabs: panels, devices, equipment, settings and history, with undo
+                   in the head), Print.svelte (the stickers and door map tabs: sticker sheets,
+                   test print, a door map per cupboard, the sticker templates), Diagram.svelte
+                   (the wiring diagram: zoom, drag and arrow keys, legend, a text version of
+                   the supply tree, the unconnected list, and its print pages), Account.svelte (the account's name, password, passkeys and
                    sessions, and the theme)
-  src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
+  src/components/  SiteHeader.svelte (every site page's name and tabs); the editor's parts:
+                   Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply
@@ -297,7 +300,9 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   what it feeds, and the cut links last. Keep that order when adding a cascading write.
 - **Undo records nothing new**: it marks the batch undone. It stops at the site's own creation
   (`nothing_to_undo`); deleting a site deletes its history and cannot be undone. There is no
-  redo. A template deleted since a site change is left unset when that change is undone.
+  redo. `GET /sites/{id}/undo` answers the batch undo would revert next (`history.undoable`, the
+  query undo itself uses), which the editor's Undo names. A template deleted since a site change
+  is left unset when that change is undone.
 - **Deleted rows never give their id to a new row** (`sqlite_autoincrement` on panel, row,
   device, node), so a change's `entity_id` names one thing and undo can restore it under its
   old id.
@@ -370,10 +375,11 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the site's detail; geometry (where a label sits, which modules are free) and wording are the
   interface's own. A label is unique only within its cupboard, so wherever labels of several
   cupboards are listed together (what an RCD protects, a door map's legend and table) those of
-  another cupboard follow its name, and wherever the whole site's devices are named away from
-  their place (the circuit table's number, supply and protection, the supply selects, the
-  inspector, the supply equipment list, the history) a label another cupboard shows too takes
-  its cupboard's name ("Studio · RCD 1"), all through `lib/labels.ts`.
+  another cupboard follow its name. A label read from a cupboard (the circuit table, grouped by
+  cupboard; a device's supply select and inspector; the drawing; the door map) takes its own
+  cupboard's name only when it is in another cupboard ("Studio · RCD 1"), and one read from no
+  cupboard (the supply equipment, the history) always does once more than one cupboard has
+  devices, all through `siteLabel` in `lib/labels.ts`.
 - **Every page makes its changes through `ChangeRunner`** (`lib/runner.svelte.ts`), the print
   view's sticker template changes included, one policy for all: changes take turns; a refusal
   is said until the next change is asked for (and, in the editor, until something else is

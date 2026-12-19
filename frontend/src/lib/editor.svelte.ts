@@ -37,9 +37,10 @@ export type Selection =
 /** The kinds of record a link can select in the editor. */
 type Linkable = "device" | "row" | "panel" | "node";
 
-/** The address of a site's editor with a device, row, panel or node selected:
- * `#/sites/3?select=device:20`. */
-export const selectHref = (siteId: number, kind: Linkable, id: number): string => `#/sites/${siteId}?select=${kind}:${id}`;
+/** The address of a site's editor with a device, row, panel or node selected, on the tab that
+ * shows it: `#/sites/3?select=device:20`, or `#/sites/3/equipment?select=node:4`. */
+export const selectHref = (siteId: number, kind: Linkable, id: number): string =>
+  `#/sites/${siteId}${kind === "node" ? "/equipment" : ""}?select=${kind}:${id}`;
 
 /** The record a link's `select` value names ("device:20"), or null for anything else. */
 export function selectionOf(value: string | null): Selection {
@@ -73,7 +74,16 @@ export class SiteEditor {
   /** The changes, and the fetch after each, in turns, with the policy every page's changes share. */
   private readonly changes = new ChangeRunner(async () => {
     this.site = await this.api.site(this.id);
+    void this.findUndoable();
   });
+  /**
+   * What undo would revert, in words: the site's newest batch of changes not yet undone, found
+   * whenever the site is fetched. Null when nothing is left to undo but the site's creation;
+   * undefined while it is not known: before it is found, or when it could not be.
+   */
+  undoable = $state<string | null | undefined>(undefined);
+  /** How many times what undo would revert has been looked for, so only the last answer counts. */
+  private looked = 0;
   /**
    * What the last change did, in words: what was added, saved, moved or deleted, what an undo
    * reverted, and which labels it renumbered; empty while a change is on its way.
@@ -126,6 +136,7 @@ export class SiteEditor {
   async load(): Promise<void> {
     try {
       this.site = await this.api.site(this.id);
+      void this.findUndoable();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) this.gone = true;
       else this.failed = errorMessage(failure);
@@ -194,6 +205,19 @@ export class SiteEditor {
       () => this.api.undo(this.id, this.revision),
       (changes) => `Undone: ${batchText(changes, this.site ?? undefined)}.`,
     );
+  }
+
+  /** Find what undo would revert, as the API says (`undoable`). */
+  private async findUndoable(): Promise<void> {
+    const ticket = ++this.looked;
+    let found: string | null | undefined;
+    try {
+      const batch = await this.api.nextUndo(this.id);
+      found = batch.length > 0 ? batchText(batch, this.site ?? undefined) : null;
+    } catch {
+      found = undefined;
+    }
+    if (ticket === this.looked) this.undoable = found;
   }
 
   /**

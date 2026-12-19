@@ -51,7 +51,8 @@ type Stored = { [key: string]: unknown };
  * What a change was made to, by its record as stored before the change (after, for an addition),
  * and by what `site` holds now where the record alone does not name it: a row by its place in
  * its panel, a device without a name or label by the label it shows. A label the device still
- * shows is named as the site names it, with its cupboard where another cupboard shows it too.
+ * shows is named as the site names it, after its cupboard's name where more than one cupboard
+ * has devices.
  */
 function subject(change: Change, site?: SiteDetail): string {
   const record = (change.before ?? change.after) as Stored;

@@ -86,14 +86,16 @@ group("batchText", () => {
 });
 
 group("describe, naming a device by the site's label", () => {
-  it("names the cupboard of a label another cupboard shows too", () => {
+  it("names a label's cupboard where more than one cupboard has devices", () => {
     const bench = { name: "", label: null, kind: "breaker" };
     // The Shed's 1 (the Bench), a 1 the Hall has too.
     expect(describe(change({ entity_id: 51, action: "update", before: bench, after: { ...bench, rating: "B10" } }), TWO_PANELS)).toBe(
       "Changed Shed · 1 (rating)",
     );
     // The Shed's 2, the site's only 2.
-    expect(describe(change({ entity_id: 52, action: "update", before: bench, after: { ...bench, rating: "B10" } }), TWO_PANELS)).toBe("Changed 2 (rating)");
+    expect(describe(change({ entity_id: 52, action: "update", before: bench, after: { ...bench, rating: "B10" } }), TWO_PANELS)).toBe(
+      "Changed Shed · 2 (rating)",
+    );
     // A label the record had that the device no longer shows is said as it was.
     expect(describe(change({ entity_id: 51, action: "delete", before: { ...bench, label: "X1" } }), TWO_PANELS)).toBe("Deleted X1");
   });

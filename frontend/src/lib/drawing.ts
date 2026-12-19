@@ -6,7 +6,7 @@
  */
 
 import type { Device, Panel, Row, SiteDetail } from "./api";
-import { deviceCupboard, labelIn, protectsText } from "./labels";
+import { deviceCupboard, protectsText, siteLabel } from "./labels";
 import { DEVICE_KINDS } from "./words";
 
 /** CSS pixels in a millimetre. */
@@ -130,7 +130,7 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
   const home = deviceCupboard(site, device);
   const label = (id: number) => {
     const other = site.devices.find((each) => each.id === id);
-    return other ? labelIn(site, other, home) : "";
+    return other ? siteLabel(site, other, home) : "";
   };
   const protects = protectsText(site, device);
   const automatic = protects ? `Protects ${protects}` : "";

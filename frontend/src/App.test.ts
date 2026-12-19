@@ -95,8 +95,31 @@ describe("starting", () => {
     await fireEvent.click(await screen.findByRole("link", { name: "Farmhouse" }));
     expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
-    await fireEvent.click(screen.getByRole("link", { name: "All sites" }));
+    expect(screen.getByRole("link", { name: "Panels" })).toHaveAttribute("aria-current", "page");
+    await fireEvent.click(screen.getByRole("link", { name: "Sites" }));
     expect(await screen.findByRole("heading", { name: "Sites" })).toBeInTheDocument();
+  });
+
+  it("goes between a site's tabs, keeping the editor and what is selected", async () => {
+    const { api, calls } = fakeApi({ "GET /setup": { required: false }, "GET /auth/me": ME, "GET /sites/3": SITE_DETAIL });
+    location.hash = "#/sites/3?select=device:21";
+    render(App, { api, authenticator: fakeAuthenticator() });
+    const inspector = await screen.findByRole("complementary", { name: "Selected" });
+    expect(await within(inspector).findByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
+    const fetched = () => calls.filter((call) => call.path === "/sites/3").length;
+    const before = fetched();
+
+    await fireEvent.click(screen.getByRole("link", { name: "Devices" }));
+    expect(await screen.findByRole("heading", { name: "All devices" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Devices" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(location.hash).toBe("#/sites/3/devices?select=device:21"));
+    expect(within(screen.getByRole("complementary", { name: "Selected" })).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("link", { name: "Equipment" }));
+    expect(await screen.findByRole("heading", { name: "Supply equipment" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(await screen.findByRole("heading", { name: "Change history" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Selected" })).not.toBeInTheDocument();
+    expect(fetched()).toBe(before);
   });
 
   it("opens a site's wiring diagram from its page, and goes back", async () => {
@@ -109,12 +132,13 @@ describe("starting", () => {
     location.hash = "#/sites/3";
     render(App, { api, authenticator: fakeAuthenticator() });
 
-    await fireEvent.click(await screen.findByRole("link", { name: "Wiring diagram" }));
-    expect(await screen.findByRole("heading", { name: "Wiring diagram" })).toBeInTheDocument();
+    await fireEvent.click(await screen.findByRole("link", { name: "Diagram" }));
+    expect(await screen.findByRole("group", { name: "Wiring diagram of Farmhouse" })).toBeInTheDocument();
     expect(location.hash).toBe("#/sites/3/diagram");
     expect(screen.getByRole("link", { name: "Sites" })).toHaveAttribute("aria-current", "page");
-    await fireEvent.click(screen.getAllByRole("link", { name: "Farmhouse" })[0]!);
-    expect(await screen.findByRole("heading", { name: "Farmhouse" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Diagram" })).toHaveAttribute("aria-current", "page");
+    await fireEvent.click(screen.getByRole("link", { name: "Panels" }));
+    expect(await screen.findByRole("region", { name: "Hall" })).toBeInTheDocument();
   });
 
   it("opens a site's door map from its page, and follows a new address for it", async () => {
@@ -128,12 +152,12 @@ describe("starting", () => {
     render(App, { api, authenticator: fakeAuthenticator() });
 
     const link = await screen.findByRole("link", { name: "Door map" });
-    expect(link).toHaveAttribute("href", "#/sites/3/print?view=map");
+    expect(link).toHaveAttribute("href", "#/sites/3/map");
     await screen.findByRole("heading", { name: "Farmhouse" });
     location.hash = link.getAttribute("href")!;
     expect(await screen.findByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Door map")).toBeChecked();
-    location.hash = "#/sites/3/print?view=map&cupboard=Shed";
+    expect(screen.getByRole("link", { name: "Door map" })).toHaveAttribute("aria-current", "page");
+    location.hash = "#/sites/3/map?cupboard=Shed";
     expect(await screen.findByRole("heading", { name: "Shed: circuit map" })).toBeInTheDocument();
   });
 
@@ -169,14 +193,14 @@ describe("starting", () => {
     });
     location.hash = "#/sites/3/diagram";
     render(App, { api, authenticator: fakeAuthenticator() });
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(rules()).toEqual({ diagram: ["@page { size: A3 landscape; margin: 10mm; }"], print: 0 });
 
-    location.hash = "#/sites/3/print";
-    await screen.findByRole("heading", { name: "Print Farmhouse" });
+    location.hash = "#/sites/3/stickers";
+    await screen.findByRole("link", { name: "Stickers", current: "page" });
     expect(rules()).toEqual({ diagram: [], print: 1 });
     location.hash = "#/sites/3/diagram";
-    await screen.findByRole("heading", { name: "Wiring diagram" });
+    await screen.findByRole("link", { name: "Diagram", current: "page" });
     expect(rules()).toEqual({ diagram: ["@page { size: A3 landscape; margin: 10mm; }"], print: 0 });
   });
 
@@ -311,7 +335,7 @@ describe("addresses and sessions", () => {
       "POST /auth/login": () => ((ended = false), ME),
     });
     render(App, { api, authenticator: fakeAuthenticator() });
-    await fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await fireEvent.click(await screen.findByRole("button", { name: /^Undo/ }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
     expect(document.querySelector("main")).not.toBeNull();
     expect(document.title).toBe("Log in · Fusebox");

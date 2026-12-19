@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from ...history import NothingToUndo, Recorder, snapshot, undo
+from ...history import NothingToUndo, Recorder, snapshot, undo, undoable
 from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
@@ -109,6 +109,17 @@ async def list_changes(
     return await _answers(db, [(change, name) for change, name in rows])
 
 
+@router.get("/sites/{site_id}/undo")
+async def next_undo(
+    site_id: PathId, db: DbDep, limit: int = Query(50, ge=1, le=200)
+) -> list[ChangeOut]:
+    """The changes undo would revert next, newest first: the site's newest batch not yet undone,
+    up to ``limit`` of them. Empty when nothing is left to undo but the site's own creation."""
+    await get_or_404(db, Site, site_id)
+    changes = await undoable(db, site_id, limit)
+    return await _answers(db, await _named(db, changes))
+
+
 @router.post("/sites/{site_id}/undo")
 async def undo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[ChangeOut]:
     """Revert the site's newest change not yet undone: everything one request changed.
@@ -123,9 +134,14 @@ async def undo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[Ch
         changes = await undo(db, site)
     except NothingToUndo:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_undo") from None
+    return await _answers(db, await _named(db, changes))
+
+
+async def _named(db: DbDep, changes: list[Change]) -> list[tuple[Change, str | None]]:
+    """Changes, each with the name of who made it; None where the account is gone."""
     user_ids = {change.user_id for change in changes if change.user_id is not None}
     names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(user_ids)))).all())
-    return await _answers(db, [(change, names.get(change.user_id)) for change in changes])
+    return [(change, names.get(change.user_id)) for change in changes]
 
 
 async def _answers(db: DbDep, changes: list[tuple[Change, str | None]]) -> list[ChangeOut]:

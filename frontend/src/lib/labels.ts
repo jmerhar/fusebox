@@ -27,8 +27,6 @@ interface Lookups {
   cupboards: Cupboard[];
   byPanel: Map<number, Cupboard>;
   panelOfRow: Map<number, Panel>;
-  /** The cupboards each shown label is in, by the label. */
-  labelCupboards: Map<string, Set<string>>;
 }
 
 const cache = new WeakMap<SiteDetail, Lookups>();
@@ -49,15 +47,7 @@ function lookups(site: SiteDetail): Lookups {
     }
     return cupboard;
   });
-  const labelCupboards = new Map<string, Set<string>>();
-  for (const device of site.devices) {
-    const panel = panelOfRow.get(device.row_id);
-    if (!panel || !device.display_label) continue;
-    const keys = labelCupboards.get(device.display_label) ?? new Set<string>();
-    keys.add(byPanel.get(panel.id)!.key);
-    labelCupboards.set(device.display_label, keys);
-  }
-  found = { cupboards, byPanel, panelOfRow, labelCupboards };
+  found = { cupboards, byPanel, panelOfRow };
   cache.set(site, found);
   return found;
 }
@@ -115,12 +105,6 @@ export function labelsByCupboard(site: SiteDetail, devices: Device[], home?: Cup
     .join("; ");
 }
 
-/** A device's label, after its cupboard's name where more than one cupboard has devices, unless it is in `home`. */
-export function labelIn(site: SiteDetail, device: Device, home?: Cupboard): string {
-  const cupboard = deviceCupboard(site, device);
-  return needsName(site, cupboard, home) ? `${cupboard!.name} · ${device.display_label}` : device.display_label;
-}
-
 /**
  * What an RCD or RCBO protects, as its label, the inspector and the door map list it: cupboard
  * by cupboard in the order the API lists them, those in another cupboard than its own after that
@@ -134,21 +118,20 @@ export function protectsText(site: SiteDetail, device: Device): string {
 }
 
 /**
- * A device's label as a list of the whole site names it (the circuit table, the supply selects,
- * the history): after its cupboard's name when a device in another cupboard shows the same label,
- * "Studio · RCD 1", and alone otherwise.
+ * A device's label as it is read from `home`, the cupboard a list or form is about: after its
+ * cupboard's name when that is another cupboard and more than one cupboard has devices, "Studio ·
+ * RCD 1", and alone otherwise. Without `home` (the history, the supply equipment), every label
+ * follows its cupboard's name once more than one cupboard has devices.
  */
-export function siteLabel(site: SiteDetail, device: Device): string {
-  const label = device.display_label;
-  if (!label || (lookups(site).labelCupboards.get(label)?.size ?? 0) < 2) return label;
+export function siteLabel(site: SiteDetail, device: Device, home?: Cupboard): string {
   const cupboard = deviceCupboard(site, device);
-  return cupboard ? `${cupboard.name} · ${label}` : label;
+  return device.display_label && needsName(site, cupboard, home) ? `${cupboard!.name} · ${device.display_label}` : device.display_label;
 }
 
-/** How a device is named across the site: `siteLabel`, then its name when that differs, else what kind it is. */
-export function siteTitle(site: SiteDetail, device: Device): string {
+/** How a device is named from `home`: `siteLabel`, then its name when that differs, else what kind it is. */
+export function siteTitle(site: SiteDetail, device: Device, home?: Cupboard): string {
   const name = device.name !== device.display_label ? device.name : "";
-  return [siteLabel(site, device), name].filter(Boolean).join(" ") || DEVICE_KINDS[device.kind];
+  return [siteLabel(site, device, home), name].filter(Boolean).join(" ") || DEVICE_KINDS[device.kind];
 }
 
 /** A label two or more devices of one cupboard show, which its door map cannot tell apart. */

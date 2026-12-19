@@ -359,6 +359,26 @@ class TestUndo:
         url = f"/api/sites/{site.id}/undo"
         await refused(client.post(url, params={"revision": site.revision}), 409, "nothing_to_undo")
 
+    async def test_says_what_undo_would_revert_next(self, client, user) -> None:
+        site = await Builder.new(client)
+        url = f"/api/sites/{site.site_id}/undo"
+        assert await ok(client.get(url)) == []
+        panel = await site.panel()
+        await site.row(panel["id"])
+
+        coming = await ok(client.get(url))
+        assert [(c["entity"], c["action"], c["user_name"]) for c in coming] == [
+            ("row", "create", "Ana")
+        ]
+        await site.undo()
+        coming = await ok(client.get(url, params={"limit": 1}))
+        assert [(c["entity"], c["action"], c["undone"]) for c in coming] == [
+            ("panel", "create", False)
+        ]
+        await site.undo()
+        assert await ok(client.get(url)) == []
+        await refused(client.get("/api/sites/99/undo"), 404, "not_found")
+
     async def test_undoes_a_site_update(self, client, user) -> None:
         site = await Builder.new(client)
         await ok(site.put(name="Renamed"))

@@ -7,7 +7,6 @@ import {
   cupboardNamed,
   cupboardOf,
   cupboards,
-  labelIn,
   labelsByCupboard,
   manyCupboards,
   protectsText,
@@ -65,30 +64,31 @@ describe("protectsText", () => {
   });
 });
 
-describe("labelsByCupboard and labelIn", () => {
+describe("labelsByCupboard, siteLabel and siteTitle", () => {
   it("names every cupboard's labels where more than one cupboard has devices and none is home", () => {
     expect(manyCupboards(TWO_PANELS)).toBe(true);
     expect(manyCupboards(TOGETHER)).toBe(false);
     expect(manyCupboards(SITE_DETAIL)).toBe(false);
     expect(labelsByCupboard(TWO_PANELS, [byId(21), byId(51)])).toBe("Hall · 1; Shed · 1");
     expect(labelsByCupboard(SITE_DETAIL, [byId(21)])).toBe("1");
-    expect(labelIn(TWO_PANELS, byId(50))).toBe("Shed · RCD 1");
-    expect(labelIn(TWO_PANELS, byId(50), cupboardOf(TWO_PANELS, shed))).toBe("RCD 1");
-    expect(labelIn(TWO_PANELS, byId(20), cupboardOf(TWO_PANELS, shed))).toBe("Hall · RCD 1");
-    expect(labelIn(SITE_DETAIL, byId(20), cupboardOf(SITE_DETAIL, hall))).toBe("RCD 1");
-    expect(labelIn(TOGETHER, byId(20, TOGETHER))).toBe("RCD 1");
-  });
-});
-
-describe("siteLabel and siteTitle", () => {
-  it("names the cupboard only of a label another cupboard's device shows too", () => {
-    // Both cupboards have an RCD 1 and a 1; only the Hall has a Hob, and only the Shed a 2.
-    expect(siteLabel(TWO_PANELS, byId(20))).toBe("Hall · RCD 1");
-    expect(siteLabel(TWO_PANELS, byId(50))).toBe("Shed · RCD 1");
+    // The Shed's 2 is the site's only 2, and still follows its cupboard's name.
+    expect(siteLabel(TWO_PANELS, byId(52))).toBe("Shed · 2");
     expect(siteTitle(TWO_PANELS, byId(51))).toBe("Shed · 1 Bench");
-    expect(siteLabel(TWO_PANELS, byId(52))).toBe("2");
-    expect(siteTitle(TWO_PANELS, byId(22))).toBe("Hob");
+    expect(siteTitle(TWO_PANELS, byId(22))).toBe("Hall · Hob");
+    expect(siteLabel(TOGETHER, byId(20, TOGETHER))).toBe("RCD 1");
     expect(siteLabel(SITE_DETAIL, byId(20, SITE_DETAIL))).toBe("RCD 1");
+  });
+
+  it("names the cupboard only of a label in another cupboard than home", () => {
+    const home = cupboardOf(TWO_PANELS, shed);
+    expect(siteLabel(TWO_PANELS, byId(50), home)).toBe("RCD 1");
+    expect(siteLabel(TWO_PANELS, byId(52), home)).toBe("2");
+    expect(siteLabel(TWO_PANELS, byId(20), home)).toBe("Hall · RCD 1");
+    expect(siteTitle(TWO_PANELS, byId(22), home)).toBe("Hall · Hob");
+    expect(siteLabel(SITE_DETAIL, byId(20), cupboardOf(SITE_DETAIL, hall))).toBe("RCD 1");
+  });
+
+  it("calls a device without a label by its kind, with no cupboard's name", () => {
     expect(siteTitle(TWO_PANELS, device({ id: 98, row_id: 20, position: 7, kind: "meter", display_label: "" }))).toBe("Meter");
   });
 });

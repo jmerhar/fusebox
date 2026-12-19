@@ -1,6 +1,6 @@
 <!--
-  The site's change history, newest first, fetched when it is opened and again after every
-  change while it is open: each batch of changes one request made, with who made it and when,
+  The site's change history, newest first, fetched when it is shown and again after every
+  change: each batch of changes one request made, with who made it and when,
   and whether it has been undone. Older batches come a page at a time, and fetching it again
   after a change fetches as many pages as are shown. Fetches run one at a time, so an answer
   never lands after one asked for later.
@@ -14,7 +14,6 @@
 
   let { editor }: { editor: SiteEditor } = $props();
 
-  let open = $state(false);
   let changes = $state<Change[]>([]);
   let more = $state(false);
   let problem = $state("");
@@ -55,15 +54,15 @@
     more = page.length === CHANGES_PAGE;
   }
 
-  // Fetched on opening, and again whenever the site is fetched while open.
+  // Fetched when shown, and again whenever the site is fetched.
   $effect(() => {
     void editor.site?.revision;
-    if (open) void load(newest);
+    void load(newest);
   });
 </script>
 
-<details class="card history" bind:open>
-  <summary><h2>Change history</h2></summary>
+<section class="card history" aria-labelledby="history-heading">
+  <h2 id="history-heading">Change history</h2>
   {#if problem}<p role="alert" class="alert bad">{problem}</p>{/if}
   <ol class="list">
     {#each batches(changes) as batch (batch[0]!.batch)}
@@ -77,4 +76,4 @@
     {/each}
   </ol>
   {#if more}<button type="button" class="secondary small" onclick={() => load(older)}>Show older changes</button>{/if}
-</details>
+</section>

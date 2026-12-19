@@ -13,7 +13,7 @@
   import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { NO_GROUP_COLOUR } from "../lib/drawing";
-  import { siteTitle } from "../lib/labels";
+  import { deviceCupboard, siteTitle } from "../lib/labels";
   import { supplyChoices } from "../lib/supply";
   import { nodeTitle } from "../lib/words";
 
@@ -53,7 +53,10 @@
     fed.supply_device_id !== null ? `d:${fed.supply_device_id}` : fed.supply_node_id !== null ? `n:${fed.supply_node_id}` : "";
   const value = $derived(choiceOf(record));
   const protector = $derived(record.protecting_device_id === null ? null : editor.device(record.protecting_device_id));
-  const protection = $derived(protector ? siteTitle(site, protector) : "no RCD");
+  /** The cupboard the record is in, which its labels are read from; none for supply equipment. */
+  const own = $derived(self.kind === "device" ? editor.device(self.id) : undefined);
+  const home = $derived(own && deviceCupboard(site, own));
+  const protection = $derived(protector ? siteTitle(site, protector, home) : "no RCD");
   /** The colour of the device's own label band, as the drawing bands it; null for a node. */
   const band = $derived(self.kind === "device" ? (record.group_colour ?? NO_GROUP_COLOUR) : null);
   const title = $derived(`Protected by ${protection}`);
@@ -99,8 +102,8 @@
   }}
 >
   <option value="">Nothing</option>
-  {#each choices as { panel, devices } (panel.id)}
-    <optgroup label={panel.name}>
+  {#each choices as { panel, group, devices } (panel.id)}
+    <optgroup label={group}>
       {#each devices as { device, name } (device.id)}<option value="d:{device.id}">{name}</option>{/each}
     </optgroup>
   {/each}

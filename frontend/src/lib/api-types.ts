@@ -820,7 +820,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Next Undo
+         * @description The changes undo would revert next, newest first: the site's newest batch not yet undone,
+         *     up to ``limit`` of them. Empty when nothing is left to undo but the site's own creation.
+         */
+        get: operations["next_undo_api_sites__site_id__undo_get"];
         put?: never;
         /**
          * Undo Change
@@ -3637,6 +3642,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PanelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_undo_api_sites__site_id__undo_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
                 };
             };
             /** @description Validation Error */

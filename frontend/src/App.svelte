@@ -29,22 +29,29 @@
   let stage = $state<"loading" | "setup" | "login" | "ready" | "error">("loading");
   type Page =
     | { name: "sites" | "account" | "missing" }
-    | { name: "site"; id: number; select: string | null }
+    | { name: "site"; id: number; tab: "panels" | "devices" | "equipment" | "settings"; select: string | null }
     | { name: "print"; id: number; query: string }
     | { name: "diagram"; id: number };
-  /** The page shown, from the address: #/account, #/sites/<id>[/print|/diagram], or the list of
-   * sites at #/ (or no address); anything else is not a page here. The editor's address may name
-   * what to select: #/sites/<id>?select=device:<id>; the print view's what to show:
-   * #/sites/<id>/print?view=map&cupboard=<name>. */
+  /**
+   * The page shown, from the address: #/account, a site's tab at #/sites/<id>[/devices|/equipment|
+   * /settings|/stickers|/map|/diagram], or the list of sites at #/ (or no address); anything else
+   * is not a page here. The editor's tabs' addresses may name what to select:
+   * #/sites/<id>?select=device:<id>. The stickers and the door map are the print view's, its query
+   * saying what it shows: #/sites/<id>/stickers?test for a test print, and
+   * #/sites/<id>/map?cupboard=<name> or ?maps=all for the door maps.
+   */
   function pageOf(hash: string): Page {
     if (hash === "" || hash === "#" || hash === "#/") return { name: "sites" };
     if (hash === "#/account") return { name: "account" };
-    const site = /^#\/sites\/(\d+)(?:\/(print|diagram))?(?:\?(.*))?$/.exec(hash);
+    const site = /^#\/sites\/(\d+)(?:\/(devices|equipment|settings|stickers|map|diagram))?(?:\?(.*))?$/.exec(hash);
     if (!site) return { name: "missing" };
     const id = Number(site[1]);
-    if (site[2] === "print") return { name: "print", id, query: site[3] ?? "" };
+    const query = site[3] ?? "";
+    if (site[2] === "stickers") return { name: "print", id, query: new URLSearchParams(query).has("test") ? "view=test" : "" };
+    if (site[2] === "map") return { name: "print", id, query: query ? `view=map&${query}` : "view=map" };
     if (site[2] === "diagram") return { name: "diagram", id };
-    return { name: "site", id, select: new URLSearchParams(site[3] ?? "").get("select") };
+    const tab = site[2] === "devices" || site[2] === "equipment" || site[2] === "settings" ? site[2] : "panels";
+    return { name: "site", id, tab, select: new URLSearchParams(query).get("select") };
   }
   let page = $state<Page>(pageOf(location.hash));
   let me = $state<Me | null>(null);
@@ -208,7 +215,7 @@
     {#if page.name === "sites"}
       <Sites {api} />
     {:else if page.name === "site"}
-      {#key page.id}<Site {api} id={page.id} select={page.select} />{/key}
+      {#key page.id}<Site {api} id={page.id} tab={page.tab} select={page.select} />{/key}
     {:else if page.name === "print"}
       {#key page.id}<Print {api} id={page.id} query={page.query} />{/key}
     {:else if page.name === "diagram"}

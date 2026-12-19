@@ -4,11 +4,15 @@ import type { Device, SiteDetail, SupplyNode } from "../lib/api";
 import Site from "../pages/Site.svelte";
 import { type Answer, SITE_DETAIL, fakeApi, inCupboards, refuse, settle } from "../testing";
 
-/** The Site page over a fake API whose site a write's answer can change. */
-async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({}), site = SITE_DETAIL) {
+/** The Site page, at `tab`, over a fake API whose site a write's answer can change. */
+async function open(
+  answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({}),
+  site = SITE_DETAIL,
+  tab: "panels" | "devices" | "equipment" = "panels",
+) {
   const state = { site };
   const fake = fakeApi({ "GET /sites/3": () => state.site, ...answers(state) });
-  render(Site, { api: fake.api, id: 3 });
+  render(Site, { api: fake.api, id: 3, tab });
   await screen.findByRole("heading", { name: "Farmhouse" });
   const writes = () => fake.calls.filter((call) => call.method !== "GET");
   return { ...fake, state, writes };
@@ -94,7 +98,7 @@ describe("Supply", () => {
   });
 
   it("edits the supply from the circuit table too, one select at a time in place of the supply's name", async () => {
-    const { writes } = await open((state) => ({ "PUT /devices/23": storeDevice(state, 23) }));
+    const { writes } = await open((state) => ({ "PUT /devices/23": storeDevice(state, 23) }), SITE_DETAIL, "devices");
     const table = screen.getByRole("region", { name: "All devices" });
     expect(within(table).queryAllByRole("combobox", { name: /^Supply of/ })).toHaveLength(0);
     expect(within(table).getByRole("button", { name: "Supply of 1 Kitchen: RCD 1. Change it" })).toHaveTextContent("RCD 1");
@@ -133,13 +137,13 @@ describe("Supply", () => {
     await open(() => ({}), site);
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
-    // Two cupboards each with an RCD 1: each named with its cupboard.
+    // Two cupboards each with an RCD 1: the one in another cupboard than the Kitchen's named with it.
     expect(options(field("Fed from"))).toEqual([
-      ["Hall", ["Hall · RCD 1", "Hob", "3 Garden", "Main switch"]],
+      ["Hall", ["RCD 1", "Hob", "3 Garden", "Main switch"]],
       ["Shed", ["Shed · RCD 1"]],
       ["Supply equipment", ["Grid connection", "Box", "Battery"]],
     ]);
-    expect(field("Fed from")).toHaveAttribute("title", "Protected by Hall · RCD 1");
+    expect(field("Fed from")).toHaveAttribute("title", "Protected by RCD 1");
 
     const fedFromSurge = { ...site, devices: site.devices.map((d) => (d.id === 21 ? { ...d, supply_device_id: 26 } : d)) };
     cleanup();
@@ -147,7 +151,7 @@ describe("Supply", () => {
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
     expect(field("Fed from").value).toBe("d:26");
-    expect(options(field("Fed from"))[1]).toEqual(["Shed", ["Shed · RCD 1", "Surge"]]);
+    expect(options(field("Fed from"))[1]).toEqual(["Shed", ["Shed · RCD 1", "Shed · Surge"]]);
 
     // Two panels of one cupboard showing the same label by hand: each named with its panel.
     const together = inCupboards(site, [["Meter cupboard", [1, 2]]]);
@@ -155,7 +159,11 @@ describe("Supply", () => {
     await open(() => ({}), together);
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
-    expect(options(field("Fed from")).map(([, names]) => names![0])).toEqual(["RCD 1 (Hall)", "RCD 1 (Shed)", "Grid connection"]);
+    expect(options(field("Fed from")).map(([group, names]) => [group, names![0]])).toEqual([
+      ["Meter cupboard · Hall", "RCD 1 (Hall)"],
+      ["Meter cupboard · Shed", "RCD 1 (Shed)"],
+      ["Supply equipment", "Grid connection"],
+    ]);
   });
 });
 
@@ -258,7 +266,7 @@ describe("Phase map", () => {
 
 describe("Supply equipment", () => {
   it("lists each node with what feeds it, and edits a selected one in the inspector", async () => {
-    const { writes } = await open((state) => ({ "PUT /nodes/31": storeNode(state, 31) }));
+    const { writes } = await open((state) => ({ "PUT /nodes/31": storeNode(state, 31) }), SITE_DETAIL, "equipment");
     const list = screen.getByRole("region", { name: "Supply equipment" });
     expect(within(list).getAllByRole("listitem").map((item) => item.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Grid connection fed from nothing",
@@ -313,7 +321,7 @@ describe("Supply equipment", () => {
   });
 
   it("builds each change to equipment from it as the change before left it", async () => {
-    const { writes } = await open((state) => ({ "PUT /nodes/31": storeNode(state, 31) }));
+    const { writes } = await open((state) => ({ "PUT /nodes/31": storeNode(state, 31) }), SITE_DETAIL, "equipment");
     await fireEvent.click(screen.getByRole("button", { name: "Box" }));
     await settle();
     const name = within(inspector()).getByLabelText("Name") as HTMLInputElement;
@@ -342,7 +350,7 @@ describe("Supply equipment", () => {
         state.site = { ...state.site, nodes: state.site.nodes.filter((n) => n.id !== 32) };
         return undefined;
       },
-    }));
+    }), SITE_DETAIL, "equipment");
     const list = screen.getByRole("region", { name: "Supply equipment" });
     await fireEvent.change(within(list).getByLabelText("Kind"), { target: { value: "microinverters" } });
     await settle();
@@ -367,7 +375,7 @@ describe("Supply equipment", () => {
   });
 
   it("keeps the name when the equipment is refused, and says when there is none", async () => {
-    await open(() => ({ "POST /sites/3/nodes": refuse(422, "invalid") }), { ...SITE_DETAIL, nodes: [] });
+    await open(() => ({ "POST /sites/3/nodes": refuse(422, "invalid") }), { ...SITE_DETAIL, nodes: [] }, "equipment");
     const list = screen.getByRole("region", { name: "Supply equipment" });
     expect(within(list).getByText(/^None yet/)).toBeInTheDocument();
     const name = within(list).getByLabelText("Name") as HTMLInputElement;
@@ -377,6 +385,8 @@ describe("Supply equipment", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Some of that is not valid.");
     expect(name.value).toBe("Meter");
     // With no equipment, a device's supply offers devices only.
+    cleanup();
+    await open(() => ({}), { ...SITE_DETAIL, nodes: [] });
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));
     await settle();
     expect(options(field("Fed from")).map(([label]) => label)).toEqual(["Hall"]);
@@ -388,7 +398,7 @@ describe("Supply equipment", () => {
       { ...SITE_DETAIL.nodes[0]!, id: 33, kind: "battery", name: "", supply_node_id: 31, backed_up: true },
       { ...SITE_DETAIL.nodes[0]!, id: 34, kind: "meter", name: "Sub-meter", supply_device_id: 21, protecting_device_id: 20, group_colour: "#e8a33d" },
     ];
-    await open(() => ({}), { ...SITE_DETAIL, nodes });
+    await open(() => ({}), { ...SITE_DETAIL, nodes }, "equipment");
     const list = screen.getByRole("region", { name: "Supply equipment" });
     expect(within(list).getByText("connected into Box")).toBeInTheDocument();
     expect(within(list).getByText("Meter, fed from 1 Kitchen")).toBeInTheDocument();

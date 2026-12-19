@@ -4,12 +4,12 @@ import { TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
 import { SITE_DETAIL, fakeApi, inCupboards, refuse, settle } from "../testing";
 import Site from "./Site.svelte";
 
-/** The Site page over a fake API answering with `site`. */
-async function open(site = SITE_DETAIL) {
+/** The Site page, at `tab`, over a fake API answering with `site`. */
+async function open(site = SITE_DETAIL, tab: "panels" | "devices" | "equipment" | "settings" = "panels") {
   const fake = fakeApi({ "GET /sites/3": site });
-  render(Site, { api: fake.api, id: 3 });
+  const page = render(Site, { api: fake.api, id: 3, tab });
   await screen.findByRole("heading", { name: site.name });
-  return fake;
+  return { ...fake, page };
 }
 
 const inspector = () => screen.getByRole("complementary", { name: "Selected" });
@@ -18,8 +18,17 @@ describe("Site drawing", () => {
   it("draws each panel's rows to scale, with every device's label from the API's values", async () => {
     const { calls } = await open();
     expect(calls[0]!.path).toBe("/sites/3");
-    expect(screen.getByRole("link", { name: "Wiring diagram" })).toHaveAttribute("href", "#/sites/3/diagram");
-    expect(screen.getByRole("link", { name: "Door map" })).toHaveAttribute("href", "#/sites/3/print?view=map");
+    const tabs = within(screen.getByRole("navigation", { name: "Site pages" })).getAllByRole("link");
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href")])).toEqual([
+      ["Panels", "#/sites/3"],
+      ["Devices", "#/sites/3/devices"],
+      ["Equipment", "#/sites/3/equipment"],
+      ["Stickers", "#/sites/3/stickers"],
+      ["Door map", "#/sites/3/map"],
+      ["Diagram", "#/sites/3/diagram"],
+      ["Settings", "#/sites/3/settings"],
+    ]);
+    expect(tabs.filter((tab) => tab.getAttribute("aria-current") === "page").map((tab) => tab.textContent)).toEqual(["Panels"]);
 
     const hall = screen.getByRole("region", { name: "Hall" });
     expect(within(hall).getByRole("button", { name: "Row 1 of Hall" })).toBeInTheDocument();
@@ -51,7 +60,9 @@ describe("Site drawing", () => {
     expect(within(shed).getByRole("button", { name: "Panel Shed" })).toHaveAttribute("title", "Shed");
     // The Hall is backed up, off the battery's path: no warning.
     expect(screen.queryByText(/a second power source is behind/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Supply equipment" })).getByRole("button", { name: "Box" })).toBeInTheDocument();
+    // The other tabs' parts are not on this one.
+    expect(screen.queryByRole("region", { name: "Supply equipment" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "All devices" })).toBeNull();
   });
 
   it("selects a label, a row, a panel or a free module, and shows it in the inspector", async () => {
@@ -137,17 +148,19 @@ describe("Site drawing", () => {
 
   it("names the cupboard of a protecting RCD or supply another cupboard's label could mean", async () => {
     const fedNode = { ...TWO_PANELS, nodes: TWO_PANELS.nodes.map((node) => (node.id === 35 ? { ...node, supply_node_id: null, supply_device_id: 50 } : node)) };
-    await open(fedNode);
+    const { page } = await open(fedNode);
     await fireEvent.click(screen.getByRole("button", { name: "2 Lights" }));
     await settle();
     const facts = within(inspector()).getAllByRole("definition").map((d) => d.textContent?.trim());
     expect(facts).toContain("Hall · RCD 1");
+    await page.rerender({ tab: "equipment" });
     expect(within(screen.getByRole("region", { name: "Supply equipment" })).getByText(/connected into Shed · RCD 1/)).toBeInTheDocument();
   });
 
   it("says when a site is empty", async () => {
-    await open({ ...SITE_DETAIL, panels: [], devices: [], nodes: [] });
+    const { page } = await open({ ...SITE_DETAIL, panels: [], devices: [], nodes: [] });
     expect(screen.getByText("No panels yet.")).toBeInTheDocument();
+    await page.rerender({ tab: "equipment" });
     expect(screen.getByText(/^None yet: add the grid connection/)).toBeInTheDocument();
   });
 
@@ -230,7 +243,7 @@ describe("Site links", () => {
     await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
 
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
     await settle();
     expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
     expect(within(inspector()).getByRole("heading", { name: "Hob" })).toBeInTheDocument();

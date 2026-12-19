@@ -1,9 +1,9 @@
 <!--
   Every device across the site in rail order, for changing names, details, kinds, ratings,
-  supplies and phases in bulk: each cell is saved the moment it changes. A label another cupboard
-  shows too is named with its cupboard ("Studio · RCD 1"), here and in what feeds and protects a
-  device. What protects a device,
-  with its group's colour, and its phase in the site's terms are the API's. Selecting a device's
+  supplies and phases in bulk: each cell is saved the moment it changes. Where more than one
+  cupboard has devices, they are grouped under their cupboard's name, and a supply or protector in
+  another cupboard than the device's is named with that cupboard ("Studio · RCD 1"). What protects
+  a device, with its group's colour, and its phase in the site's terms are the API's. Selecting a device's
   number selects it in the drawing and the inspector, and the row of the device selected there is
   marked. On a narrow screen each device's cells stack under their headings.
 
@@ -18,7 +18,7 @@
   import { commit } from "../lib/commit";
   import { NO_GROUP_COLOUR } from "../lib/drawing";
   import type { SiteEditor } from "../lib/editor.svelte";
-  import { siteLabel, siteTitle } from "../lib/labels";
+  import { type Cupboard, deviceCupboard, manyCupboards, siteLabel, siteTitle } from "../lib/labels";
   import { LIMITS } from "../lib/limits";
   import { DEVICE_KINDS, nodeTitle } from "../lib/words";
   import SupplySelect from "./SupplySelect.svelte";
@@ -38,6 +38,20 @@
     return commit(event.currentTarget, () => editor.saveDevice(device, changes), (stored = held()) => field(stored) ?? "");
   }
 
+  /** The site's devices, cupboard by cupboard in rail order, each group with its cupboard. */
+  const groups = $derived.by(() => {
+    const found: { cupboard: Cupboard | undefined; devices: Device[] }[] = [];
+    for (const device of site.devices) {
+      const cupboard = deviceCupboard(site, device);
+      const last = found.at(-1);
+      if (last && last.cupboard?.key === cupboard?.key) last.devices.push(device);
+      else found.push({ cupboard, devices: [device] });
+    }
+    return found;
+  });
+  /** Whether the groups are headed by their cupboards' names. */
+  const headed = $derived(manyCupboards(site));
+
   /** Where a device is: its panel and row. */
   function where(device: Device): string {
     const place = editor.row(device.row_id)!;
@@ -52,7 +66,7 @@
   function supplyName(device: Device): string {
     if (device.supply_device_id !== null) {
       const supply = editor.device(device.supply_device_id);
-      return supply ? siteTitle(site, supply) : "Nothing";
+      return supply ? siteTitle(site, supply, deviceCupboard(site, device)) : "Nothing";
     }
     if (device.supply_node_id !== null) {
       const supply = editor.node(device.supply_node_id);
@@ -74,14 +88,14 @@
   function protectedBy(device: Device): string {
     if (device.protecting_device_id === null) return "No RCD";
     if (device.protecting_device_id === device.id) return "Itself";
-    return siteLabel(site, editor.device(device.protecting_device_id)!);
+    return siteLabel(site, editor.device(device.protecting_device_id)!, deviceCupboard(site, device));
   }
 </script>
 
 <section class="circuits" aria-labelledby="circuits-heading">
   <h2 id="circuits-heading">All devices</h2>
   {#if site.devices.length === 0}
-    <p class="muted">No devices yet: select a free module in the drawing to add one.</p>
+    <p class="muted">No devices yet: add one on the Panels tab, at a free module in the drawing.</p>
   {:else}
     <div class="table-scroll" bind:this={table}>
       <table class="grid stack">
@@ -99,8 +113,12 @@
             <th scope="col">Site phase</th>
           </tr>
         </thead>
+        {#each groups as group (group.cupboard?.key)}
         <tbody>
-          {#each site.devices as device (device.id)}
+          {#if headed && group.cupboard}
+            <tr class="group"><th colspan="10" scope="rowgroup">{group.cupboard.name}</th></tr>
+          {/if}
+          {#each group.devices as device (device.id)}
             {@const title = siteTitle(site, device)}
             {@const selected = editor.isSelected("device", device.id)}
             <tr class:selected aria-current={selected ? "true" : undefined}>
@@ -110,7 +128,7 @@
                   class="link"
                   aria-pressed={selected}
                   aria-label="Select {title}"
-                  onclick={() => editor.select({ kind: "device", id: device.id })}>{siteLabel(site, device) || "–"}</button
+                  onclick={() => editor.select({ kind: "device", id: device.id })}>{device.display_label || "–"}</button
                 >
               </td>
               <td data-label="Row">{where(device)}</td>
@@ -192,6 +210,7 @@
             </tr>
           {/each}
         </tbody>
+        {/each}
       </table>
     </div>
   {/if}

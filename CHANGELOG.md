@@ -31,6 +31,18 @@
   details prints labels with their names only; the door map's legend can be left out there.
 - **Exported documents are format version 2:** cupboards, with their stickers, hold their
   panels. Documents of version 1 are refused.
+- **A site's pages are tabs:** Panels, Devices, Equipment, Stickers, Door map, Diagram and
+  Settings, under the site's name on every page of it, in place of the links above the editor
+  and the print view's own choice of what to show. The test print is a tickbox on the Stickers
+  tab. The selection is kept from one editing tab to the next, and each has the inspector beside
+  it, so selecting a device in the list or a piece of equipment no longer scrolls the page up to
+  the drawing. The site settings and the change history are open on the Settings tab.
+- **Undo names the change it reverts**, beside the site's name, and is unavailable when nothing
+  is left to undo. `GET /sites/{id}/undo` answers that change.
+- **The devices list is grouped by cupboard**, and a label is named with its cupboard only where
+  it is read from another cupboard (a supply or an RCD there, a supply select's choices), so a
+  cupboard's own numbers are never prefixed. The history and the supply equipment, which belong
+  to no cupboard, name every label's cupboard once more than one cupboard has devices.
 
 ## 0.1.0 — 2026-12-19
 

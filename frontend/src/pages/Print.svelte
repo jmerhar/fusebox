@@ -19,6 +19,7 @@
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import NotFound from "../components/NotFound.svelte";
+  import SiteHeader from "../components/SiteHeader.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Sticker, type StickerIn, type Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
@@ -53,11 +54,7 @@
   type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   /** What the page shows and prints. */
   type View = "stickers" | "test" | "map";
-  const VIEWS: { value: View; label: string }[] = [
-    { value: "stickers", label: "Stickers" },
-    { value: "test", label: "Test print" },
-    { value: "map", label: "Door map" },
-  ];
+  const VIEWS: View[] = ["stickers", "test", "map"];
   /** How to print each view, said above it and hidden in print. */
   const HOW: Record<View, string> = {
     stickers: "Print on the sticker sheets at 100% (actual size), margins none, background graphics on. Cut along the dashed lines.",
@@ -93,7 +90,7 @@
   function follow(address: string): void {
     const params = new URLSearchParams(address);
     const named = params.get("view");
-    view = VIEWS.some((option) => option.value === named) ? (named as View) : "stickers";
+    view = VIEWS.includes(named as View) ? (named as View) : "stickers";
     cupboardName = params.get("cupboard");
     allMaps = params.get("maps") === "all";
   }
@@ -182,11 +179,17 @@
   // The address follows what is shown, replaced rather than pushed, so Back leaves the page.
   $effect(() => {
     if (!site) return;
-    let shown = "";
-    if (view === "test") shown = "?view=test";
-    else if (view === "map") shown = `?view=map${allMaps ? "&maps=all" : cupboard ? `&cupboard=${encodeURIComponent(cupboard.name)}` : ""}`;
-    followed = shown.slice(1);
-    const address = `#/sites/${id}/print${shown}`;
+    // `followed` is the query App makes of the address: the view, then the address's own query.
+    let address = `#/sites/${id}/stickers`;
+    followed = "";
+    if (view === "test") {
+      address += "?test";
+      followed = "view=test";
+    } else if (view === "map") {
+      const maps = allMaps ? "maps=all" : cupboard ? `cupboard=${encodeURIComponent(cupboard.name)}` : "";
+      address = `#/sites/${id}/map${maps ? `?${maps}` : ""}`;
+      followed = maps ? `view=map&${maps}` : "view=map";
+    }
     if (location.hash !== address) history.replaceState(history.state, "", address);
   });
 
@@ -302,14 +305,11 @@
     await change(() => api.deleteSticker(sticker.id, site!.revision), "fetch");
   }
 
-  /** The page's heading, which takes the focus from a button that goes once pressed. */
-  let heading = $state<HTMLElement>();
-
-  /** Make the change refused because the site changed again; its button goes, so the heading takes the focus. */
+  /** Make the change refused because the site changed again; its button goes, so the site's name takes the focus. */
   function again(): void {
     if (changes.busy) return;
     void changes.again();
-    heading?.focus();
+    document.querySelector<HTMLElement>(".site-header h1")?.focus();
   }
 
   /** List a template just made, by name as the API lists them, and take it as the site's own. */
@@ -449,7 +449,7 @@
 {:else}
 <div class="print-view">
   <div class="screen">
-    <p><a href="#/sites/{id}">Back to the site</a></p>
+    {#if site}<SiteHeader {id} name={site.name} current={view === "map" ? "map" : "stickers"} />{/if}
     {#if error || changes.error}
       <div role="alert" class="alert bad">
         <p>{error || changes.error}</p>
@@ -467,12 +467,6 @@
       </div>
     {/if}
     {#if site}
-      <h1 tabindex="-1" bind:this={heading}>Print {site.name}</h1>
-      <div class="tabs" role="radiogroup" aria-label="What to print">
-        {#each VIEWS as option (option.value)}
-          <label><input type="radio" name="view" value={option.value} bind:group={view} /> {option.label}</label>
-        {/each}
-      </div>
       <p class="note">{HOW[view]}</p>
       {#if view === "map"}
         <div class="map-controls">
@@ -559,6 +553,10 @@
               onchange={(event) => startAt(event.currentTarget)}
             />
           </label>
+          <label class="check"
+            ><input type="checkbox" checked={view === "test"} onchange={(event) => (view = event.currentTarget.checked ? "test" : "stickers")} /> Test
+            print on plain paper</label
+          >
         </div>
         <p class="muted hint" id="start-hint">
           For a sheet already partly used: its labels are counted across each row, then down. Not saved.
@@ -751,12 +749,6 @@
 {/if}
 
 <style>
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
-    margin-bottom: 0.5rem;
-  }
 
   .map-controls {
     display: flex;

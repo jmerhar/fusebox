@@ -188,23 +188,25 @@ is the way back.
    RCDs are numbered in one run, so every number in it is its own, and it has one door map.
 3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
    the device there: its kind, width in modules, poles, rating, phase and name. The inspector
-   beside the drawing edits whatever is selected, and the circuit table edits every device at
-   once. Each change is saved as you make it; *Undo* reverts the last one.
+   beside the drawing edits whatever is selected, and the *Devices* tab edits every device at
+   once. Each change is saved as you make it; *Undo*, beside the site's name, says which change
+   it reverts.
 4. **Supplies and equipment.** Give every device what it is *Fed from*: the RCD above a group of
-   breakers, the main switch above the RCDs. Add what sits outside the panels under *Supply
-   equipment* (the grid connection, its meter, a backup unit, an inverter, a battery) and link
-   it the same way. Protection, label colours, phases and warnings follow from these links.
-5. **A test print.** Open *Print*, choose *Test print* and print it on plain paper at 100%
+   breakers, the main switch above the RCDs. Add what sits outside the panels on the
+   *Equipment* tab (the grid connection, its meter, a backup unit, an inverter, a battery) and
+   link it the same way. Protection, label colours, phases and warnings follow from these links.
+5. **A test print.** Open *Stickers*, tick *Test print on plain paper* and print it at 100%
    (actual size) with no margins. Check that the bar measures 100 mm, hold the page against a
    sticker sheet, and set the printer nudge if the outlines are off.
-6. **Stickers.** Choose *Stickers*, the sticker template, what the labels show and the rows to
-   print, and print on the sticker sheets the same way. Each piece is captioned with where it goes.
-   A cupboard with a power source behind it needs a warning sticker: the print view says so, and
-   there you add its stickers, one for each language you want, each with a title and a text of your
-   own, and tick which to print.
-7. **The door map and the wiring diagram.** *Door map* on the site's page prints a cupboard's
+6. **Stickers.** Untick the test print, choose the sticker template, what the labels show and
+   the rows to print, and print on the sticker sheets the same way. Each piece is captioned with
+   where it goes.
+   A cupboard with a power source behind it needs a warning sticker: the *Stickers* tab says so,
+   and there you add its stickers, one for each language you want, each with a title and a text
+   of your own, and tick which to print.
+7. **The door map and the wiring diagram.** The *Door map* tab prints a cupboard's
    panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
-   choose the cupboard there, or print every cupboard's, each on its own page. *Wiring diagram*
+   choose the cupboard there, or print every cupboard's, each on its own page. *Diagram*
    shows the single-line diagram, which prints on A4, A3 or Letter.
 8. **Keep an export.** *Export* on the Sites page saves a site as a JSON file you can import
    again, here or on another server.
