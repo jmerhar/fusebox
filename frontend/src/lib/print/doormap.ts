@@ -11,7 +11,6 @@ import { phaseText } from "../diagram";
 import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
 import { type Cupboard, cupboards, deviceCupboard, labelIn, labelsByCupboard } from "../labels";
 import { DEVICE_KINDS } from "../words";
-import { warningFor } from "./warning";
 
 /** The margin kept clear on every side of each printed page of the door map. */
 export const MAP_MARGIN_MM = 10;
@@ -80,8 +79,12 @@ const deviceOf = (site: SiteDetail, id: number) => site.devices.find((device) =>
 /** The devices in `cupboard`, in rail order. */
 const devicesIn = (site: SiteDetail, cupboard: Cupboard) => site.devices.filter((device) => deviceCupboard(site, device)?.key === cupboard.key);
 
-/** The door maps to print: one cupboard's, or every cupboard's in the site's order when `only` is undefined. */
-export const mapsOf = (site: SiteDetail, only?: Cupboard): Cupboard[] => (only ? [only] : cupboards(site));
+/**
+ * The door maps to print: one cupboard's, or every cupboard's in the site's order when `only` is
+ * undefined; a cupboard with no panel has none.
+ */
+export const mapsOf = (site: SiteDetail, only?: Cupboard): Cupboard[] =>
+  (only ? [only] : cupboards(site)).filter((cupboard) => cupboard.panels.length > 0);
 
 /**
  * A panel's rows as the door map draws them: every device, and every free module hatched, each
@@ -200,9 +203,8 @@ export function table(site: SiteDetail, cupboard: Cupboard): TableGroup[] {
 
 /**
  * The tips at the foot of a cupboard's map: what to do when an RCD trips and testing them, when
- * anything in it is behind one; the cupboard's second-power-source warning, when it needs one; the
- * owner's isolation instructions, when written; and reading a surge protector's window, when it
- * has one.
+ * anything in it is behind one, and reading a surge protector's window, when it has one. The
+ * cupboard's second-power-source warning is on its warning stickers, beside the map.
  */
 export function tips(site: SiteDetail, cupboard: Cupboard): Tip[] {
   const result: Tip[] = [];
@@ -219,9 +221,6 @@ export function tips(site: SiteDetail, cupboard: Cupboard): Tip[] {
       },
     );
   }
-  const warning = warningFor(site, cupboard);
-  if (warning) result.push({ title: warning.title, text: warning.body });
-  if (site.isolation_instructions) result.push({ title: "Isolation", text: site.isolation_instructions });
   if (inside.some((device) => device.kind === "spd")) {
     result.push({
       title: "Surge protector",

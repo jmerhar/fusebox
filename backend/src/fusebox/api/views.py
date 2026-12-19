@@ -2,11 +2,12 @@
 
 from typing import Any
 
-from ..models import Device, Node, Panel
+from ..models import Cupboard, Device, Node, Panel
 from ..state import SiteState
 from ..topology import Ref, Topology
 from .schemas import (
     CupboardDetail,
+    CupboardOut,
     DeviceDetail,
     DeviceOut,
     NodeDetail,
@@ -16,6 +17,7 @@ from .schemas import (
     RowOut,
     SiteDetail,
     SiteOut,
+    StickerOut,
 )
 
 
@@ -49,11 +51,13 @@ def panel_derived(topology: Topology, panel_id: int) -> dict[str, Any]:
     }
 
 
-def cupboard_detail(topology: Topology, panel_ids: list[int]) -> CupboardDetail:
-    """A cupboard, given as its panels' ids in the site's order, with its warning."""
+def cupboard_detail(state: SiteState, topology: Topology, cupboard: Cupboard) -> CupboardDetail:
+    """A cupboard with its panels' ids, its warning stickers and its warning."""
+    panel_ids = [panel.id for panel in state.cupboard_panels(cupboard.id)]
     return CupboardDetail(
-        name=topology.panels[panel_ids[0]].cupboard,
+        **CupboardOut.model_validate(cupboard).model_dump(),
         panel_ids=panel_ids,
+        stickers=[StickerOut.model_validate(each) for each in state.cupboard_stickers(cupboard.id)],
         needs_warning=topology.cupboard_needs_warning(panel_ids),
         warning_sources=topology.cupboard_warning_sources(panel_ids),
         backup_sourced=topology.cupboard_backup_sourced(panel_ids),
@@ -84,12 +88,15 @@ def panel_detail(state: SiteState, topology: Topology, panel: Panel) -> PanelDet
 
 
 def site_detail(state: SiteState) -> SiteDetail:
-    """The whole site: settings, panels in order, cupboards, devices in rail order, and nodes."""
+    """The whole site: settings, cupboards and panels in order, devices in rail order, and
+    nodes."""
     topology = state.topology()
     return SiteDetail(
         **SiteOut.model_validate(state.site).model_dump(),
-        panels=[panel_detail(state, topology, panel) for panel in state.panels],
-        cupboards=[cupboard_detail(topology, ids) for ids in topology.cupboards()],
+        panels=[panel_detail(state, topology, panel) for panel in state.ordered_panels()],
+        cupboards=[
+            cupboard_detail(state, topology, cupboard) for cupboard in state.ordered_cupboards()
+        ],
         devices=[device_detail(topology, device) for device in topology.rail_order()],
         nodes=[node_detail(topology, node) for node in state.nodes],
     )

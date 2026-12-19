@@ -11,6 +11,7 @@
   import { DEVICE_KINDS, NODE_KINDS, deviceTitle, nodeTitle } from "../lib/words";
   import DeviceForm from "./DeviceForm.svelte";
   import NodeForm from "./NodeForm.svelte";
+  import CupboardForm from "./CupboardForm.svelte";
   import PanelForm from "./PanelForm.svelte";
   import RowForm from "./RowForm.svelte";
   import SlotForm from "./SlotForm.svelte";
@@ -24,6 +25,7 @@
   );
   const panel = $derived(selection?.kind === "panel" ? editor.panel(selection.id) : undefined);
   const node = $derived(selection?.kind === "node" ? editor.node(selection.id) : undefined);
+  const cupboard = $derived(selection?.kind === "cupboard" ? editor.cupboard(selection.id) : undefined);
 
   let aside = $state<HTMLElement>();
   /** The editor's hand-offs already acted on. */
@@ -117,6 +119,10 @@
   {:else if panel}
     <h2 tabindex="-1">Panel {panel.name}</h2>
     {#key panel.id}<PanelForm {editor} {panel} />{/key}
+  {:else if cupboard}
+    <h2 tabindex="-1">Cupboard {cupboard.name}</h2>
+    {#if cupboard.needs_warning}<p><span class="tag warn">Second power source</span></p>{/if}
+    {#key cupboard.id}<CupboardForm {editor} {cupboard} />{/key}
   {:else if node}
     <h2 tabindex="-1">{nodeTitle(node)}</h2>
     <dl class="facts">

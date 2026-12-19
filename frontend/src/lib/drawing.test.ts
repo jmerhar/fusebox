@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SITE_DETAIL, device } from "../testing";
+import { SITE_DETAIL, device, inCupboards } from "../testing";
 import type { Device } from "./api";
 import { BAND_MIN_MM, FOOT_MIN_MM, INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges, sentenceList } from "./format";
@@ -143,7 +143,7 @@ describe("labelFace", () => {
     const shedHob = { ...TWO_PANELS.devices.find((d) => d.id === 52)!, span: 2 };
     const shed = TWO_PANELS.panels[1]!;
     expect(labelFace(shedHob, TWO_PANELS, shed, shed.rows[0]!).tag).toBe("Hall · RCD 1");
-    const together = { ...TWO_PANELS, panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    const together = inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]);
     expect(labelFace(shedHob, together, together.panels[1]!, together.panels[1]!.rows[0]!).tag).toBe("RCD 1");
   });
 

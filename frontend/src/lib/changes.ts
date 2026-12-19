@@ -59,6 +59,10 @@ function subject(change: Change, site?: SiteDetail): string {
   switch (change.entity) {
     case "site":
       return "the site's settings";
+    case "cupboard":
+      return `the cupboard ${text("name")}`;
+    case "sticker":
+      return `the warning sticker ${text("title")}`.trimEnd();
     case "panel":
       return `the panel ${text("name")}`;
     case "row": {

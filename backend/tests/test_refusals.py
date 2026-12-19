@@ -43,6 +43,6 @@ def test_every_refusal_code_has_a_sentence() -> None:
 def test_the_limits_the_sentences_name_are_the_backends() -> None:
     text = ERRORS_TS.read_text()
     limits = dict(re.findall(r"^export const (MAX_\w+) = (\d+);$", text, re.MULTILINE))
-    names = ("MAX_DEVICES", "MAX_NODES", "MAX_PANELS", "MAX_ROWS")
+    names = ("MAX_DEVICES", "MAX_NODES", "MAX_CUPBOARDS", "MAX_PANELS", "MAX_STICKERS", "MAX_ROWS")
     assert limits == {name: str(getattr(validation, name)) for name in names}
     assert all(f"${{{name}}}" in text for name in names)

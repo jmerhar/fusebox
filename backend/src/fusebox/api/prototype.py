@@ -297,7 +297,6 @@ class Mapper:
                     if name
                     else "Panel",
                     "module_width_mm": width,
-                    "cupboard": CUPBOARD,
                     "rows": rows,
                 }
                 for name, rows in panels.items()
@@ -305,6 +304,7 @@ class Mapper:
         }
         self.locate(document)
         self.unnumber(document)
+        document["cupboards"] = [{"name": CUPBOARD, "panels": document.pop("panels")}]
         try:
             return SiteDocument.model_validate(document)
         except ValidationError as failure:
@@ -315,12 +315,12 @@ class Mapper:
         """Note where in the file each panel, row and device of ``document`` came from."""
         for p, panel in enumerate(document["panels"]):
             rows = panel["rows"]
-            self.places["panels", p] = ["panel", rows[0]["_panel"]]
+            self.places["cupboards", 0, "panels", p] = ["panel", rows[0]["_panel"]]
             for r, row in enumerate(rows):
-                self.places["panels", p, "rows", r] = ["row", row["_row"]]
+                self.places["cupboards", 0, "panels", p, "rows", r] = ["row", row["_row"]]
                 for d, device in enumerate(row["devices"]):
                     circuit = device["_circuit"].id
-                    self.places["panels", p, "rows", r, "devices", d] = [
+                    self.places["cupboards", 0, "panels", p, "rows", r, "devices", d] = [
                         "row", row["_row"], "circuit", circuit
                     ]  # fmt: skip
 
@@ -577,9 +577,7 @@ class Mapper:
                 del row["_row"], row["_panel"]
         panels, rows, devices = [], [], []
         for p, panel in enumerate(document["panels"]):
-            panels.append(
-                SimpleNamespace(id=p, position=p, numbering="sequential", cupboard=CUPBOARD)
-            )
+            panels.append(SimpleNamespace(id=p, numbering="sequential", cupboard_id=0))
             for r, row in enumerate(panel["rows"]):
                 row_id = len(rows)
                 rows.append(

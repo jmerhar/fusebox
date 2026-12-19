@@ -16,11 +16,26 @@ from typing import Any
 from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Base, Change, Device, Node, Panel, Row, Site, StickerTemplate, User, utcnow
+from .models import (
+    Base,
+    Change,
+    Cupboard,
+    Device,
+    Node,
+    Panel,
+    Row,
+    Site,
+    StickerTemplate,
+    User,
+    WarningSticker,
+    utcnow,
+)
 
 #: Each recorded entity's table.
 MODELS: dict[str, type[Base]] = {
     "site": Site,
+    "cupboard": Cupboard,
+    "sticker": WarningSticker,
     "panel": Panel,
     "row": Row,
     "device": Device,

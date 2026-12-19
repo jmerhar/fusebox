@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import { TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
-import { SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
+import { SITE_DETAIL, fakeApi, inCupboards, refuse, settle } from "../testing";
 import Site from "./Site.svelte";
 
 /** The Site page over a fake API answering with `site`. */
@@ -105,30 +105,19 @@ describe("Site drawing", () => {
     expect(inspector()).toHaveTextContent("On row 1 of Hall.");
   });
 
-  it("warns once of each cupboard with a second power source behind it", async () => {
-    await open(WITH_SOURCES);
-    expect(screen.getAllByText(/a second power source is behind/).map((warning) => warning.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "Hall: a second power source is behind this panel, so parts of it can be live with its supply switched off.",
-      "Shed: a second power source is behind this panel, so parts of it can be live with its supply switched off.",
-    ]);
-    cleanup();
-    await open({
-      ...WITH_SOURCES,
-      panels: WITH_SOURCES.panels.map((panel) => (panel.id === 5 ? panel : { ...panel, cupboard: "Meter cupboard" })),
-      cupboards: [
-        { name: "Meter cupboard", panel_ids: [1, 2], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true },
-        WITH_SOURCES.cupboards[2]!,
-      ],
-    });
-    expect(screen.getAllByText(/a second power source is behind/).map((warning) => warning.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "Meter cupboard: a second power source is behind this cupboard, so parts of it can be live with its supply switched off.",
-    ]);
+  it("marks each cupboard with a second power source behind it, without a banner over the drawing", async () => {
+    await open(inCupboards(WITH_SOURCES, [["Meter cupboard", [1, 2]], ["Barn", [5]]]));
+    expect(screen.queryByText(/a second power source is behind/)).not.toBeInTheDocument();
+    const meter = screen.getByRole("button", { name: /^Meter cupboard/ });
+    expect(meter).toHaveTextContent("Second power source");
+    expect(screen.getByRole("button", { name: /^Barn/ })).not.toHaveTextContent("Second power source");
+    await fireEvent.click(meter);
+    expect(within(inspector()).getByRole("heading", { name: "Cupboard Meter cupboard" })).toBeInTheDocument();
   });
 
   it("draws a cupboard's panels together under its name, and warns of a label two of its devices show", async () => {
     const together = {
-      ...TWO_PANELS,
-      panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })),
+      ...inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]),
       // The Shed's lights typed "1" by hand, which the Hall's kitchen is by number.
       devices: TWO_PANELS.devices.map((d) => (d.id === 52 ? { ...d, label: "1", display_label: "1" } : d)),
     };
@@ -140,9 +129,9 @@ describe("Site drawing", () => {
       "Meter cupboard: 2 devices show the label “1” (in Hall and Shed), so its door map cannot tell them apart: give one of them another label.",
     ]);
     cleanup();
-    // Panels that are cupboards of their own are drawn as they are, and their labels may repeat.
+    // Each cupboard is drawn under its name, and labels may repeat across cupboards.
     await open(TWO_PANELS);
-    expect(screen.queryByRole("group", { name: /^Cupboard/ })).toBeNull();
+    expect(screen.getAllByRole("group", { name: /^Cupboard/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Cupboard Hall", "Cupboard Shed"]);
     expect(screen.queryByText(/devices show the label/)).toBeNull();
   });
 

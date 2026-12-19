@@ -366,7 +366,6 @@
  },
  "cupboards": [
   {
-   "name": "",
    "panel_ids": [
     1
    ],
@@ -375,7 +374,6 @@
    "backup_sourced": false
   },
   {
-   "name": "",
    "panel_ids": [
     2
    ],

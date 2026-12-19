@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { describe, expect, it } from "vitest";
 import type { Device, SiteDetail, SupplyNode } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, fakeApi, refuse, settle } from "../testing";
+import { type Answer, SITE_DETAIL, fakeApi, inCupboards, refuse, settle } from "../testing";
 
 /** The Site page over a fake API whose site a write's answer can change. */
 async function open(answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({}), site = SITE_DETAIL) {
@@ -150,7 +150,7 @@ describe("Supply", () => {
     expect(options(field("Fed from"))[1]).toEqual(["Shed", ["Shed · RCD 1", "Surge"]]);
 
     // Two panels of one cupboard showing the same label by hand: each named with its panel.
-    const together = { ...site, panels: site.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    const together = inCupboards(site, [["Meter cupboard", [1, 2]]]);
     cleanup();
     await open(() => ({}), together);
     await fireEvent.click(screen.getByRole("button", { name: "1 Kitchen" }));

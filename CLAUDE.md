@@ -137,14 +137,16 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 
 - **There is one account**, made at first run (`routers/setup.py`); there are no invitations,
   roles or owners.
-- **A site** is one installation. It names its three phases (L1–L3 by default; up to 20
-  characters each, differing in more than case, none of them "3-phase") and holds panels, supply
-  nodes and its history. It also keeps the printer nudge and the isolation instructions the
-  person writes, which the warning stickers and the door map print as written; the app never
-  makes up a safety procedure. A site made or imported without a default sticker template takes
-  the one with the lowest id (`editing.first_template`; the seeded Avery L7168 while it exists,
-  and the lowest left when it is deleted while being taken), and the print view falls back to
-  the same for a site that has none.
+- **A site** is one installation. It names its three phases (L1–L3 by default; up to 20 characters
+  each, differing in more than case, none of them "3-phase") and holds panels, supply nodes and its
+  history, and keeps the printer nudge. Its **cupboards** (`Cupboard`, in order) hold its panels (in
+  order within each) and its **warning stickers** (`WarningSticker`: a title, a text and whether it
+  prints, in order), which the owner writes, one per language say; the app never makes up a safety
+  procedure. A panel made without a cupboard gets one of its own named after it; a cupboard is
+  deleted only once empty (`cupboard_not_empty`). A site made or imported without a default sticker
+  template takes the one with the lowest id (`editing.first_template`; the seeded Avery L7168 while
+  it exists, and the lowest left when it is deleted while being taken), and the print view falls
+  back to the same for a site that has none.
 - **A device has a physical place and, separately, an electrical supply.** The place is its row
   (a DIN rail in a panel), its 0-based module position and its span. The supply is the one
   device *or* node it is fed from, with an optional phase map. The two are independent: a
@@ -302,14 +304,14 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **Renaming a site's phases renames them by position** on every device and phase map, in the
   same batch as the site's change.
 - **A site travels as a `SiteDocument`** (`GET /sites/{id}/export`, `POST /sites/import`):
-  `{"format": "fusebox-site", "version": 1, ...}`, without ids, panels holding their rows and
-  rows their devices in order, supply links naming a device or node by its `key`, the default
-  template by its name and dimensions (an import reuses a template with both the same, and
-  adds one otherwise, so the same dimensions under another name are another template; a document
-  without one takes the first, as a new site does). Its records take their fields from the
-  `*Fields` models, so a column added to a table goes into the `*Fields` model to travel;
-  `test_exchange.py` fails on a stored column the document does not carry. Export, import and
-  export give the same document, for a site with a template.
+  `{"format": "fusebox-site", "version": 2, ...}`, without ids, cupboards holding their stickers and
+  panels, panels their rows and rows their devices in order, supply links naming a device or node by
+  its `key`, the default template by its name and dimensions (an import reuses a template with both
+  the same, and adds one otherwise, so the same dimensions under another name are another template;
+  a document without one takes the first, as a new site does). Its records take their fields from
+  the `*Fields` models, so a column added to a table goes into the `*Fields` model to travel;
+  `test_exchange.py` fails on a stored column the document does not carry. Export, import and export
+  give the same document, for a site with a template.
 - **An import makes a new site in one batch** (its creation, so undo has nothing to take apart),
   summed up on its first change (`Change.summary`: where it came from, how many panels, devices
   and nodes), which the changes listing gives every change of the batch, so the history shows
@@ -326,14 +328,15 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
 - **PUT replaces**: a body is the whole record, and a field left out takes its default. The
   exception is `position` on panels and rows, where null means "last" on create and "where it
   is" on update.
-- **A site's panels, and a panel's rows, are numbered 0, 1, 2… in order**, so no two share a
-  position. Making one at a position, or moving one there, puts it there and moves the others
-  along (`editing.arrange`; past the last is last); deleting one closes the gap
-  (`editing.renumber`). The others' moves are recorded in the same batch, before the record's
-  own change, so one undo puts every position back. `PUT /sites/{id}/panels/order` and
-  `PUT /panels/{id}/rows/order` take every id in the new order and renumber them from 0 in one
-  batch, which undo reverts whole; the editor reorders through them. Sorting breaks a tie
-  on the id (`editing.place`, `Topology.rail_order`), so every order is total.
+- **A site's cupboards, a cupboard's panels and stickers, and a panel's rows, are numbered 0, 1, 2…
+  in order**, so no two share a position. Making one at a position, or moving one there, puts it
+  there and moves the others along (`editing.arrange`; past the last is last); deleting one closes
+  the gap (`editing.renumber`). The others' moves are recorded in the same batch, before the
+  record's own change, so one undo puts every position back. `PUT /sites/{id}/cupboards/order`, `PUT
+  /cupboards/{id}/panels/order`, `PUT /cupboards/{id}/stickers/order` and `PUT
+  /panels/{id}/rows/order` take every id in the new order and renumber them from 0 in one batch,
+  which undo reverts whole; the editor reorders through them. Sorting breaks a tie on the id
+  (`editing.place`, `Topology.rail_order`), so every order is total.
 - **A site's `revision` counts every recorded batch** to it or anything in it (once per
   `Recorder`) and every undo. Every write to a site or its records sends the revision it read:
   `PUT /sites/{id}` in its body, and every create, update, delete and order of its panels, rows,
@@ -433,10 +436,10 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   smaller label lists it with them. It is 110 × 40 mm while its words fit, and grows, taller
   then as wide as the label, as an estimate of their length asks (`warningSize`). The sheets
   can start at a later label of the first sheet, for one partly used, which is not saved. The
-  warning sticker's words come from the cupboard's `warning_sources` and `backup_sourced`, one
-  sticker for each cupboard that needs one, as the editor gives one warning for each and the
-  door map one line; the isolation instructions are the site's own text, and nothing writes a
-  safety procedure for the owner. Each cupboard has a door map of its own, for its own door:
+  warning stickers are the cupboard's own (`lib/print/warning.ts`), each printed when ticked;
+  a cupboard that `needs_warning` without one is pointed out (`missing`), and a new one starts
+  with a sentence from its `backup_sourced` (`defaultText`), for the owner to change. The door
+  map leaves the warning to the stickers. Each cupboard has a door map of its own, for its own door:
   one cupboard's prints (the first unless another is chosen), or each cupboard's, each from a
   new page. A door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which

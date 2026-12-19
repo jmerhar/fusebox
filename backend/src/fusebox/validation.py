@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import Protocol
 
-from .models import Device, Node, Panel, Row
+from .models import Cupboard, Device, Node, Panel, Row, WarningSticker
 from .state import SiteState
 from .topology import PROTECTIVE_KINDS, THREE_PHASE, THREE_PHASE_POLES, Ref, Topology
 
@@ -21,6 +21,10 @@ MAX_NODES = 200
 #: The most panels a site holds, and the most rows a panel holds.
 MAX_PANELS = 100
 MAX_ROWS = 50
+#: The cupboards a site holds, as many as its panels can fill.
+MAX_CUPBOARDS = MAX_PANELS
+#: The warning stickers one cupboard carries (one per language, say).
+MAX_STICKERS = 5
 
 #: Fields that only some kinds of device carry, and those kinds.
 KIND_FIELDS: dict[str, frozenset[str]] = {
@@ -96,14 +100,25 @@ class Lookup:
 
 
 def check_room(
-    state: SiteState, model: type[Panel | Row | Device | Node], panel_id: int | None = None
+    state: SiteState,
+    model: type[Cupboard | WarningSticker | Panel | Row | Device | Node],
+    owner_id: int | None = None,
 ) -> None:
-    """The site has room for one more panel (``too_many_panels``), row in the panel
-    ``panel_id`` (``too_many_rows``), device (``too_many_devices``) or node
+    """The site has room for one more cupboard (``too_many_cupboards``), sticker in the cupboard
+    ``owner_id`` (``too_many_stickers``), panel (``too_many_panels``), row in the panel
+    ``owner_id`` (``too_many_rows``), device (``too_many_devices``) or node
     (``too_many_nodes``)."""
+    if model is Cupboard and len(state.cupboards) >= MAX_CUPBOARDS:
+        raise Invalid("too_many_cupboards")
+    if (
+        model is WarningSticker
+        and owner_id is not None
+        and len(state.cupboard_stickers(owner_id)) >= MAX_STICKERS
+    ):
+        raise Invalid("too_many_stickers")
     if model is Panel and len(state.panels) >= MAX_PANELS:
         raise Invalid("too_many_panels")
-    if model is Row and panel_id is not None and len(state.panel_rows(panel_id)) >= MAX_ROWS:
+    if model is Row and owner_id is not None and len(state.panel_rows(owner_id)) >= MAX_ROWS:
         raise Invalid("too_many_rows")
     if model is Device and len(state.devices) >= MAX_DEVICES:
         raise Invalid("too_many_devices")

@@ -49,6 +49,8 @@
           "entity": {
             "enum": [
               "site",
+              "cupboard",
+              "sticker",
               "panel",
               "row",
               "device",
@@ -142,11 +144,15 @@
         "type": "object"
       },
       "CupboardDetail": {
-        "description": "A cupboard: the panels with the same cupboard name, or a panel in none on its own, and\nwhether it needs the second-power-source warning, which belongs to the cupboard (beside its\nmain switch or on its door) rather than to each of its panels.",
+        "description": "A cupboard with its panels and warning stickers, and whether it needs the\nsecond-power-source warning, which belongs to the cupboard (beside its main switch or on its\ndoor) rather than to each of its panels.",
         "properties": {
           "backup_sourced": {
             "title": "Backup Sourced",
             "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
           },
           "name": {
             "title": "Name",
@@ -163,6 +169,21 @@
             "title": "Panel Ids",
             "type": "array"
           },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          },
+          "stickers": {
+            "items": {
+              "$ref": "#/components/schemas/StickerOut"
+            },
+            "title": "Stickers",
+            "type": "array"
+          },
           "warning_sources": {
             "items": {
               "type": "integer"
@@ -172,13 +193,109 @@
           }
         },
         "required": [
+          "id",
+          "site_id",
           "name",
+          "position",
           "panel_ids",
+          "stickers",
           "needs_warning",
           "warning_sources",
           "backup_sourced"
         ],
         "title": "CupboardDetail",
+        "type": "object"
+      },
+      "CupboardDocument": {
+        "additionalProperties": false,
+        "description": "A cupboard, with its warning stickers and its panels, in order.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/PanelDocument"
+            },
+            "maxItems": 100,
+            "title": "Panels",
+            "type": "array"
+          },
+          "stickers": {
+            "items": {
+              "$ref": "#/components/schemas/StickerFields"
+            },
+            "maxItems": 5,
+            "title": "Stickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CupboardDocument",
+        "type": "object"
+      },
+      "CupboardIn": {
+        "additionalProperties": false,
+        "description": "A cupboard, as made or changed.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CupboardIn",
+        "type": "object"
+      },
+      "CupboardOut": {
+        "description": "A cupboard of a site.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "name",
+          "position"
+        ],
+        "title": "CupboardOut",
         "type": "object"
       },
       "DeviceDetail": {
@@ -1596,7 +1713,7 @@
       },
       "OrderIn": {
         "additionalProperties": false,
-        "description": "A new order for a site's panels or a panel's rows: each of their ids once, first to last.",
+        "description": "A new order for a site's cupboards, a cupboard's panels or stickers, or a panel's rows:\neach of their ids once, first to last.",
         "properties": {
           "ids": {
             "items": {
@@ -1626,9 +1743,9 @@
             "title": "Backup Sourced",
             "type": "boolean"
           },
-          "cupboard": {
-            "title": "Cupboard",
-            "type": "string"
+          "cupboard_id": {
+            "title": "Cupboard Id",
+            "type": "integer"
           },
           "id": {
             "title": "Id",
@@ -1681,10 +1798,10 @@
           "id",
           "site_id",
           "name",
+          "cupboard_id",
           "position",
           "module_width_mm",
           "numbering",
-          "cupboard",
           "needs_warning",
           "warning_sources",
           "backed_up",
@@ -1698,12 +1815,6 @@
         "additionalProperties": false,
         "description": "A panel, with its rows from top to bottom.",
         "properties": {
-          "cupboard": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Cupboard",
-            "type": "string"
-          },
           "module_width_mm": {
             "default": 17.5,
             "exclusiveMinimum": 0.0,
@@ -1745,11 +1856,18 @@
         "additionalProperties": false,
         "description": "A panel, as made or changed.",
         "properties": {
-          "cupboard": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Cupboard",
-            "type": "string"
+          "cupboard_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cupboard Id"
           },
           "module_width_mm": {
             "default": 17.5,
@@ -1796,9 +1914,9 @@
       "PanelOut": {
         "description": "A panel of a site.",
         "properties": {
-          "cupboard": {
-            "title": "Cupboard",
-            "type": "string"
+          "cupboard_id": {
+            "title": "Cupboard Id",
+            "type": "integer"
           },
           "id": {
             "title": "Id",
@@ -1833,10 +1951,10 @@
           "id",
           "site_id",
           "name",
+          "cupboard_id",
           "position",
           "module_width_mm",
-          "numbering",
-          "cupboard"
+          "numbering"
         ],
         "title": "PanelOut",
         "type": "object"
@@ -2193,10 +2311,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "isolation_instructions": {
-            "title": "Isolation Instructions",
-            "type": "string"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2260,7 +2374,6 @@
           "show_phase",
           "show_rating",
           "default_template_id",
-          "isolation_instructions",
           "nudge_x_mm",
           "nudge_y_mm",
           "revision",
@@ -2278,6 +2391,14 @@
         "additionalProperties": false,
         "description": "A whole site, as exported and imported.",
         "properties": {
+          "cupboards": {
+            "items": {
+              "$ref": "#/components/schemas/CupboardDocument"
+            },
+            "maxItems": 100,
+            "title": "Cupboards",
+            "type": "array"
+          },
           "format": {
             "const": "fusebox-site",
             "title": "Format",
@@ -2290,19 +2411,11 @@
             "title": "Nodes",
             "type": "array"
           },
-          "panels": {
-            "items": {
-              "$ref": "#/components/schemas/PanelDocument"
-            },
-            "maxItems": 100,
-            "title": "Panels",
-            "type": "array"
-          },
           "site": {
             "$ref": "#/components/schemas/SiteSettingsDocument"
           },
           "version": {
-            "const": 1,
+            "const": 2,
             "title": "Version",
             "type": "integer"
           }
@@ -2331,12 +2444,6 @@
               }
             ],
             "title": "Default Template Id"
-          },
-          "isolation_instructions": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Isolation Instructions",
-            "type": "string"
           },
           "name": {
             "maxLength": 200,
@@ -2414,10 +2521,6 @@
             "title": "Id",
             "type": "integer"
           },
-          "isolation_instructions": {
-            "title": "Isolation Instructions",
-            "type": "string"
-          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2467,7 +2570,6 @@
           "show_phase",
           "show_rating",
           "default_template_id",
-          "isolation_instructions",
           "nudge_x_mm",
           "nudge_y_mm",
           "revision",
@@ -2490,12 +2592,6 @@
                 "type": "null"
               }
             ]
-          },
-          "isolation_instructions": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Isolation Instructions",
-            "type": "string"
           },
           "name": {
             "maxLength": 200,
@@ -2567,12 +2663,6 @@
             ],
             "title": "Default Template Id"
           },
-          "isolation_instructions": {
-            "default": "",
-            "maxLength": 4000,
-            "title": "Isolation Instructions",
-            "type": "string"
-          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -2631,6 +2721,108 @@
           "revision"
         ],
         "title": "SiteUpdate",
+        "type": "object"
+      },
+      "StickerFields": {
+        "additionalProperties": false,
+        "description": "A warning sticker apart from its place among its cupboard's stickers.",
+        "properties": {
+          "print": {
+            "default": true,
+            "title": "Print",
+            "type": "boolean"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "StickerFields",
+        "type": "object"
+      },
+      "StickerIn": {
+        "additionalProperties": false,
+        "description": "A warning sticker, as made or changed.",
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "print": {
+            "default": true,
+            "title": "Print",
+            "type": "boolean"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "StickerIn",
+        "type": "object"
+      },
+      "StickerOut": {
+        "description": "A cupboard's second-power-source warning sticker.",
+        "properties": {
+          "cupboard_id": {
+            "title": "Cupboard Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "print": {
+            "title": "Print",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cupboard_id",
+          "position",
+          "title",
+          "text",
+          "print"
+        ],
+        "title": "StickerOut",
         "type": "object"
       },
       "TemplateDocument": {
@@ -3339,6 +3531,335 @@
         ]
       }
     },
+    "/api/cupboards/{cupboard_id}": {
+      "delete": {
+        "description": "Delete a cupboard with its warning stickers; the cupboards after it move up one. 422\n``cupboard_not_empty`` while a panel is in it.",
+        "operationId": "delete_cupboard_api_cupboards__cupboard_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cupboard_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cupboard Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Cupboard",
+        "tags": [
+          "cupboards"
+        ]
+      },
+      "put": {
+        "description": "Change a cupboard: its name or place among the site's cupboards. A position moves it\nthere, and the cupboards between move along one.",
+        "operationId": "update_cupboard_api_cupboards__cupboard_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cupboard_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cupboard Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CupboardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CupboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Cupboard",
+        "tags": [
+          "cupboards"
+        ]
+      }
+    },
+    "/api/cupboards/{cupboard_id}/panels/order": {
+      "put": {
+        "description": "Put a cupboard's panels in a new order, as one change: ``ids`` names each of them once.\n\n422 ``bad_order`` when it leaves one out, names one twice, or names one of another cupboard.",
+        "operationId": "order_panels_api_cupboards__cupboard_id__panels_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cupboard_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cupboard Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PanelOut"
+                  },
+                  "title": "Response Order Panels Api Cupboards  Cupboard Id  Panels Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Panels",
+        "tags": [
+          "panels"
+        ]
+      }
+    },
+    "/api/cupboards/{cupboard_id}/stickers": {
+      "post": {
+        "description": "Add a warning sticker to a cupboard, after the others unless a position is given;\n``too_many_stickers`` when the cupboard has as many as a cupboard can.",
+        "operationId": "create_sticker_api_cupboards__cupboard_id__stickers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cupboard_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cupboard Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StickerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StickerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Sticker",
+        "tags": [
+          "cupboards"
+        ]
+      }
+    },
+    "/api/cupboards/{cupboard_id}/stickers/order": {
+      "put": {
+        "description": "Put a cupboard's warning stickers in a new order, as one change: ``ids`` names each of\nthem once; 422 ``bad_order`` otherwise.",
+        "operationId": "order_stickers_api_cupboards__cupboard_id__stickers_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cupboard_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cupboard Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StickerOut"
+                  },
+                  "title": "Response Order Stickers Api Cupboards  Cupboard Id  Stickers Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Stickers",
+        "tags": [
+          "cupboards"
+        ]
+      }
+    },
     "/api/devices/{device_id}": {
       "delete": {
         "description": "Delete a device; whatever was fed from it loses its supply.",
@@ -3607,7 +4128,7 @@
     },
     "/api/panels/{panel_id}": {
       "delete": {
-        "description": "Delete a panel with its rows and the devices on them; whatever else they fed loses its\nsupply. The panels after it move up one.",
+        "description": "Delete a panel with its rows and the devices on them; whatever else they fed loses its\nsupply. The panels after it in its cupboard move up one; the cupboard stays.",
         "operationId": "delete_panel_api_panels__panel_id__delete",
         "parameters": [
           {
@@ -3656,7 +4177,7 @@
         ]
       },
       "put": {
-        "description": "Change a panel: its name, place among the site's panels, module width, numbering or\ncupboard.\n\nA position moves it there, and the panels between move along one.",
+        "description": "Change a panel: its name, module width, numbering, cupboard or place among its\ncupboard's panels.\n\nA position moves it there, and the panels between move along one. A panel moved to another\ncupboard goes last there unless a position is given, and the panels it leaves move up one;\nits old cupboard stays, even with no panel left. ``unknown_cupboard`` for a cupboard the\nsite does not have.",
         "operationId": "update_panel_api_panels__panel_id__put",
         "parameters": [
           {
@@ -4406,6 +4927,146 @@
         ]
       }
     },
+    "/api/sites/{site_id}/cupboards": {
+      "post": {
+        "description": "Add a cupboard to a site, last unless a position is given, which moves the cupboards\nfrom there on along one; ``too_many_cupboards`` when the site holds as many as it can.",
+        "operationId": "create_cupboard_api_sites__site_id__cupboards_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CupboardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CupboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Cupboard",
+        "tags": [
+          "cupboards"
+        ]
+      }
+    },
+    "/api/sites/{site_id}/cupboards/order": {
+      "put": {
+        "description": "Put a site's cupboards in a new order, as one change: ``ids`` names each of them once.\n\n422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.",
+        "operationId": "order_cupboards_api_sites__site_id__cupboards_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CupboardOut"
+                  },
+                  "title": "Response Order Cupboards Api Sites  Site Id  Cupboards Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Order Cupboards",
+        "tags": [
+          "cupboards"
+        ]
+      }
+    },
     "/api/sites/{site_id}/devices": {
       "post": {
         "description": "Put a device on one of the site's rows; ``too_many_devices`` when the site holds as\nmany as a site can.",
@@ -4634,7 +5295,7 @@
     },
     "/api/sites/{site_id}/panels": {
       "post": {
-        "description": "Add a panel to a site, last unless a position is given, which moves the panels from\nthere on down one; ``too_many_panels`` when the site holds as many as a site can.",
+        "description": "Add a panel to a cupboard of the site, last unless a position is given, which moves the\npanels from there on down one. Without a cupboard, it goes in a new cupboard of its own,\nnamed after it, after the site's others. ``too_many_panels`` when the site holds as many as\na site can; ``unknown_cupboard`` for a cupboard the site does not have.",
         "operationId": "create_panel_api_sites__site_id__panels_post",
         "parameters": [
           {
@@ -4700,78 +5361,6 @@
         ]
       }
     },
-    "/api/sites/{site_id}/panels/order": {
-      "put": {
-        "description": "Put a site's panels in a new order, as one change: ``ids`` names each of them once.\n\n422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.",
-        "operationId": "order_panels_api_sites__site_id__panels_order_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "site_id",
-            "required": true,
-            "schema": {
-              "maximum": 2147483647,
-              "minimum": 1,
-              "title": "Site Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The site's revision as read; 409 site_changed when it has changed since.",
-            "in": "query",
-            "name": "revision",
-            "required": true,
-            "schema": {
-              "description": "The site's revision as read; 409 site_changed when it has changed since.",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "title": "Revision",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OrderIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PanelOut"
-                  },
-                  "title": "Response Order Panels Api Sites  Site Id  Panels Order Put",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Order Panels",
-        "tags": [
-          "panels"
-        ]
-      }
-    },
     "/api/sites/{site_id}/undo": {
       "post": {
         "description": "Revert the site's newest change not yet undone: everything one request changed.\n\nIt carries the site's revision as read, so it reverts the change its client saw as newest:\n409 ``site_changed`` when the site has changed since. The changes come back marked undone.\n409 ``nothing_to_undo`` when only the site's own creation is left.",
@@ -4831,6 +5420,123 @@
         "summary": "Undo Change",
         "tags": [
           "sites"
+        ]
+      }
+    },
+    "/api/stickers/{sticker_id}": {
+      "delete": {
+        "description": "Delete a warning sticker; the stickers after it in its cupboard move up one.",
+        "operationId": "delete_sticker_api_stickers__sticker_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sticker_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Sticker Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sticker",
+        "tags": [
+          "cupboards"
+        ]
+      },
+      "put": {
+        "description": "Change a warning sticker: its title, text or place among its cupboard's stickers.",
+        "operationId": "update_sticker_api_stickers__sticker_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sticker_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Sticker Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StickerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StickerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Sticker",
+        "tags": [
+          "cupboards"
         ]
       }
     },

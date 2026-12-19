@@ -4,13 +4,16 @@ import { ApiError, Refusal, type Path } from "./api";
 import { fieldPlace } from "./places";
 
 /**
- * The most devices, pieces of supply equipment and panels a site holds, and rows a panel holds:
- * the backend's `validation.MAX_DEVICES`, `MAX_NODES`, `MAX_PANELS` and `MAX_ROWS`, which its
+ * The most devices, pieces of supply equipment, cupboards and panels a site holds, warning
+ * stickers a cupboard carries and rows a panel holds: the backend's `validation.MAX_DEVICES`,
+ * `MAX_NODES`, `MAX_CUPBOARDS`, `MAX_PANELS`, `MAX_STICKERS` and `MAX_ROWS`, which its
  * test_refusals.py holds these to.
  */
 export const MAX_DEVICES = 2000;
 export const MAX_NODES = 200;
+export const MAX_CUPBOARDS = 100;
 export const MAX_PANELS = 100;
+export const MAX_STICKERS = 5;
 export const MAX_ROWS = 50;
 
 /**
@@ -55,6 +58,10 @@ const BY_CODE: Record<string, string> = {
   too_many_nodes: `A site holds at most ${MAX_NODES} pieces of supply equipment.`,
   too_many_panels: `A site holds at most ${MAX_PANELS} panels.`,
   too_many_rows: `A panel holds at most ${MAX_ROWS} rows.`,
+  too_many_cupboards: `A site holds at most ${MAX_CUPBOARDS} cupboards.`,
+  too_many_stickers: `A cupboard carries at most ${MAX_STICKERS} warning stickers.`,
+  unknown_cupboard: "That cupboard is not in this site any more.",
+  cupboard_not_empty: "A cupboard can be deleted once it holds no panel.",
   duplicate_key: "Two things in the file have the same key.",
   unknown_key: "Something in the file is fed from a key that nothing in the file has.",
   prototype_unreadable: "That is neither a fusebox export nor a data.js from the earlier single-page label maker, or it is damaged.",

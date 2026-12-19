@@ -18,6 +18,9 @@ export type SiteUpdate = Schemas["SiteUpdate"];
 export type SiteDetail = Schemas["SiteDetail"];
 export type Panel = Schemas["PanelDetail"];
 export type CupboardDetail = Schemas["CupboardDetail"];
+export type CupboardIn = Schemas["CupboardIn"];
+export type Sticker = Schemas["StickerOut"];
+export type StickerIn = Schemas["StickerIn"];
 export type Row = Schemas["RowOut"];
 export type Device = Schemas["DeviceDetail"];
 export type SupplyNode = Schemas["NodeDetail"];
@@ -190,15 +193,29 @@ export class Api extends ApiClient {
   /** Delete a sticker template; refused with `template_in_use` while a site has it as its default. */
   deleteTemplate = (id: number) => this.request<void>("DELETE", `/templates/${id}`);
 
-  // Every write to a site's panels, rows, devices and nodes carries the site's revision as read,
+  // Every write to a site's cupboards, stickers, panels, rows, devices and nodes carries the
+  // site's revision as read,
   // and is refused with `site_changed` if the site has changed since.
   createPanel = (siteId: number, body: PanelIn, revision: number) =>
     this.request<Panel>("POST", `/sites/${siteId}/panels${at(revision)}`, body);
   updatePanel = (id: number, body: PanelIn, revision: number) => this.request<Panel>("PUT", `/panels/${id}${at(revision)}`, body);
   deletePanel = (id: number, revision: number) => this.request<void>("DELETE", `/panels/${id}${at(revision)}`);
-  /** Put a site's panels in the order of `ids`, which names each of them once. */
-  orderPanels = (siteId: number, ids: number[], revision: number) =>
-    this.request<unknown>("PUT", `/sites/${siteId}/panels/order${at(revision)}`, { ids });
+  /** Put a cupboard's panels in the order of `ids`, which names each of them once. */
+  orderPanels = (cupboardId: number, ids: number[], revision: number) =>
+    this.request<unknown>("PUT", `/cupboards/${cupboardId}/panels/order${at(revision)}`, { ids });
+  createCupboard = (siteId: number, body: CupboardIn, revision: number) =>
+    this.request<CupboardDetail>("POST", `/sites/${siteId}/cupboards${at(revision)}`, body);
+  updateCupboard = (id: number, body: CupboardIn, revision: number) =>
+    this.request<unknown>("PUT", `/cupboards/${id}${at(revision)}`, body);
+  deleteCupboard = (id: number, revision: number) => this.request<void>("DELETE", `/cupboards/${id}${at(revision)}`);
+  /** Put a site's cupboards in the order of `ids`, which names each of them once. */
+  orderCupboards = (siteId: number, ids: number[], revision: number) =>
+    this.request<unknown>("PUT", `/sites/${siteId}/cupboards/order${at(revision)}`, { ids });
+  createSticker = (cupboardId: number, body: StickerIn, revision: number) =>
+    this.request<Sticker>("POST", `/cupboards/${cupboardId}/stickers${at(revision)}`, body);
+  updateSticker = (id: number, body: StickerIn, revision: number) =>
+    this.request<Sticker>("PUT", `/stickers/${id}${at(revision)}`, body);
+  deleteSticker = (id: number, revision: number) => this.request<void>("DELETE", `/stickers/${id}${at(revision)}`);
   createRow = (panelId: number, body: RowIn, revision: number) => this.request<Row>("POST", `/panels/${panelId}/rows${at(revision)}`, body);
   updateRow = (id: number, body: RowIn, revision: number) => this.request<Row>("PUT", `/rows/${id}${at(revision)}`, body);
   deleteRow = (id: number, revision: number) => this.request<void>("DELETE", `/rows/${id}${at(revision)}`);

@@ -182,9 +182,10 @@ is the way back.
    export, or a `data.js` from the author's earlier single-page label maker.
 2. **Panels and rows.** In the site, add a panel for each board (*New panel*) and set its module
    width (17.5 mm by default), then select it and add its rows (*Add a row*), one per DIN rail,
-   with the number of modules each holds. Give panels that sit in one cupboard the same
-   *Cupboard* name: their circuits and RCDs are numbered in one run, so every number in the
-   cupboard is its own, and they share a door map.
+   with the number of modules each holds. A new panel gets a cupboard of its own; to put panels
+   that sit behind one door together, select a cupboard by its name in the drawing and add the
+   panel there, or choose its *Cupboard* in the panel's inspector. A cupboard's circuits and
+   RCDs are numbered in one run, so every number in it is its own, and it has one door map.
 3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
    the device there: its kind, width in modules, poles, rating, phase and name. The inspector
    beside the drawing edits whatever is selected, and the circuit table edits every device at
@@ -198,8 +199,9 @@ is the way back.
    sticker sheet, and set the printer nudge if the outlines are off.
 6. **Stickers.** Choose *Stickers*, the sticker template and the rows to print, and print on the
    sticker sheets the same way. Each piece is captioned with where it goes. A cupboard with a
-   power source behind it also gets one warning sticker, which prints the isolation instructions
-   you write in the print view.
+   power source behind it needs a warning sticker: the print view says so, and there you add
+   its stickers, one for each language you want, each with a title and a text of your own, and
+   tick which to print.
 7. **The door map and the wiring diagram.** *Door map* on the site's page prints a cupboard's
    panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
    choose the cupboard there, or print every cupboard's, each on its own page. *Wiring diagram*

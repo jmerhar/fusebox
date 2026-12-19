@@ -75,29 +75,17 @@ class TestSites:
             body = {"name": "x", "phase_names": names}
             await refused(client.post("/api/sites", json=body), 422, "bad_phase_names")
 
-    async def test_isolation_instructions_and_the_printer_nudge(self, client, user) -> None:
+    async def test_the_printer_nudge(self, client, user) -> None:
         site = await Builder.new(client)
         made = await site.get()
-        assert (made["isolation_instructions"], made["nudge_x_mm"], made["nudge_y_mm"]) == (
-            "",
-            0,
-            0,
-        )
+        assert (made["nudge_x_mm"], made["nudge_y_mm"]) == (0, 0)
 
-        steps = "  Switch off the backup unit, then the main switch.\n"
-        changed = await ok(
-            site.put(name="Test house", isolation_instructions=steps, nudge_x_mm=-1.5, nudge_y_mm=2)
-        )
-        assert changed["isolation_instructions"] == steps.strip()
+        changed = await ok(site.put(name="Test house", nudge_x_mm=-1.5, nudge_y_mm=2))
         assert (changed["nudge_x_mm"], changed["nudge_y_mm"]) == (-1.5, 2)
         await site.undo()
-        assert (await site.get())["isolation_instructions"] == ""
+        assert (await site.get())["nudge_x_mm"] == 0
 
-        for wrong in (
-            {"nudge_x_mm": 20.5},
-            {"nudge_y_mm": -20.5},
-            {"isolation_instructions": "x" * 4001},
-        ):
+        for wrong in ({"nudge_x_mm": 20.5}, {"nudge_y_mm": -20.5}):
             assert (await site.put(name="Test house", **wrong)).status_code == 422, wrong
         for nudge in ({"nudge_x_mm": 20}, {"nudge_y_mm": -20}):
             await ok(site.put(name="Test house", **nudge))
@@ -183,7 +171,9 @@ class TestRevision:
         self, app, client, user
     ) -> None:
         site = await Builder.new(client)
-        hall, loft = await site.panel("Hall"), await site.panel("Loft")
+        hall, loft = await site.panel("Hall", "Main"), await site.panel("Loft", "Main")
+        cupboard = site.cupboards["Main"]
+        sticker = await site.sticker(cupboard["id"], title="Warning")
         row = await site.row(hall["id"])
         device = await site.device(row["id"], 0)
         node = await site.node("grid")
@@ -191,14 +181,25 @@ class TestRevision:
         await site.row(loft["id"])
         before, history = await site.get(), await site.changes()
         sites, panel = f"/api/sites/{site.site_id}", f"/api/panels/{hall['id']}"
+        main, label = f"/api/cupboards/{cupboard['id']}", f"/api/stickers/{sticker['id']}"
+        cupboards, stickers = {"ids": [cupboard["id"]]}, {"ids": [sticker["id"]]}
         breaker = {"row_id": row["id"], "position": 4, "kind": "breaker"}
         panels, rows = {"ids": [loft["id"], hall["id"]]}, {"ids": [row["id"]]}
         mains = {"kind": "grid", "name": "Mains"}
         writes = [
+            ("POST", "/api/sites/{site_id}/cupboards", f"{sites}/cupboards", {"name": "Shed"}),
+            ("PUT", "/api/sites/{site_id}/cupboards/order", f"{sites}/cupboards/order", cupboards),
+            ("PUT", "/api/cupboards/{cupboard_id}", main, {"name": "Meter cupboard"}),
+            ("DELETE", "/api/cupboards/{cupboard_id}", main, None),
+            ("POST", "/api/cupboards/{cupboard_id}/stickers", f"{main}/stickers", {"title": "W"}),
+            ("PUT", "/api/cupboards/{cupboard_id}/stickers/order", f"{main}/stickers/order",
+             stickers),
+            ("PUT", "/api/stickers/{sticker_id}", label, {"title": "Waarschuwing"}),
+            ("DELETE", "/api/stickers/{sticker_id}", label, None),
             ("POST", "/api/sites/{site_id}/panels", f"{sites}/panels", {"name": "Shed"}),
             ("PUT", "/api/panels/{panel_id}", panel, {"name": "Hallway"}),
             ("DELETE", "/api/panels/{panel_id}", panel, None),
-            ("PUT", "/api/sites/{site_id}/panels/order", f"{sites}/panels/order", panels),
+            ("PUT", "/api/cupboards/{cupboard_id}/panels/order", f"{main}/panels/order", panels),
             ("POST", "/api/panels/{panel_id}/rows", f"{panel}/rows", {"modules": 4}),
             ("PUT", "/api/rows/{row_id}", f"/api/rows/{row['id']}", {"modules": 14}),
             ("DELETE", "/api/rows/{row_id}", f"/api/rows/{row['id']}", None),
@@ -218,8 +219,10 @@ class TestRevision:
         assert (await site.get(), await site.changes()) == (before, history)
 
         # Every write to a site's records is among them: every one under a site, undo included,
-        # and every write to a panel, row, device or node.
-        records = re.compile(r"^/api/(sites/\{site_id\}/|panels/|rows/|devices/|nodes/)")
+        # and every write to a cupboard, sticker, panel, row, device or node.
+        records = re.compile(
+            r"^/api/(sites/\{site_id\}/|cupboards/|stickers/|panels/|rows/|devices/|nodes/)"
+        )
         routes = {
             (m, path) for m, path in route_templates(app) if m != "GET" and records.match(path)
         }
@@ -261,13 +264,14 @@ class TestHistory:
             ("panel", "delete"),
             ("panel", "update"),
             ("panel", "create"),
+            ("cupboard", "create"),
             ("site", "create"),
         ]
         assert {c["user_name"] for c in changes} == {"Ana"}
         update = changes[1]
         assert (update["before"]["name"], update["after"]["name"]) == ("Hall", "Hallway")
         assert changes[0]["after"] is None and changes[2]["before"] is None
-        assert "created_at" not in changes[3]["after"]
+        assert "created_at" not in changes[-1]["after"]
 
     async def test_a_change_that_changes_nothing_is_not_recorded(self, client, user) -> None:
         site = await Builder.new(client)
@@ -277,13 +281,14 @@ class TestHistory:
             client.put(f"/api/panels/{panel['id']}", json={"name": "Hall"}, params=await site.at())
         )
 
-        assert len(await site.changes()) == 2
+        # The site, the panel's cupboard and the panel.
+        assert len(await site.changes()) == 3
         assert (await ok(client.get("/api/sites")))[0]["updated_at"] == changed
 
     async def test_changes_come_a_page_at_a_time(self, client, user) -> None:
         site = await Builder.new(client)
         for name in "ABCDE":
-            await site.panel(name)
+            await site.panel(name, "Main")
         url = f"/api/sites/{site.site_id}/changes"
 
         first = await ok(client.get(url, params={"limit": 2}))
@@ -291,7 +296,7 @@ class TestHistory:
         rest = await ok(client.get(url, params={"before": second[-1]["id"]}))
 
         names = [c["after"]["name"] for c in first + second + rest]
-        assert names == ["E", "D", "C", "B", "A", "Test house"]
+        assert names == ["E", "D", "C", "B", "A", "Main", "Test house"]
         await refused(client.get("/api/sites/99/changes"), 404, "not_found")
 
     async def test_a_deleted_user_leaves_their_changes_unattributed(self, client, user, app):
@@ -332,7 +337,7 @@ class TestUndo:
         await site.undo()
         assert (await site.get())["devices"] == []
         changes = await site.changes()
-        assert [c["undone"] for c in changes] == [True, True, True, False, False, False]
+        assert [c["undone"] for c in changes] == [True, True, True, False, False, False, False]
 
     async def test_stops_at_the_sites_creation(self, client, user) -> None:
         site = await Builder.new(client)
@@ -413,8 +418,8 @@ async def test_names_are_counted_without_the_spaces_around_them(client, user) ->
     site = await Builder.new(client)
     panel = await site.panel(" " + "p" * 100 + " ")
     assert panel["name"] == "p" * 100
-    response = await site.put(name="Test house", isolation_instructions=" " + "i" * 4000 + " ")
-    assert response.status_code == 200, response.text
+    sticker = await site.sticker(panel["cupboard_id"], title=" " + "t" * 100 + " ")
+    assert sticker["title"] == "t" * 100
     for blank in ("", "   "):
         assert (await client.post("/api/sites", json={"name": blank})).status_code == 422
 

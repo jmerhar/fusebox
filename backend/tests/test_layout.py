@@ -56,9 +56,9 @@ DEVICE_FIELDS = (
 
 class TestPanelsAndRows:
     async def test_panels_and_rows_are_made_in_order_and_changed(self, client, site) -> None:
-        hall = await site.panel("Hall")
-        loft = await site.panel("Loft", module_width_mm=18, numbering="module")
-        first = await site.panel("First", position=0)
+        hall = await site.panel("Hall", cupboard="Main")
+        loft = await site.panel("Loft", cupboard="Main", module_width_mm=18, numbering="module")
+        first = await site.panel("First", cupboard="Main", position=0)
         assert (hall["position"], loft["position"], first["position"]) == (0, 1, 0)
         assert (hall["module_width_mm"], hall["numbering"], hall["rows"]) == (
             17.5,
@@ -107,13 +107,16 @@ class TestPanelsAndRows:
         assert same["position"] == 1
 
     async def test_a_panels_cupboard_numbers_its_panels_as_one(self, client, site) -> None:
-        left = await site.panel("Left", cupboard="  Meter cupboard ")
+        left = await site.panel("Left", cupboard="Meter cupboard")
         right = await site.panel("Right", cupboard="Meter cupboard")
-        shed = await site.panel("Shed", cupboard="   ")
-        assert [panel["cupboard"] for panel in (left, right, shed)] == [
-            "Meter cupboard",
-            "Meter cupboard",
-            "",
+        shed = await site.panel("Shed")
+        meter = site.cupboards["Meter cupboard"]
+        assert (left["cupboard_id"], right["cupboard_id"]) == (meter["id"], meter["id"])
+        assert (left["position"], right["position"], shed["position"]) == (0, 1, 0)
+        whole = await site.get()
+        assert [(c["name"], c["panel_ids"]) for c in whole["cupboards"]] == [
+            ("Meter cupboard", [left["id"], right["id"]]),
+            ("Shed", [shed["id"]]),
         ]
         made = {}
         for panel in (left, right, shed):
@@ -128,21 +131,23 @@ class TestPanelsAndRows:
             "RCD 1", "1", "RCD 2", "2", "RCD 1", "1",
         ]  # fmt: skip
 
-        # Leaving the cupboard makes the panel number on its own.
+        # Moved to another cupboard, the panel goes last there and numbers with it.
         url = f"/api/panels/{right['id']}"
-        alone = await ok(client.put(url, json={"name": "Right"}, params=await site.at()))
-        assert alone["cupboard"] == ""
+        body = {"name": "Right", "cupboard_id": shed["cupboard_id"]}
+        moved = await ok(client.put(url, json=body, params=await site.at()))
+        assert (moved["cupboard_id"], moved["position"]) == (shed["cupboard_id"], 1)
         whole = await site.get()
         numbers = {device["id"]: device["number"] for device in whole["devices"]}
-        assert [numbers[d["id"]] for d in made["Right"]] == ["RCD 1", "1"]
+        assert [numbers[d["id"]] for d in made["Right"]] == ["RCD 2", "2"]
+        # The meter cupboard keeps its left panel, and stays when a move empties it.
+        assert [(c["name"], c["panel_ids"]) for c in whole["cupboards"]] == [
+            ("Meter cupboard", [left["id"]]),
+            ("Shed", [shed["id"], right["id"]]),
+        ]
 
-        too_long = {"name": "Right", "cupboard": "x" * 101}
-        response = await client.put(url, json=too_long, params=await site.at())
-        assert response.status_code == 422
-        trimmed = {"name": "Right", "cupboard": f"  {'x' * 100}  "}
-        assert (await ok(client.put(url, json=trimmed, params=await site.at())))[
-            "cupboard"
-        ] == "x" * 100
+        unknown = {"name": "Right", "cupboard_id": 999}
+        response = await client.put(url, json=unknown, params=await site.at())
+        assert (response.status_code, response.json()["detail"]) == (422, "unknown_cupboard")
 
     async def test_a_panel_or_row_that_is_not_there(self, client, site) -> None:
         await refused(
@@ -178,7 +183,7 @@ class TestPanelsAndRows:
     async def test_deleting_a_panel_takes_its_rows_and_devices_and_cuts_their_feeds(
         self, client, site
     ) -> None:
-        hall, loft = await site.panel("Hall"), await site.panel("Loft")
+        hall, loft = await site.panel("Hall", "Main"), await site.panel("Loft", "Main")
         hall_row = await site.row(hall["id"])
         loft_row = await site.row(loft["id"])
         main = await site.device(hall_row["id"], 0, "isolator", span=2)
@@ -245,11 +250,12 @@ class TestPanelsAndRows:
 
 
 class TestPositions:
-    """A site's panels, and a panel's rows, are numbered 0, 1, 2… in order through every write
-    and every undo, so no two share a position."""
+    """A cupboard's panels, and a panel's rows, are numbered 0, 1, 2… in order through every
+    write and every undo, so no two share a position."""
 
     async def test_a_position_inserts_there_and_moves_the_rest_along(self, client, site) -> None:
-        a, b, c = [await site.panel(name) for name in "ABC"]
+        a, b, c = [await site.panel(name, "Main") for name in "ABC"]
+        main = site.cupboards["Main"]["id"]
 
         async def write(request) -> list[tuple[str, int]]:
             """Make the write as one change, and answer the panels and their positions."""
@@ -260,7 +266,8 @@ class TestPositions:
             return [(panel["name"], panel["position"]) for panel in whole["panels"]]
 
         url = f"/api/sites/{site.site_id}/panels"
-        made = client.post(url, json={"name": "D", "position": 1}, params=await site.at())
+        body = {"name": "D", "cupboard_id": main, "position": 1}
+        made = client.post(url, json=body, params=await site.at())
         assert await write(made) == [("A", 0), ("D", 1), ("B", 2), ("C", 3)]
         moved = client.put(
             f"/api/panels/{c['id']}", json={"name": "C", "position": 0}, params=await site.at()
@@ -286,10 +293,11 @@ class TestPositions:
         self, client, site, entity: str, seed: int
     ) -> None:
         rng = random.Random(seed)
-        holder = (await site.panel("Holder"))["id"]
+        holder = (await site.panel("Holder", "Main"))["id"]
+        main = site.cupboards["Main"]["id"]
         expected: list[int] = [holder] if entity == "panel" else []
         earlier: list[list[int]] = []
-        body = {"name": "P"} if entity == "panel" else {"modules": 12}
+        body = {"name": "P", "cupboard_id": main} if entity == "panel" else {"modules": 12}
         made = (
             f"/api/sites/{site.site_id}/panels"
             if entity == "panel"
@@ -338,9 +346,9 @@ class TestPositions:
 
 class TestOrder:
     async def test_panels_are_put_in_a_new_order_as_one_change(self, client, site) -> None:
-        a, b, c = [await site.panel(name) for name in ("A", "B", "C")]
+        a, b, c = [await site.panel(name, "Main") for name in ("A", "B", "C")]
         revision = (await site.get())["revision"]
-        url = f"/api/sites/{site.site_id}/panels/order"
+        url = f"/api/cupboards/{site.cupboards['Main']['id']}/panels/order"
         ordered = await ok(
             client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}, params=await site.at())
         )
@@ -371,19 +379,19 @@ class TestOrder:
         assert [r["id"] for r in rows] == [top["id"], middle["id"], bottom["id"]]
 
     async def test_the_same_order_records_nothing(self, client, site) -> None:
-        a, b = await site.panel("A"), await site.panel("B")
+        a, b = await site.panel("A", "Main"), await site.panel("B", "Main")
         revision = (await site.get())["revision"]
-        url = f"/api/sites/{site.site_id}/panels/order"
+        url = f"/api/cupboards/{site.cupboards['Main']['id']}/panels/order"
         await ok(client.put(url, json={"ids": [a["id"], b["id"]]}, params=await site.at()))
         assert (await site.get())["revision"] == revision
 
     async def test_an_order_must_name_each_one_once(self, client, site) -> None:
-        a, b = await site.panel("A"), await site.panel("B")
+        a, b = await site.panel("A", "Main"), await site.panel("B", "Main")
         other = await Builder.new(client, "Other")
         stranger = await other.panel("Elsewhere")
         top = await site.row(a["id"])
         elsewhere = await site.row(b["id"])
-        panels = f"/api/sites/{site.site_id}/panels/order"
+        panels = f"/api/cupboards/{site.cupboards['Main']['id']}/panels/order"
         rows = f"/api/panels/{a['id']}/rows/order"
         for ids in ([a["id"]], [a["id"], b["id"], a["id"]], [a["id"], b["id"], stranger["id"]], []):
             await refused(
@@ -405,7 +413,7 @@ class TestOrder:
             "bad_order",
         )
         await refused(
-            client.put("/api/sites/99/panels/order", json={"ids": []}, params=ANY_REVISION),
+            client.put("/api/cupboards/99/panels/order", json={"ids": []}, params=ANY_REVISION),
             404,
             "not_found",
         )
@@ -844,7 +852,8 @@ async def test_the_site_answers_with_each_cupboards_warning(site) -> None:
 
     whole = await site.get()
 
-    assert whole["cupboards"] == [
+    keys = ("name", "panel_ids", "needs_warning", "warning_sources", "backup_sourced")
+    assert [{key: cupboard[key] for key in keys} for cupboard in whole["cupboards"]] == [
         {
             "name": "Meter cupboard",
             "panel_ids": [meter_a["id"], meter_b["id"]],
@@ -853,7 +862,7 @@ async def test_the_site_answers_with_each_cupboards_warning(site) -> None:
             "backup_sourced": True,
         },
         {
-            "name": "",
+            "name": "Studio",
             "panel_ids": [studio["id"]],
             "needs_warning": False,
             "warning_sources": [],
@@ -867,6 +876,7 @@ async def test_numbers_and_switches_given_as_text_are_refused(client, site) -> N
     row = await site.row(panel["id"])
     device = await site.device(row["id"], 0)
     sites, rows, devices = f"/api/sites/{site.site_id}", f"/api/rows/{row['id']}", "/api/devices"
+    cupboard = f"/api/cupboards/{panel['cupboard_id']}"
     placed = {"row_id": row["id"], "kind": "breaker", "position": 1}
     supplied = placed | {"supply_device_id": str(device["id"])}
     template = {"name": "T", "page_width_mm": 100, "page_height_mm": 100}
@@ -881,7 +891,7 @@ async def test_numbers_and_switches_given_as_text_are_refused(client, site) -> N
         ("POST", f"{sites}/devices", placed | {"position": "1"}, ["position"]),
         ("PUT", f"{devices}/{device['id']}", placed | {"spd_signalling": 0}, ["spd_signalling"]),
         ("PUT", f"{devices}/{device['id']}", supplied, ["supply_device_id"]),
-        ("PUT", f"{sites}/panels/order", {"ids": [str(panel["id"])]}, ["ids", 0]),
+        ("PUT", f"{cupboard}/panels/order", {"ids": [str(panel["id"])]}, ["ids", 0]),
         ("PUT", sites, {"name": "S", "revision": "3"}, ["revision"]),
         ("PUT", sites, {"name": "S", "show_phase": "no", "revision": 3}, ["show_phase"]),
         ("POST", "/api/templates", template, ["columns"]),
@@ -973,7 +983,8 @@ async def test_an_empty_phase_map_or_snapshot_is_stored_as_null(client, site, ap
     async with app.state.services.sessionmaker() as db:
         unmapped = select(func.count()).where(Device.supply_phase_map.is_(None))
         assert await db.scalar(unmapped) == 1
-        assert await db.scalar(select(func.count()).where(Change.before.is_(None))) == 4
+        # The site, the panel's cupboard, the panel, its row and the device.
+        assert await db.scalar(select(func.count()).where(Change.before.is_(None))) == 5
 
 
 async def test_a_site_holds_as_many_panels_and_a_panel_as_many_rows_as_they_can(
@@ -996,8 +1007,10 @@ async def test_a_site_holds_as_many_panels_and_a_panel_as_many_rows_as_they_can(
 async def test_a_site_at_every_limit_exports(client, user) -> None:
     panels = [{"name": f"P{p}"} for p in range(validation.MAX_PANELS)]
     panels[0]["rows"] = [{"modules": 1}] * validation.MAX_ROWS
-    document = {"format": "fusebox-site", "version": 1, "site": {"name": "Big"}, "panels": panels}
+    cupboards = [{"name": "C", "panels": panels}]
+    document = {"format": "fusebox-site", "version": 2, "site": {"name": "Big"}}
+    document["cupboards"] = cupboards
     imported = await ok(client.post("/api/sites/import", json=document), 201)
     exported = await ok(client.get(f"/api/sites/{imported['site']['id']}/export"))
-    assert len(exported["panels"]) == validation.MAX_PANELS
-    assert len(exported["panels"][0]["rows"]) == validation.MAX_ROWS
+    assert len(exported["cupboards"][0]["panels"]) == validation.MAX_PANELS
+    assert len(exported["cupboards"][0]["panels"][0]["rows"]) == validation.MAX_ROWS

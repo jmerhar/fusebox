@@ -4,7 +4,7 @@
   import { saveFile } from "../lib/download";
   import { errorMessage } from "../lib/errors";
   import { moment } from "../lib/format";
-  import { LIMITS } from "../lib/limits";
+  import { DOCUMENT_VERSION, LIMITS } from "../lib/limits";
   import { documentPlace, prototypePlace } from "../lib/places";
   import { ChangeRunner } from "../lib/runner.svelte";
   import { settings } from "../lib/settings";
@@ -167,7 +167,7 @@
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { prototype: text };
     const { format, version } = parsed as { format?: unknown; version?: unknown };
     if (format !== "fusebox-site") return { refused: errorMessage(new ApiError(422, "prototype_unreadable")) };
-    if (typeof version === "number" && version > 1) {
+    if (typeof version === "number" && version > DOCUMENT_VERSION) {
       return { refused: "It was made by a newer version of fusebox; update this one to import it." };
     }
     return { document: parsed as SiteDocument };

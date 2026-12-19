@@ -15,16 +15,18 @@ from fusebox.api.app import MAX_BODY_BYTES, BodyLimit, HeadAsGet, HostCheck, cre
 from fusebox.api.document import FORMAT, MAX_IMPORT_BYTES, VERSION, PrototypeIn
 from fusebox.api.prototype import max_length
 from fusebox.api.schemas import (
+    CupboardFields,
     DeviceFields,
     NodeFields,
     PanelFields,
     PhaseName,
     SiteFields,
+    StickerFields,
     TemplateIn,
 )
 from fusebox.auth import SESSION_COOKIE, WRITE_HEADER_VALUE
 from fusebox.config import Settings
-from fusebox.validation import MAX_DEVICES, MAX_NODES, MAX_PANELS
+from fusebox.validation import MAX_DEVICES, MAX_NODES, MAX_PANELS, MAX_STICKERS
 
 BASE_URL = "http://fusebox.test"
 JSON = {"content-type": "application/json"}
@@ -105,13 +107,13 @@ class TestBodiesThatFailValidation:
         response = await self.post(
             client,
             "/api/sites/import",
-            '{"format": "fusebox-site", "version": 1, "site": {"name": "S"}, '
-            '"panels": [{"name": "P", "module_width_mm": Infinity}]}',
+            '{"format": "fusebox-site", "version": 2, "site": {"name": "S"}, "cupboards": '
+            '[{"name": "C", "panels": [{"name": "P", "module_width_mm": Infinity}]}]}',
         )
         assert response.status_code == 422
         [error] = response.json()["detail"]
         assert (error["loc"], set(error)) == (
-            ["body", "panels", 0, "module_width_mm"],
+            ["body", "cupboards", 0, "panels", 0, "module_width_mm"],
             {"type", "loc", "msg"},
         )
 
@@ -131,7 +133,7 @@ class TestBodiesThatFailValidation:
         response = await self.post(
             client,
             "/api/sites/import",
-            f'{{"format": "fusebox-site", "version": 1, "site": {{"name": "S"}}, "x": {deep}}}',
+            f'{{"format": "fusebox-site", "version": 2, "site": {{"name": "S"}}, "x": {deep}}}',
         )
         assert response.status_code == 422
         assert [error["loc"] for error in response.json()["detail"]] == [["body", "x"]]
@@ -176,7 +178,7 @@ class TestBodyLimits:
         # Past the routes' common limit, within the import's.
         node = {"kind": "switch", "name": "😀" * 200, "details": "😀" * 2000}
         nodes = [{"key": f"n{index}", **node} for index in range(200)]
-        document = {"format": "fusebox-site", "version": 1, "site": {"name": "S"}, "nodes": nodes}
+        document = {"format": "fusebox-site", "version": 2, "site": {"name": "S"}, "nodes": nodes}
         body = json.dumps(document, ensure_ascii=False).encode()
         assert MAX_BODY_BYTES < len(body) < MAX_IMPORT_BYTES
         response = await client.post("/api/sites/import", content=body, headers=JSON)
@@ -252,6 +254,9 @@ def largest_document(character: str) -> dict:
             **{field: text(DeviceFields, field) for field in strings},
         }
 
+    stickers = [
+        {"title": text(StickerFields, "title"), "text": text(StickerFields, "text")}
+    ] * MAX_STICKERS
     per_row = MAX_DEVICES // MAX_PANELS
     panels = [
         {
@@ -275,10 +280,16 @@ def largest_document(character: str) -> dict:
     site = {
         "name": text(SiteFields, "name"),
         "phase_names": [character * PhaseName.__metadata__[0].max_length] * 3,
-        "isolation_instructions": text(SiteFields, "isolation_instructions"),
         "default_template": {**L7168, "name": text(TemplateIn, "name")},
     }
-    return {"format": FORMAT, "version": VERSION, "site": site, "panels": panels, "nodes": nodes}
+    # Each panel a cupboard of its own, each carrying as many stickers as a cupboard can.
+    cupboards = [
+        {"name": text(CupboardFields, "name"), "stickers": stickers, "panels": [panel]}
+        for panel in panels
+    ]
+    return {
+        "format": FORMAT, "version": VERSION, "site": site, "cupboards": cupboards, "nodes": nodes
+    }  # fmt: skip
 
 
 def test_the_largest_import_fits_its_limit() -> None:

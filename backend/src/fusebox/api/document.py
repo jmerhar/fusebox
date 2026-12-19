@@ -1,11 +1,11 @@
 """The format a whole site is exported in and imported from.
 
-A document holds no database ids: panels hold their rows and rows their devices, in order, so a
-place in a list is a position, and a supply link names the device or node it is fed from by a
-``key`` local to the document. Each record carries the same fields, with the same limits, as the
-API takes when it is made one at a time, so a document is valid exactly when building the site
-through the API would be. The site's sticker template, shared between sites and numbered apart
-on each server, travels by its name and dimensions.
+A document holds no database ids: cupboards hold their warning stickers and panels, panels their
+rows and rows their devices, in order, so a place in a list is a position, and a supply link names
+the device or node it is fed from by a ``key`` local to the document. Each record carries the same
+fields, with the same limits, as the API takes when it is made one at a time, so a document is valid
+exactly when building the site through the API would be. The site's sticker template, shared between
+sites and numbered apart on each server, travels by its name and dimensions.
 """
 
 from typing import Annotated, Literal
@@ -19,8 +19,9 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from ..validation import MAX_PANELS, MAX_ROWS
+from ..validation import MAX_CUPBOARDS, MAX_PANELS, MAX_ROWS, MAX_STICKERS
 from .schemas import (
+    CupboardFields,
     DeviceFields,
     In,
     NodeFields,
@@ -28,12 +29,13 @@ from .schemas import (
     RowFields,
     SiteFields,
     SiteOut,
+    StickerFields,
     TemplateIn,
 )
 
 #: What a document says it is, and the version of its format.
 FORMAT = "fusebox-site"
-VERSION = 1
+VERSION = 2
 #: The largest body an import takes, in bytes: a document at every limit with each text field
 #: full of four-byte characters, the most any character takes in UTF-8, and the prototype's
 #: largest file, fit with room to spare.
@@ -73,6 +75,13 @@ class PanelDocument(PanelFields):
     rows: list[RowDocument] = Field(default_factory=list, max_length=MAX_ROWS)
 
 
+class CupboardDocument(CupboardFields):
+    """A cupboard, with its warning stickers and its panels, in order."""
+
+    stickers: list[StickerFields] = Field(default_factory=list, max_length=MAX_STICKERS)
+    panels: list[PanelDocument] = Field(default_factory=list, max_length=MAX_PANELS)
+
+
 class NodeDocument(Supplied, NodeFields, Keyed):
     """Supply equipment outside the panels."""
 
@@ -93,9 +102,10 @@ class SiteDocument(In):
     """A whole site, as exported and imported."""
 
     format: Literal["fusebox-site"]
-    version: Literal[1]
+    version: Literal[2]
     site: SiteSettingsDocument
-    panels: list[PanelDocument] = Field(default_factory=list, max_length=MAX_PANELS)
+    #: Holding at most ``validation.MAX_PANELS`` panels in all, which the import checks.
+    cupboards: list[CupboardDocument] = Field(default_factory=list, max_length=MAX_CUPBOARDS)
     #: As many as a site holds (``validation.MAX_NODES``), which the import checks.
     nodes: list[NodeDocument] = Field(default_factory=list)
 

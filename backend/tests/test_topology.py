@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from fusebox.api.views import cupboard_detail, derived, panel_derived
+from fusebox.api.views import derived, panel_derived
 from fusebox.diagram import layout
 from fusebox.topology import PALETTE, RCBO_COLOUR, Topology
 
@@ -23,9 +23,8 @@ class P:
     """A panel."""
 
     id: int
-    position: int
     numbering: str = "sequential"
-    cupboard: str = ""
+    cupboard_id: int = 0
 
 
 @dataclass
@@ -79,10 +78,21 @@ class Installation:
     devices: list[D] = field(default_factory=list)
     nodes: list[N] = field(default_factory=list)
 
+    cupboards: dict[str, int] = field(default_factory=dict)
+
     def panel(self, numbering: str = "sequential", cupboard: str = "") -> int:
-        """Add a panel after the others."""
-        self.panels.append(P(len(self.panels) + 1, len(self.panels), numbering, cupboard))
-        return self.panels[-1].id
+        """Add a panel after the others, in the cupboard of that name, which is made the first
+        time it is named; without a name, in a cupboard of its own."""
+        ident = len(self.panels) + 1
+        key = cupboard or f"panel {ident}"
+        cupboard_id = self.cupboards.setdefault(key, len(self.cupboards) + 1)
+        self.panels.append(P(ident, numbering, cupboard_id))
+        return ident
+
+    def ordered_panels(self) -> list[P]:
+        """The panels as the site orders them: cupboard by cupboard, in the order cupboards were
+        made, and in the order they were added within each."""
+        return sorted(self.panels, key=lambda panel: panel.cupboard_id)
 
     def row(self, panel_id: int, modules: int = 12) -> int:
         """Add a row under the panel's others."""
@@ -102,7 +112,9 @@ class Installation:
 
     def topology(self) -> Topology:
         """The derived values of the site as built so far."""
-        return Topology(self.phase_names, self.panels, self.rows, self.devices, self.nodes)
+        return Topology(
+            self.phase_names, self.ordered_panels(), self.rows, self.devices, self.nodes
+        )
 
 
 def dev(ident: int) -> tuple[str, int]:
@@ -778,7 +790,8 @@ class TestColours:
     def test_the_palette_goes_by_rail_order_not_by_id(self) -> None:
         s = Installation()
         back, front = s.panel(), s.panel()
-        s.panels[0].position, s.panels[1].position = 1, 0
+        # The front panel's cupboard comes first in the site's order.
+        s.panels[0].cupboard_id, s.panels[1].cupboard_id = 2, 1
         upper, lower = s.row(back), s.row(back)
         # Made in the reverse of their rail order: the front panel's, then the back panel's
         # upper row left to right, then its lower row.
@@ -923,7 +936,7 @@ class TestCupboards:
         inverter = s.node("inverter", supply_device_id=pv)
         t = s.topology()
 
-        assert t.cupboards() == [[first, second], [studio]]
+        assert list(t.cupboard_panels().values()) == [[first, second], [studio]]
         assert [t.warning_sources(p) for p in (first, second)] == [[inverter], [battery]]
         # The sticker belongs to the cupboard: one, naming both, in the site's order of nodes.
         assert t.cupboard_warning_sources([first, second]) == [battery, inverter]
@@ -982,7 +995,7 @@ class TestScale:
 
         t = Topology(
             s.phase_names,
-            watched(s.panels),
+            watched(s.ordered_panels()),
             watched(s.rows),
             watched(s.devices),
             watched(s.nodes),
@@ -993,8 +1006,10 @@ class TestScale:
             derived(t, node(item.id))
         for panel in s.panels:
             panel_derived(t, panel.id)
-        for cupboard in t.cupboards():
-            cupboard_detail(t, cupboard)
+        for panel_ids in t.cupboard_panels().values():
+            t.cupboard_needs_warning(panel_ids)
+            t.cupboard_warning_sources(panel_ids)
+            t.cupboard_backup_sourced(panel_ids)
         layout(t)
         return count[0] / (len(s.devices) + len(s.nodes))
 

@@ -1,28 +1,22 @@
 /**
- * The words of the second-power-source warning, for each cupboard the API says needs one. The
- * warning belongs to the cupboard, beside its main switch or on its door, so a cupboard of several
- * panels has one, naming every source on any of its panels' paths, from the cupboard's derived
- * values in the site's `cupboards`. Isolation instructions are the owner's, printed as written;
- * nothing here makes up a procedure.
+ * The second-power-source warning stickers. Each cupboard carries its own stickers, one for each
+ * text its owner writes (one per language, say), titled and worded as written; nothing here makes
+ * up a procedure. Whether a cupboard needs a warning at all is the API's (`needs_warning` on the
+ * site's `cupboards`): a cupboard that needs one and has no sticker yet is said to be missing it.
  */
 
-import type { CupboardDetail, SiteDetail, SupplyNode } from "../api";
+import type { SiteDetail, Sticker, SupplyNode } from "../api";
 import { sentenceList } from "../format";
 import { type Cupboard, cupboards } from "../labels";
 import { NODE_KINDS } from "../words";
 
-/** One cupboard's warning. */
+/** One warning sticker to print: a cupboard's sticker, as its owner wrote it. */
 export interface Warning {
   cupboard: Cupboard;
-  /** "Second power source: battery and solar panels". */
-  title: string;
-  /** What that means for the cupboard, as a fact. */
-  body: string;
-  /** The site's isolation instructions, or "" when none are written. */
-  instructions: string;
+  sticker: Sticker;
 }
 
-/** A source as a warning names it: its own name, else what kind of source it is. */
+/** A source as the print view names it: its own name, else what kind of source it is. */
 const nameOf = (node: SupplyNode) => node.name.trim() || NODE_KINDS[node.kind].toLowerCase();
 
 /** The sources with these ids, named, in the order given; the same name is said once. */
@@ -34,38 +28,22 @@ export function sourceNames(site: SiteDetail, ids: number[]): string {
   return sentenceList([...new Set(names)]);
 }
 
-/** What a warning calls a cupboard: "cupboard" for a named one, "panel" for a panel of its own. */
-export const placeWord = (cupboard: Cupboard): string => (cupboard.panels[0]!.cupboard ? "cupboard" : "panel");
+/** The title a new sticker starts with, for its owner to change. */
+export const DEFAULT_TITLE = "Second power source";
 
-/** The values the API derives for a cupboard: its entry in the site's cupboards, found by its first panel. */
-export function cupboardDetail(site: SiteDetail, cupboard: Cupboard): CupboardDetail | undefined {
-  const first = cupboard.panels[0]!.id;
-  return site.cupboards.find((each) => each.panel_ids.includes(first));
+/** The text a new sticker of `cupboard` starts with, for its owner to change: what its warning means for it. */
+export function defaultText(cupboard: Cupboard): string {
+  return cupboard.detail.backup_sourced
+    ? "Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live."
+    : "This cupboard can be live from a second power source with its supply switched off.";
 }
 
-/** What a cupboard's warning means for it, as a fact. */
-export function warningBody(cupboard: Cupboard, detail: CupboardDetail): string {
-  const place = placeWord(cupboard);
-  const sources = detail.warning_sources.length > 1 ? "them" : "it";
-  return detail.backup_sourced
-    ? `Switching off the grid supply does not make this ${place} dead: the backup unit keeps it live.`
-    : `This ${place} can be live from ${sources} with its supply switched off.`;
-}
-
-/** The warning of a cupboard, or undefined when it needs none. */
-export function warningFor(site: SiteDetail, cupboard: Cupboard): Warning | undefined {
-  const detail = cupboardDetail(site, cupboard);
-  if (!detail?.needs_warning) return undefined;
-  const plural = detail.warning_sources.length > 1 ? "sources" : "source";
-  return {
-    cupboard,
-    title: `Second power ${plural}: ${sourceNames(site, detail.warning_sources)}`,
-    body: warningBody(cupboard, detail),
-    instructions: site.isolation_instructions,
-  };
-}
-
-/** The warning of every cupboard that needs one, in the order of the cupboards' first panels. */
+/** Every cupboard's warning stickers, cupboard by cupboard and in order within each. */
 export function warnings(site: SiteDetail): Warning[] {
-  return cupboards(site).flatMap((cupboard) => warningFor(site, cupboard) ?? []);
+  return cupboards(site).flatMap((cupboard) => cupboard.detail.stickers.map((sticker) => ({ cupboard, sticker })));
+}
+
+/** The cupboards that need a warning and have no sticker for it yet. */
+export function missing(site: SiteDetail): Cupboard[] {
+  return cupboards(site).filter((cupboard) => cupboard.detail.needs_warning && cupboard.detail.stickers.length === 0);
 }

@@ -17,7 +17,17 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..history import Recorder, snapshot
-from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate
+from ..models import (
+    Base,
+    Cupboard,
+    Device,
+    Node,
+    Panel,
+    Row,
+    Site,
+    StickerTemplate,
+    WarningSticker,
+)
 from ..state import SiteState, load_site
 from ..validation import Invalid
 from .deps import not_found, take_turn
@@ -85,10 +95,11 @@ async def load(db: AsyncSession, site_id: int, revision: int) -> SiteState:
     return state
 
 
-async def load_holding[T: (Panel, Row, Device, Node)](
+async def load_holding[T: (Cupboard, WarningSticker, Panel, Row, Device, Node)](
     db: AsyncSession, model: type[T], ident: int, revision: int
 ) -> tuple[SiteState, T]:
-    """The whole site that holds a panel, row, device or node, under the write lock, and that
+    """The whole site that holds a cupboard, sticker, panel, row, device or node, under the
+    write lock, and that
     record, as the client read the site at ``revision``: a 404 when either is not there, a 409
     ``site_changed`` when the site has changed since.
 
@@ -98,6 +109,12 @@ async def load_holding[T: (Panel, Row, Device, Node)](
     """
     if model is Row:
         owner = select(Panel.site_id).join(Row, Row.panel_id == Panel.id).where(Row.id == ident)
+    elif model is WarningSticker:
+        owner = (
+            select(Cupboard.site_id)
+            .join(WarningSticker, WarningSticker.cupboard_id == Cupboard.id)
+            .where(WarningSticker.id == ident)
+        )
     else:
         owner = select(model.site_id).where(model.id == ident)  # type: ignore[attr-defined]
     site_id = await db.scalar(owner)
@@ -117,17 +134,22 @@ def apply(record: Base, body: BaseModel, *, skip: Iterable[str] = ()) -> None:
         setattr(record, key, value)
 
 
-def place(record: Panel | Row) -> tuple[int, int]:
-    """Where a panel or row comes among its siblings, as a key that sorts them in order."""
+#: The records kept in order among their siblings by a position.
+type Ordered = Cupboard | WarningSticker | Panel | Row
+
+
+def place(record: Ordered) -> tuple[int, int]:
+    """Where a cupboard, sticker, panel or row comes among its siblings, as a key that sorts
+    them in order."""
     return (record.position, record.id)
 
 
 def renumber(
     recorder: Recorder,
     entity: str,
-    records: Iterable[Panel | Row],
+    records: Iterable[Ordered],
     *,
-    unrecorded: Panel | Row | None = None,
+    unrecorded: Ordered | None = None,
 ) -> None:
     """Number ``records``' positions from 0 in the order given, and record each one that moved,
     apart from ``unrecorded``, whose caller records it with the rest of its change."""
@@ -141,8 +163,8 @@ def renumber(
 def arrange(
     recorder: Recorder,
     entity: str,
-    siblings: Iterable[Panel | Row],
-    record: Panel | Row,
+    siblings: Iterable[Ordered],
+    record: Ordered,
     position: int,
 ) -> None:
     """Put ``record`` at ``position`` among ``siblings`` (past the last, last), and number them
@@ -156,9 +178,7 @@ def arrange(
     renumber(recorder, entity, order, unrecorded=record)
 
 
-def reorder(
-    recorder: Recorder, entity: str, records: Iterable[Panel | Row], ids: list[int]
-) -> None:
+def reorder(recorder: Recorder, entity: str, records: Iterable[Ordered], ids: list[int]) -> None:
     """Put ``records`` in the order of ``ids``, numbering their positions from 0, and record
     each one that moved.
 

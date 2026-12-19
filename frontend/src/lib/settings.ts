@@ -11,7 +11,6 @@ export function settingsIn(site: Site): SiteIn {
     show_phase,
     show_rating,
     default_template_id,
-    isolation_instructions,
     nudge_x_mm,
     nudge_y_mm,
   } = site;
@@ -22,7 +21,6 @@ export function settingsIn(site: Site): SiteIn {
     show_phase,
     show_rating,
     default_template_id,
-    isolation_instructions,
     nudge_x_mm,
     nudge_y_mm,
   };

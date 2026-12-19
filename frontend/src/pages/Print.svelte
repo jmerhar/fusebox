@@ -1,8 +1,9 @@
 <!--
   A site's print view: the sticker sheets on the template chosen, the plain-paper test print, or
   the door map, at true size, for the browser to print at 100%. The controls (the template, the
-  rows to print, the printer nudge and the isolation instructions) save to the site, and the
-  sticker templates every site shares can be added, changed and deleted; they and
+  rows and warning stickers to print, the printer nudge, and each cupboard's warning stickers,
+  added, worded and deleted here) save to the site, and the sticker templates every site shares
+  can be added, changed and deleted; they and
   the rest of the app are hidden in print, and @page takes the size of what is shown, without
   margins for the sticker sheets and with the door map's own. Every label's text is shrunk to
   fit once the page is drawn and its fonts are loaded, and the page lists the pieces whose text
@@ -19,7 +20,7 @@
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import NotFound from "../components/NotFound.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
-  import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Template } from "../lib/api";
+  import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Sticker, type StickerIn, type Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
   import { errorMessage } from "../lib/errors";
   import { fit, fitLine } from "../lib/fit";
@@ -27,6 +28,7 @@
   import { LIMITS } from "../lib/limits";
   import { MAP_MARGIN_MM, mapsOf } from "../lib/print/doormap";
   import { calibration, layout, offPaper, PRINTER_MARGIN_MM } from "../lib/print/sheets";
+  import { DEFAULT_TITLE, defaultText, missing, sourceNames } from "../lib/print/warning";
   import { ChangeRunner } from "../lib/runner.svelte";
   import { settings } from "../lib/settings";
 
@@ -65,8 +67,6 @@
   /** The paper the door map prints on, in millimetres. */
   const MAP_PAPER = { A4: { width: 210, height: 297 }, Letter: { width: 215.9, height: 279.4 } } as const;
   type MapPaper = keyof typeof MAP_PAPER;
-  /** The most characters of isolation instructions the API takes. */
-  const MAX_INSTRUCTIONS = LIMITS.site.instructions;
   /** The furthest the printer nudge shifts a sheet either way, in millimetres, as the API takes it. */
   const MAX_NUDGE_MM = LIMITS.site.nudge;
   /** What a piece's text that could not be fitted legibly is, by its element's `data-part`. */
@@ -122,11 +122,6 @@
   let saving: Promise<true | undefined> | null = null;
   /** Whether Print waits for the changes being saved; it is marked unavailable meanwhile. */
   let waiting = $state(false);
-  /**
-   * How many characters the isolation instructions field holds: what the site holds whenever it
-   * is fetched or saved, and what is typed meanwhile.
-   */
-  let typed = $derived(site?.isolation_instructions.length ?? 0);
   let pages = $state<HTMLElement>();
   /** The label of the first sheet the print starts at, for a partly used sheet; never saved. */
   let start = $state(1);
@@ -263,6 +258,35 @@
       return api.updateRow(row.id, { ...rowBody(current), print }, site!.revision);
     }, "fetch");
     if (!saved) box.checked = printed(row.id) ?? row.print;
+  }
+
+  /** A warning sticker as the site last fetched holds it, or `sticker` once it is gone. */
+  const storedSticker = (sticker: Sticker) =>
+    site?.cupboards.flatMap((cupboard) => cupboard.stickers).find((each) => each.id === sticker.id) ?? sticker;
+
+  /** Add a warning sticker to a cupboard, worded as its warning means for it, for its owner to change. */
+  async function addSticker(cupboard: ReturnType<typeof cupboards>[number]): Promise<void> {
+    if (changes.busy) return;
+    const body: StickerIn = { title: DEFAULT_TITLE, text: defaultText(cupboard), print: true, position: null };
+    await change(() => api.createSticker(cupboard.detail.id, body, site!.revision), "fetch");
+  }
+
+  /**
+   * Save a warning sticker's title, text or whether it prints, as a control now holds it, from
+   * the sticker as the site holds it when its turn comes; a refused change puts the control back.
+   */
+  async function saveSticker(sticker: Sticker, fields: Partial<StickerIn>, undo: () => void): Promise<void> {
+    const saved = await change(() => {
+      const { title, text, print } = storedSticker(sticker);
+      return api.updateSticker(sticker.id, { title, text, print, position: null, ...fields }, site!.revision);
+    }, "fetch");
+    if (!saved) undo();
+  }
+
+  /** Delete a warning sticker, once confirmed. */
+  async function removeSticker(sticker: Sticker, cupboardName: string): Promise<void> {
+    if (changes.busy || !confirmDelete(`Delete the warning sticker "${sticker.title}" of ${cupboardName}?`)) return;
+    await change(() => api.deleteSticker(sticker.id, site!.revision), "fetch");
   }
 
   /** The page's heading, which takes the focus from a button that goes once pressed. */
@@ -559,7 +583,7 @@
           <TemplateForm {api} {run} onsaved={added} />
         </details>
         <fieldset>
-          <legend>Rows to print</legend>
+          <legend>What to print</legend>
           {#each site.panels as panel (panel.id)}
             {#each panel.rows as row, index (row.id)}
               <label class="check">
@@ -570,29 +594,76 @@
           {:else}
             <p class="muted">No panels yet.</p>
           {/each}
+          {#each cupboards(site) as cupboard (cupboard.key)}
+            {#each cupboard.detail.stickers as sticker, index (sticker.id)}
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={sticker.print}
+                  onchange={(event) => {
+                    const box = event.currentTarget;
+                    void saveSticker(sticker, { print: box.checked }, () => (box.checked = storedSticker(sticker).print));
+                  }}
+                />
+                {cupboard.name} · Warning {index + 1}{#if sticker.title}: {sticker.title}{/if}
+              </label>
+            {/each}
+          {/each}
         </fieldset>
+        <section class="stickers" aria-labelledby="stickers-heading">
+          <h2 id="stickers-heading" class="form-heading">Warning stickers</h2>
+          {#each missing(site) as cupboard (cupboard.key)}
+            <p role="alert" class="alert warn">{cupboard.name} needs a warning sticker: add one below.</p>
+          {/each}
+          {#each cupboards(site).filter((each) => each.detail.needs_warning || each.detail.stickers.length > 0) as cupboard (cupboard.key)}
+            <h3>{cupboard.name}</h3>
+            {#if cupboard.detail.needs_warning}
+              <p class="muted">Its second power sources: {sourceNames(site, cupboard.detail.warning_sources)}.</p>
+            {:else}
+              <p class="muted">Nothing in it needs a warning; its stickers print when ticked.</p>
+            {/if}
+            {#each cupboard.detail.stickers as sticker, index (sticker.id)}
+              <div class="sticker">
+                <label
+                  >Title of {cupboard.name} warning {index + 1}
+                  <input
+                    value={sticker.title}
+                    maxlength={LIMITS.sticker.title}
+                    onchange={(event) => {
+                      const control = event.currentTarget;
+                      void saveSticker(sticker, { title: control.value }, () => (control.value = storedSticker(sticker).title));
+                    }}
+                  />
+                </label>
+                <label
+                  >Text of {cupboard.name} warning {index + 1}
+                  <textarea
+                    rows="3"
+                    value={sticker.text}
+                    maxlength={LIMITS.sticker.text}
+                    onchange={(event) => {
+                      const control = event.currentTarget;
+                      void saveSticker(sticker, { text: control.value }, () => (control.value = storedSticker(sticker).text));
+                    }}
+                  ></textarea>
+                </label>
+                <button
+                  type="button"
+                  class="secondary small"
+                  aria-label="Delete warning {index + 1} of {cupboard.name}"
+                  aria-disabled={changes.busy}
+                  onclick={() => void removeSticker(sticker, cupboard.name)}>Delete</button
+                >
+              </div>
+            {/each}
+            {#if cupboard.detail.stickers.length < LIMITS.cupboard.stickers}
+              <button type="button" class="secondary small" aria-disabled={changes.busy} onclick={() => void addSticker(cupboard)}
+                >Add a warning sticker to {cupboard.name}</button
+              >
+            {/if}
+          {/each}
+        </section>
       {/if}
-      <label class="instructions">
-        Isolation instructions, printed on the warning stickers and the door map
-        <textarea
-          rows="3"
-          value={site.isolation_instructions}
-          maxlength={MAX_INSTRUCTIONS}
-          aria-describedby="instructions-hint"
-          placeholder="How to make this installation safe to work on, in your own words"
-          oninput={(event) => (typed = event.currentTarget.value.length)}
-          onchange={(event) => {
-            const control = event.currentTarget;
-            void saveFrom(control, { isolation_instructions: control.value }, (s) => s.isolation_instructions).then(
-              () => (typed = control.value.length),
-            );
-          }}
-        ></textarea>
-      </label>
-      <p class="muted hint" id="instructions-hint">
-        A warning sticker holds a few hundred characters legibly; the door map prints them all. {typed} of
-        {MAX_INSTRUCTIONS} characters.
-      </p>
       {#if !template && view !== "map"}
         <p role="alert">There is no sticker template yet: add one above.</p>
       {:else if template && view !== "map" && sheets}
@@ -726,18 +797,24 @@
     align-items: center;
   }
 
-  .instructions {
-    display: block;
-    margin: 1rem 0 0.25rem;
+  .stickers .sticker {
+    display: grid;
+    gap: var(--space-2, 0.5rem);
+    margin-block: var(--space-2, 0.5rem);
+    justify-items: start;
   }
+
+  .stickers .sticker label,
+  .stickers .sticker textarea,
+  .stickers .sticker input {
+    width: 100%;
+  }
+
 
   .hint {
     margin-top: 0;
   }
 
-  .instructions textarea {
-    width: 100%;
-  }
 
   .pages {
     display: flex;

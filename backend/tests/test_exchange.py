@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, inspect, select
 
 from fusebox.api.document import (
+    CupboardDocument,
     DeviceDocument,
     NodeDocument,
     PanelDocument,
@@ -16,8 +17,19 @@ from fusebox.api.document import (
     SiteSettingsDocument,
     TemplateDocument,
 )
-from fusebox.models import Change, Device, Node, Panel, Row, Site, StickerTemplate
-from fusebox.validation import MAX_DEVICES
+from fusebox.api.schemas import StickerFields
+from fusebox.models import (
+    Change,
+    Cupboard,
+    Device,
+    Node,
+    Panel,
+    Row,
+    Site,
+    StickerTemplate,
+    WarningSticker,
+)
+from fusebox.validation import MAX_DEVICES, MAX_PANELS
 
 #: A template no test server has until an import brings it.
 POSTCARD = {
@@ -50,7 +62,6 @@ async def rich(client, user) -> Builder:
         show_details=False,
         show_rating=False,
         default_template_id=1,
-        isolation_instructions="Switch off the main isolator, then the backup box.",
         nudge_x_mm=-1.5,
         nudge_y_mm=0.5,
     )
@@ -58,6 +69,9 @@ async def rich(client, user) -> Builder:
     meter = await site.node("meter", name="Utility meter", supply_node_id=grid["id"])
     backup = await site.node("backup_unit", name="Backup box", supply_node_id=meter["id"])
     main_panel = await site.panel("Hallway", module_width_mm=18, cupboard="Meter cupboard")
+    meter_cupboard = main_panel["cupboard_id"]
+    await site.sticker(meter_cupboard, title="Second power source", text="Main isolator off.")
+    await site.sticker(meter_cupboard, title="Tweede voedingsbron", text="Hoofdschakelaar uit.")
     top = await site.row(main_panel["id"], 12, label_height_mm=50)
     bottom = await site.row(main_panel["id"], 8, print=False)
     main = await site.device(
@@ -159,7 +173,17 @@ async def counts(app) -> dict[str, int]:
     async with app.state.services.sessionmaker() as db:
         return {
             model.__tablename__: await db.scalar(select(func.count()).select_from(model))
-            for model in (Site, Panel, Row, Device, Node, Change, StickerTemplate)
+            for model in (
+                Site,
+                Cupboard,
+                WarningSticker,
+                Panel,
+                Row,
+                Device,
+                Node,
+                Change,
+                StickerTemplate,
+            )
         }
 
 
@@ -167,6 +191,7 @@ def without_ids(site: dict) -> list:
     """What a site answers with for each panel, row, cupboard, device and node, with database
     ids swapped for the place of what they name, so two copies of a site compare equal."""
     panels = {panel["id"]: index for index, panel in enumerate(site["panels"])}
+    cupboards = {cupboard["id"]: index for index, cupboard in enumerate(site["cupboards"])}
     devices = {device["id"]: index for index, device in enumerate(site["devices"])}
     nodes = {node["id"]: index for index, node in enumerate(site["nodes"])}
     rows = {row["id"]: index for panel in site["panels"] for index, row in enumerate(panel["rows"])}
@@ -176,6 +201,7 @@ def without_ids(site: dict) -> list:
         "group": devices,
         "supply_node_id": nodes,
         "row_id": rows,
+        "cupboard_id": cupboards,
     }
 
     def clean(record: dict) -> dict:
@@ -192,8 +218,8 @@ def without_ids(site: dict) -> list:
                 value = [nodes[ident] for ident in value]
             if key == "panel_ids":
                 value = [panels[ident] for ident in value]
-            if key == "rows":
-                value = [clean(row) for row in value]
+            if key in {"rows", "stickers"}:
+                value = [clean(item) for item in value]
             cleaned[key] = value
         return cleaned
 
@@ -205,7 +231,6 @@ def without_ids(site: dict) -> list:
             "show_details",
             "show_phase",
             "show_rating",
-            "isolation_instructions",
             "nudge_x_mm",
             "nudge_y_mm",
         )
@@ -222,16 +247,22 @@ def without_ids(site: dict) -> list:
 class TestExport:
     async def test_a_site_exports_without_ids_naming_supplies_by_key(self, client, rich) -> None:
         document = await export(client, rich.site_id)
-        assert (document["format"], document["version"]) == ("fusebox-site", 1)
+        assert (document["format"], document["version"]) == ("fusebox-site", 2)
         assert document["site"]["phase_names"] == ["R", "S", "T"]
         assert document["site"]["default_template"]["name"] == "Avery L7168"
-        hallway, boathouse = document["panels"]
+        meter, boat = document["cupboards"]
+        assert (meter["name"], boat["name"]) == ("Meter cupboard", "Boathouse")
+        assert meter["stickers"] == [
+            {"title": "Second power source", "text": "Main isolator off.", "print": True},
+            {"title": "Tweede voedingsbron", "text": "Hoofdschakelaar uit.", "print": True},
+        ]
+        assert boat["stickers"] == []
+        [hallway], [boathouse] = meter["panels"], boat["panels"]
         assert (hallway["name"], hallway["module_width_mm"], boathouse["numbering"]) == (
             "Hallway",
             18.0,
             "module",
         )
-        assert (hallway["cupboard"], boathouse["cupboard"]) == ("Meter cupboard", "")
         top, bottom = hallway["rows"]
         assert [device["key"] for device in top["devices"]] == ["d1", "d2", "d3", "d4"]
         assert [device["key"] for device in bottom["devices"]] == ["d5", "d6", "d7"]
@@ -250,19 +281,18 @@ class TestExport:
         await ok(site.put(name="Empty", default_template_id=None))
         assert await export(client, site.site_id) == {
             "format": "fusebox-site",
-            "version": 1,
+            "version": 2,
             "site": {
                 "name": "Empty",
                 "phase_names": ["L1", "L2", "L3"],
                 "show_details": True,
                 "show_phase": True,
                 "show_rating": True,
-                "isolation_instructions": "",
                 "nudge_x_mm": 0.0,
                 "nudge_y_mm": 0.0,
                 "default_template": None,
             },
-            "panels": [],
+            "cupboards": [],
             "nodes": [],
         }
 
@@ -274,7 +304,9 @@ class TestExport:
         ("model", "document", "kept_apart", "added"),
         [
             (Site, SiteSettingsDocument, {"id", "created_at", "updated_at", "revision"}, set()),
-            (Panel, PanelDocument, {"id", "site_id", "position"}, {"rows"}),
+            (Cupboard, CupboardDocument, {"id", "site_id", "position"}, {"stickers", "panels"}),
+            (WarningSticker, StickerFields, {"id", "cupboard_id", "position"}, set()),
+            (Panel, PanelDocument, {"id", "site_id", "cupboard_id", "position"}, {"rows"}),
             (Row, RowDocument, {"id", "panel_id", "position"}, {"devices"}),
             (Device, DeviceDocument, {"id", "site_id", "row_id"}, {"key"}),
             (Node, NodeDocument, {"id", "site_id"}, {"key"}),
@@ -334,9 +366,9 @@ class TestRoundTrip:
         panels = [{"name": f"Board {p}", "rows": rows[p * 10 : p * 10 + 10]} for p in range(10)]
         document = {
             "format": "fusebox-site",
-            "version": 1,
+            "version": 2,
             "site": {"name": "Long chain"},
-            "panels": panels,
+            "cupboards": [{"name": "Long", "panels": panels}],
             "nodes": [{"key": "grid", "kind": "grid"}],
         }
         site_id = (await import_document(client, document))["site"]["id"]
@@ -371,7 +403,7 @@ class TestRoundTrip:
         text = str(document)
         renamed = copy.deepcopy(document)
         for item in [
-            *(d for p in renamed["panels"] for r in p["rows"] for d in r["devices"]),
+            *devices_of(renamed),
             *renamed["nodes"],
         ]:
             item["key"] = f"thing-{item['key']}"
@@ -380,17 +412,6 @@ class TestRoundTrip:
         imported = await import_document(client, renamed)
 
         assert str(await export(client, imported["site"]["id"])) == text
-
-    async def test_a_document_without_cupboards_makes_each_panel_one_of_its_own(
-        self, client, rich
-    ) -> None:
-        document = await export(client, rich.site_id)
-        for panel in document["panels"]:
-            del panel["cupboard"]
-        imported = await import_document(client, document)
-
-        copy_of = await ok(client.get(f"/api/sites/{imported['site']['id']}"))
-        assert [panel["cupboard"] for panel in copy_of["panels"]] == ["", ""]
 
     async def test_the_import_is_one_batch_that_undo_does_not_take_apart(
         self, client, rich, app
@@ -402,8 +423,11 @@ class TestRoundTrip:
         changes = await ok(client.get(f"/api/sites/{site_id}/changes", params={"limit": 200}))
         after = await counts(app)
 
-        made = {table: after[table] - before[table] for table in ("panel", "row", "device", "node")}
-        assert made == {"panel": 2, "row": 3, "device": 10, "node": 6}
+        tables = ("cupboard", "warning_sticker", "panel", "row", "device", "node")
+        made = {table: after[table] - before[table] for table in tables}
+        assert made == {
+            "cupboard": 2, "warning_sticker": 2, "panel": 2, "row": 3, "device": 10, "node": 6
+        }  # fmt: skip
         assert len(changes) == 1 + sum(made.values())
         assert {change["batch"] for change in changes} == {changes[0]["batch"]}
         assert {change["action"] for change in changes} == {"create"}
@@ -474,7 +498,13 @@ def names(value: object) -> set[str]:
 
 def devices_of(document: dict) -> list[dict]:
     """Every device in a document, in rail order."""
-    return [d for p in document["panels"] for r in p["rows"] for d in r["devices"]]
+    return [
+        device
+        for cupboard in document["cupboards"]
+        for panel in cupboard["panels"]
+        for row in panel["rows"]
+        for device in row["devices"]
+    ]
 
 
 def device_named(document: dict, name: str) -> dict:
@@ -502,10 +532,10 @@ class TestRefusals:
         for field, value in [
             ("format", "something-else"),
             ("format", ["fusebox-site"]),
-            ("version", 2),
+            ("version", 1),
             ("version", True),
-            ("version", 1.0),
-            ("version", "1"),
+            ("version", 2.0),
+            ("version", "2"),
         ]:
             response = await client.post("/api/sites/import", json=document | {field: value})
             assert response.status_code == 422
@@ -518,35 +548,56 @@ class TestRefusals:
         [error] = response.json()["detail"]
         assert (error["type"], error["loc"]) == (
             "extra_forbidden",
-            ["body", "panels", 0, "rows", 0, "devices", 1, "colour_name"],
+            ["body", "cupboards", 0, "panels", 0, "rows", 0, "devices", 1, "colour_name"],
         )
 
     async def test_a_field_past_its_limit(self, client, document) -> None:
-        document["panels"][1]["rows"][0]["modules"] = 0
+        document["cupboards"][1]["panels"][0]["rows"][0]["modules"] = 0
         response = await client.post("/api/sites/import", json=document)
         assert response.status_code == 422
-        assert response.json()["detail"][0]["loc"] == ["body", "panels", 1, "rows", 0, "modules"]
+        assert response.json()["detail"][0]["loc"] == [
+            "body",
+            "cupboards",
+            1,
+            "panels",
+            0,
+            "rows",
+            0,
+            "modules",
+        ]
         # A position past what the database stores is refused before anything is stored.
-        document["panels"][1]["rows"][0]["modules"] = 6
+        document["cupboards"][1]["panels"][0]["rows"][0]["modules"] = 6
         device_named(document, "Lamp")["position"] = 2**63
         response = await client.post("/api/sites/import", json=document)
         assert response.status_code == 422
         assert response.json()["detail"][0]["loc"] == [
-            "body", "panels", 1, "rows", 0, "devices", 1, "position"
+            "body", "cupboards", 1, "panels", 0, "rows", 0, "devices", 1, "position"
         ]  # fmt: skip
 
     async def test_numbers_and_switches_written_as_text(self, client, document) -> None:
         for field, text in (("modules", "6"), ("print", "true"), ("label_height_mm", "40")):
             broken = copy.deepcopy(document)
-            broken["panels"][1]["rows"][0][field] = text
+            broken["cupboards"][1]["panels"][0]["rows"][0][field] = text
             response = await client.post("/api/sites/import", json=broken)
             assert response.status_code == 422, field
-            assert response.json()["detail"][0]["loc"] == ["body", "panels", 1, "rows", 0, field]
+            assert response.json()["detail"][0]["loc"] == [
+                "body",
+                "cupboards",
+                1,
+                "panels",
+                0,
+                "rows",
+                0,
+                field,
+            ]
 
     async def test_a_key_used_twice(self, client, document) -> None:
         device_named(document, "Hob")["key"] = "d2"
         await refused_at(
-            client, document, "duplicate_key", ["panels", 0, "rows", 0, "devices", 2, "key"]
+            client,
+            document,
+            "duplicate_key",
+            ["cupboards", 0, "panels", 0, "rows", 0, "devices", 2, "key"],
         )
         device_named(document, "Hob")["key"] = "n1"
         await refused_at(client, document, "duplicate_key", ["nodes", 0, "key"])
@@ -561,35 +612,58 @@ class TestRefusals:
 
     async def test_a_phase_the_site_does_not_have(self, client, document) -> None:
         device_named(document, "Lamp")["phase"] = "L1"
-        await refused_at(client, document, "bad_phase", ["panels", 1, "rows", 0, "devices", 1])
+        await refused_at(
+            client, document, "bad_phase", ["cupboards", 1, "panels", 0, "rows", 0, "devices", 1]
+        )
 
     async def test_a_phase_that_does_not_suit_the_device(self, client, document) -> None:
         device_named(document, "Hob")["phase"] = "T"
         await refused_at(
-            client, document, "supply_phase_mismatch", ["panels", 0, "rows", 0, "devices", 2]
+            client,
+            document,
+            "supply_phase_mismatch",
+            ["cupboards", 0, "panels", 0, "rows", 0, "devices", 2],
         )
         device_named(document, "Hob")["poles"] = 3
-        await refused_at(client, document, "phase_poles", ["panels", 0, "rows", 0, "devices", 2])
+        await refused_at(
+            client, document, "phase_poles", ["cupboards", 0, "panels", 0, "rows", 0, "devices", 2]
+        )
 
     async def test_a_device_fed_from_a_surge_protector(self, client, document) -> None:
         spd = next(device for device in devices_of(document) if device["kind"] == "spd")
         device_named(document, "Hob")["supply"] = spd["key"]
-        await refused_at(client, document, "supply_is_spd", ["panels", 0, "rows", 0, "devices", 2])
+        await refused_at(
+            client,
+            document,
+            "supply_is_spd",
+            ["cupboards", 0, "panels", 0, "rows", 0, "devices", 2],
+        )
 
     async def test_overlapping_devices(self, client, document) -> None:
         device_named(document, "Hob")["position"] = 2
-        await refused_at(client, document, "device_overlap", ["panels", 0, "rows", 0, "devices", 1])
+        await refused_at(
+            client,
+            document,
+            "device_overlap",
+            ["cupboards", 0, "panels", 0, "rows", 0, "devices", 1],
+        )
 
     async def test_a_device_past_the_end_of_its_row(self, client, document) -> None:
         device_named(document, "Terminals")["span"] = 2
         await refused_at(
-            client, document, "device_outside_row", ["panels", 1, "rows", 0, "devices", 2]
+            client,
+            document,
+            "device_outside_row",
+            ["cupboards", 1, "panels", 0, "rows", 0, "devices", 2],
         )
 
     async def test_a_field_for_another_kind(self, client, document) -> None:
         device_named(document, "Scullery")["sensitivity_ma"] = 30
         await refused_at(
-            client, document, "field_not_for_kind", ["panels", 0, "rows", 0, "devices", 1]
+            client,
+            document,
+            "field_not_for_kind",
+            ["cupboards", 0, "panels", 0, "rows", 0, "devices", 1],
         )
 
     async def test_a_phase_map_that_is_not_a_permutation_or_has_no_supply(
@@ -597,13 +671,25 @@ class TestRefusals:
     ) -> None:
         feed = device_named(document, "Boathouse RCD")
         feed["supply_phase_map"] = {"R": "S", "S": "S", "T": "R"}
-        await refused_at(client, document, "bad_phase_map", ["panels", 1, "rows", 0, "devices", 0])
+        await refused_at(
+            client,
+            document,
+            "bad_phase_map",
+            ["cupboards", 1, "panels", 0, "rows", 0, "devices", 0],
+        )
         feed["supply_phase_map"], feed["supply"] = ROTATION, None
-        await refused_at(client, document, "bad_phase_map", ["panels", 1, "rows", 0, "devices", 0])
+        await refused_at(
+            client,
+            document,
+            "bad_phase_map",
+            ["cupboards", 1, "panels", 0, "rows", 0, "devices", 0],
+        )
 
     async def test_a_supply_cycle(self, client, document) -> None:
         device_named(document, "Incomer")["supply"] = device_named(document, "Scullery")["key"]
-        await refused_at(client, document, "supply_cycle", ["panels", 0, "rows", 0, "devices", 0])
+        await refused_at(
+            client, document, "supply_cycle", ["cupboards", 0, "panels", 0, "rows", 0, "devices", 0]
+        )
         device_named(document, "Incomer")["supply"] = "n3"
         document["nodes"][0]["supply"] = "n3"
         await refused_at(client, document, "supply_cycle", ["nodes", 0])
@@ -615,21 +701,28 @@ class TestRefusals:
         rows = [{"modules": 200, "devices": devices}] * 10
         big = {
             "format": "fusebox-site",
-            "version": 1,
+            "version": 2,
             "site": {"name": "Big"},
-            "panels": [{"name": "P", "rows": rows}],
+            "cupboards": [{"name": "C", "panels": [{"name": "P", "rows": rows}]}],
         }
         # 2000 devices, but with their keys repeated row after row: refused for that, not size.
         await refused_at(
-            client, big, "duplicate_key", ["panels", 0, "rows", 1, "devices", 0, "key"]
+            client,
+            big,
+            "duplicate_key",
+            ["cupboards", 0, "panels", 0, "rows", 1, "devices", 0, "key"],
         )
         one_more = [*rows, {"modules": 1, "devices": devices[:1]}]
         await refused_at(
             client,
-            big | {"panels": [{"name": "P", "rows": one_more}]},
+            big | {"cupboards": [{"name": "C", "panels": [{"name": "P", "rows": one_more}]}]},
             "too_many_devices",
-            ["panels"],
+            ["cupboards"],
         )
+        # A site's panels are counted over all its cupboards.
+        half = [{"name": f"P{p}"} for p in range(MAX_PANELS // 2 + 1)]
+        two = [{"name": "A", "panels": half}, {"name": "B", "panels": half}]
+        await refused_at(client, big | {"cupboards": two}, "too_many_panels", ["cupboards"])
         nodes = [{"key": f"n{i}", "kind": "other"} for i in range(201)]
         await refused_at(client, document | {"nodes": nodes}, "too_many_nodes", ["nodes"])
         nodes.pop()

@@ -11,7 +11,6 @@ describe("settings", () => {
       show_phase: true,
       show_rating: true,
       default_template_id: 1,
-      isolation_instructions: "Switch off the backup unit first.",
       nudge_x_mm: 1.5,
       nudge_y_mm: -0.5,
       revision: 4,
@@ -25,7 +24,7 @@ describe("settings", () => {
   it("leaves the revision out of the settings a site is made or changed with, and copies the phases", () => {
     const held = settingsIn(SITE);
     expect(held).not.toHaveProperty("revision");
-    expect(held).toMatchObject({ isolation_instructions: "Switch off the backup unit first.", nudge_y_mm: -0.5 });
+    expect(held).toMatchObject({ nudge_x_mm: 1.5, nudge_y_mm: -0.5 });
     expect(held.phase_names).toEqual(SITE.phase_names);
     expect(held.phase_names).not.toBe(SITE.phase_names);
   });

@@ -1,17 +1,16 @@
 <!--
   A site's panels drawn to scale: each panel a plate, each row a DIN rail with its devices and
-  the label strip under it, the panels of a named cupboard together under its name. Sizes are
-  millimetres, and the whole drawing is zoomed to fit its frame down to MIN_SCALE, under which
-  the frame scrolls sideways. The panel and row titles, the labels and the free modules are
-  buttons that select them. Above it, each cupboard with a second power source behind it, and each
-  label two devices of one cupboard show, is warned of.
+  the label strip under it, each cupboard's panels together under its name, marked when it needs a
+  second-power-source warning. Sizes are millimetres, and the whole drawing is zoomed to fit its
+  frame down to MIN_SCALE, under which the frame scrolls sideways. The cupboard, panel and row
+  titles, the labels and the free modules are buttons that select them. Above it, each label two
+  devices of one cupboard show is warned of.
 -->
 <script lang="ts">
   import type { Device, Panel, Row } from "../lib/api";
   import { cells, labelFace, PLATE_PADDING_MM, panelWidth, scaleToFit } from "../lib/drawing";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { clashes, clashText, cupboards } from "../lib/labels";
-  import { placeWord, warnings } from "../lib/print/warning";
   import { deviceTitle } from "../lib/words";
   import Label from "./Label.svelte";
 
@@ -43,12 +42,6 @@
   const rowWidth = (panel: Panel, row: Row) => row.modules * panel.module_width_mm;
 </script>
 
-{#each warnings(site) as warning (warning.cupboard.key)}
-  <p class="alert warn">
-    {warning.cupboard.name}: a second power source is behind this {placeWord(warning.cupboard)}, so parts of it can be
-    live with its supply switched off.
-  </p>
-{/each}
 {#each clashes(site) as clash (`${clash.cupboard.key} ${clash.label}`)}
   <p class="alert warn">{clashText(site, clash)}, so its door map cannot tell them apart: give one of them another label.</p>
 {/each}
@@ -58,14 +51,17 @@
   {/if}
   <div class="panels" style:zoom={scale} style:--zoom={scale}>
     {#each cupboards(site) as cupboard (cupboard.key)}
-      {#if cupboard.panels[0]!.cupboard}
-        <div class="cupboard" role="group" aria-label="Cupboard {cupboard.name}">
-          <p class="cn">{cupboard.name}</p>
-          {#each cupboard.panels as panel (panel.id)}{@render plate(panel)}{/each}
-        </div>
-      {:else}
-        {@render plate(cupboard.panels[0]!)}
-      {/if}
+      <div class="cupboard" role="group" aria-label="Cupboard {cupboard.name}">
+        <button
+          type="button"
+          class="cn"
+          aria-pressed={editor.isSelected("cupboard", cupboard.detail.id)}
+          onclick={() => editor.select({ kind: "cupboard", id: cupboard.detail.id })}
+          >{cupboard.name}{#if cupboard.detail.needs_warning}<span class="tag warn">Second power source</span>{/if}</button
+        >
+        {#each cupboard.panels as panel (panel.id)}{@render plate(panel)}{/each}
+        {#if cupboard.panels.length === 0}<p class="empty">No panels in this cupboard yet.</p>{/if}
+      </div>
     {/each}
   </div>
 </div>

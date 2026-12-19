@@ -1,4 +1,5 @@
-"""A site loaded whole: its settings, panels, rows, devices and nodes.
+"""A site loaded whole: its settings, cupboards, warning stickers, panels, rows, devices and
+nodes.
 
 A site is small (a few panels, at most 2000 devices and 200 nodes), so a write loads all of it,
 checks the change against the whole, and answers with derived values that may have moved
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Device, Node, Panel, Row, Site
+from .models import Cupboard, Device, Node, Panel, Row, Site, WarningSticker
 from .topology import Topology
 
 
@@ -21,6 +22,8 @@ class SiteState:
     """One site's rows, as the session holds them: changing one changes what is saved."""
 
     site: Site
+    cupboards: list[Cupboard]
+    stickers: list[WarningSticker]
     panels: list[Panel]
     rows: list[Row]
     devices: list[Device]
@@ -28,11 +31,48 @@ class SiteState:
 
     def topology(self) -> Topology:
         """The derived values of the site as it stands, including any unsaved change."""
-        return Topology(self.site.phase_names, self.panels, self.rows, self.devices, self.nodes)
+        return Topology(
+            self.site.phase_names, self.ordered_panels(), self.rows, self.devices, self.nodes
+        )
 
-    def find[T: (Panel, Row, Device, Node)](self, model: type[T], ident: int) -> T | None:
-        """The site's panel, row, device or node (by ``model``) with id ``ident``, or None."""
-        records = {Panel: self.panels, Row: self.rows, Device: self.devices, Node: self.nodes}
+    def ordered_cupboards(self) -> list[Cupboard]:
+        """The site's cupboards, in order."""
+        return sorted(self.cupboards, key=lambda cupboard: (cupboard.position, cupboard.id))
+
+    def ordered_panels(self) -> list[Panel]:
+        """The site's panels, cupboard by cupboard and in order within each."""
+        place = {cupboard.id: index for index, cupboard in enumerate(self.ordered_cupboards())}
+        return sorted(
+            self.panels,
+            key=lambda panel: (place.get(panel.cupboard_id, 0), panel.position, panel.id),
+        )
+
+    def cupboard_panels(self, cupboard_id: int) -> list[Panel]:
+        """A cupboard's panels, in order."""
+        return sorted(
+            (panel for panel in self.panels if panel.cupboard_id == cupboard_id),
+            key=lambda panel: (panel.position, panel.id),
+        )
+
+    def cupboard_stickers(self, cupboard_id: int) -> list[WarningSticker]:
+        """A cupboard's warning stickers, in order."""
+        return sorted(
+            (sticker for sticker in self.stickers if sticker.cupboard_id == cupboard_id),
+            key=lambda sticker: (sticker.position, sticker.id),
+        )
+
+    def find[T: (Cupboard, WarningSticker, Panel, Row, Device, Node)](
+        self, model: type[T], ident: int
+    ) -> T | None:
+        """The site's record of ``model`` with id ``ident``, or None."""
+        records: dict[type, list] = {
+            Cupboard: self.cupboards,
+            WarningSticker: self.stickers,
+            Panel: self.panels,
+            Row: self.rows,
+            Device: self.devices,
+            Node: self.nodes,
+        }
         return next((record for record in records[model] if record.id == ident), None)
 
     def panel_rows(self, panel_id: int) -> list[Row]:
@@ -51,7 +91,22 @@ class SiteState:
 
 
 async def load_site(db: AsyncSession, site: Site) -> SiteState:
-    """Everything in ``site``, panels and rows in order."""
+    """Everything in ``site``, cupboards, panels and rows in order."""
+    cupboards = (
+        await db.scalars(
+            select(Cupboard)
+            .where(Cupboard.site_id == site.id)
+            .order_by(Cupboard.position, Cupboard.id)
+        )
+    ).all()
+    stickers = (
+        await db.scalars(
+            select(WarningSticker)
+            .join(Cupboard, WarningSticker.cupboard_id == Cupboard.id)
+            .where(Cupboard.site_id == site.id)
+            .order_by(WarningSticker.position, WarningSticker.id)
+        )
+    ).all()
     panels = (
         await db.scalars(
             select(Panel).where(Panel.site_id == site.id).order_by(Panel.position, Panel.id)
@@ -67,4 +122,8 @@ async def load_site(db: AsyncSession, site: Site) -> SiteState:
     ).all()
     devices = (await db.scalars(select(Device).where(Device.site_id == site.id))).all()
     nodes = (await db.scalars(select(Node).where(Node.site_id == site.id).order_by(Node.id))).all()
-    return SiteState(site, list(panels), list(rows), list(devices), list(nodes))
+    state = SiteState(
+        site, list(cupboards), list(stickers), list(panels), list(rows), list(devices), list(nodes)
+    )
+    state.panels = state.ordered_panels()
+    return state

@@ -52,7 +52,13 @@ group("the sample site", () => {
       const fields = panel as unknown as Record<string, unknown>;
       expect(Object.fromEntries(Object.keys(values).map((field) => [field, fields[field]])), `panel ${panel.id}`).toEqual(values);
     }
-    expect(DIAGRAM_SITE.cupboards).toEqual(sample.cupboards);
+    const cupboards = sample.cupboards as Record<string, unknown>[];
+    expect(
+      DIAGRAM_SITE.cupboards.map((each, index) => {
+        const fields = each as unknown as Record<string, unknown>;
+        return Object.fromEntries(Object.keys(cupboards[index] ?? {}).map((field) => [field, fields[field]]));
+      }),
+    ).toEqual(cupboards);
   });
 });
 

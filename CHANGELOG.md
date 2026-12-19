@@ -14,11 +14,21 @@
 
 ### Changed
 
-- **One warning sticker per cupboard:** the panels of a cupboard share one sticker, captioned
-  with the cupboard's name and naming every source behind any of them, as the sticker goes
-  beside the cupboard's main switch or on its door. The editor gives one warning for each
-  cupboard, and a door map one line. The site's answer in the API lists its cupboards with
-  their warnings (`cupboards`).
+- **Cupboards are records of their own:** a site holds cupboards, in order, and each holds its
+  panels, in order. A cupboard is renamed, moved and deleted (once empty) from the drawing,
+  where it is selected by its name, and a panel moves to another cupboard from its inspector. A
+  panel added without one gets a cupboard of its own, named after it. Upgrading turns the
+  cupboard names panels had into cupboards.
+- **Warning stickers are each cupboard's own:** the print view lists, for each cupboard that
+  needs a warning, its stickers, each with a title and a text written by its owner (one per
+  language, say), added, changed and deleted there, and each ticked to print or not like a
+  row. A cupboard that needs a warning and has none is pointed out; a new sticker starts with a
+  sentence saying what the warning means for it. The site's isolation instructions are gone,
+  and the door map no longer repeats the warning.
+- **The editor marks a cupboard that needs a warning** at its name in the drawing instead of a
+  banner over it.
+- **Exported documents are format version 2:** cupboards, with their stickers, hold their
+  panels. Documents of version 1 are refused.
 
 ## 0.1.0 — 2026-12-19
 

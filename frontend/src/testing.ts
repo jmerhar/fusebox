@@ -3,7 +3,7 @@
 import type { Authenticator } from "@jmerhar/jigkit/passkeys";
 import { waitFor } from "@testing-library/svelte";
 import { vi } from "vitest";
-import { Api, type Change, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
+import { Api, type Change, type CupboardDetail, type Device, type Me, type Site, type SiteDetail } from "./lib/api";
 
 /**
  * An answer: a body for 200, or a status with a body (a code for a refusal), or a function of
@@ -61,13 +61,25 @@ export const SITE: Site = {
   show_phase: true,
   show_rating: true,
   default_template_id: 1,
-  isolation_instructions: "Switch off the backup unit first.",
   nudge_x_mm: 1.5,
   nudge_y_mm: -0.5,
   revision: 4,
   created_at: "2026-10-18T14:05:00Z",
   updated_at: "2026-10-18T14:05:00Z",
 };
+
+/** A cupboard as the site answers with it, with no warning or stickers unless `fields` give them. */
+export function cupboard(fields: Partial<CupboardDetail> & Pick<CupboardDetail, "id" | "name" | "panel_ids">): CupboardDetail {
+  return {
+    site_id: 3,
+    position: fields.id - 1,
+    stickers: [],
+    needs_warning: false,
+    warning_sources: [],
+    backup_sourced: false,
+    ...fields,
+  };
+}
 
 /** A device with its derived values; `fields` on top. */
 export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | "position" | "kind">): Device {
@@ -117,10 +129,10 @@ export const SITE_DETAIL: SiteDetail = {
       id: 1,
       site_id: 3,
       name: "Hall",
+      cupboard_id: 1,
       position: 0,
       module_width_mm: 17.5,
       numbering: "sequential",
-      cupboard: "",
       needs_warning: false,
       warning_sources: [],
       backed_up: true,
@@ -130,11 +142,11 @@ export const SITE_DETAIL: SiteDetail = {
         { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
       ],
     },
-    { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", cupboard: "", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] },
+    { id: 2, site_id: 3, name: "Shed", cupboard_id: 2, position: 0, module_width_mm: 17.5, numbering: "module", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] },
   ],
   cupboards: [
-    { name: "", panel_ids: [1], needs_warning: false, warning_sources: [], backup_sourced: false },
-    { name: "", panel_ids: [2], needs_warning: false, warning_sources: [], backup_sourced: false },
+    cupboard({ id: 1, name: "Hall", panel_ids: [1] }),
+    cupboard({ id: 2, name: "Shed", panel_ids: [2] }),
   ],
   devices: [
     device({
@@ -189,4 +201,19 @@ export async function settle(): Promise<void> {
     const editor = document.querySelector(".editor");
     if (editor?.getAttribute("aria-busy") === "true") throw new Error("the editor is busy");
   });
+}
+
+/**
+ * `site` with its panels in the cupboards named, each given by its name and its panels' ids in
+ * order, the cupboards in the order given; the cupboards keep the warnings `site` gives a cupboard
+ * of the same first panel.
+ */
+export function inCupboards(site: SiteDetail, groups: [string, number[]][]): SiteDetail {
+  const place = new Map(groups.flatMap(([, ids], index) => ids.map((id, position) => [id, { cupboard_id: index + 1, position }] as const)));
+  const panels = groups.flatMap(([, ids]) => ids.map((id) => ({ ...site.panels.find((each) => each.id === id)!, ...place.get(id)! })));
+  const cupboards = groups.map(([name, ids], index) => {
+    const known = site.cupboards.find((each) => each.panel_ids[0] === ids[0]);
+    return cupboard({ ...known, id: index + 1, position: index, name, panel_ids: ids });
+  });
+  return { ...site, panels, cupboards };
 }

@@ -15,11 +15,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..history import Recorder
-from ..models import Base, Device, Node, Panel, Row, Site, StickerTemplate, User
+from ..models import (
+    Base,
+    Cupboard,
+    Device,
+    Node,
+    Panel,
+    Row,
+    Site,
+    StickerTemplate,
+    User,
+    WarningSticker,
+)
 from ..state import SiteState
 from ..validation import (
     MAX_DEVICES,
     MAX_NODES,
+    MAX_PANELS,
     Invalid,
     Lookup,
     check_device,
@@ -32,6 +44,7 @@ from .deps import take_turn
 from .document import (
     FORMAT,
     VERSION,
+    CupboardDocument,
     DeviceDocument,
     NodeDocument,
     PanelDocument,
@@ -41,7 +54,15 @@ from .document import (
     TemplateDocument,
 )
 from .editing import first_template, lock_template
-from .schemas import DeviceFields, NodeFields, PanelFields, RowFields, SiteFields
+from .schemas import (
+    CupboardFields,
+    DeviceFields,
+    NodeFields,
+    PanelFields,
+    RowFields,
+    SiteFields,
+    StickerFields,
+)
 
 #: Where something is in a document, as FastAPI gives a field's location.
 type Location = tuple[str | int, ...]
@@ -70,8 +91,9 @@ def export_site(state: SiteState, template: StickerTemplate | None) -> SiteDocum
             key = None
         return {"supply": key, "supply_phase_map": item.supply_phase_map}
 
-    panels = [
-        PanelDocument(
+    def panel_document(panel: Panel) -> PanelDocument:
+        """The panel with its rows and their devices."""
+        return PanelDocument(
             **fields(panel, PanelFields),
             rows=[
                 RowDocument(
@@ -88,7 +110,17 @@ def export_site(state: SiteState, template: StickerTemplate | None) -> SiteDocum
                 for row in state.panel_rows(panel.id)
             ],
         )
-        for panel in state.panels
+
+    cupboards = [
+        CupboardDocument(
+            **fields(cupboard, CupboardFields),
+            stickers=[
+                StickerFields(**fields(sticker, StickerFields))
+                for sticker in state.cupboard_stickers(cupboard.id)
+            ],
+            panels=[panel_document(panel) for panel in state.cupboard_panels(cupboard.id)],
+        )
+        for cupboard in state.ordered_cupboards()
     ]
     nodes = [
         NodeDocument(key=keys["node", node.id], **fields(node, NodeFields), **supply(node))
@@ -100,7 +132,9 @@ def export_site(state: SiteState, template: StickerTemplate | None) -> SiteDocum
             TemplateDocument(**fields(template, TemplateDocument)) if template else None
         ),
     )
-    return SiteDocument(format=FORMAT, version=VERSION, site=settings, panels=panels, nodes=nodes)
+    return SiteDocument(
+        format=FORMAT, version=VERSION, site=settings, cupboards=cupboards, nodes=nodes
+    )
 
 
 def at[**P](
@@ -130,13 +164,21 @@ def located(
     document: SiteDocument,
 ) -> Iterable[tuple[Location, DeviceDocument | NodeDocument, tuple[int, int] | None]]:
     """Every device in rail order, then every node, each with where it is in the document and,
-    for a device, the indexes of its panel and its row there."""
-    for p, panel in enumerate(document.panels):
+    for a device, the indexes of its panel among all the document's panels and of its row
+    there."""
+    for p, (location, panel) in enumerate(panels_of(document)):
         for r, row in enumerate(panel.rows):
             for d, device in enumerate(row.devices):
-                yield ("panels", p, "rows", r, "devices", d), device, (p, r)
+                yield (*location, "rows", r, "devices", d), device, (p, r)
     for n, node in enumerate(document.nodes):
         yield ("nodes", n), node, None
+
+
+def panels_of(document: SiteDocument) -> Iterable[tuple[Location, PanelDocument]]:
+    """Every panel in the document, cupboard by cupboard, with where it is."""
+    for c, cupboard in enumerate(document.cupboards):
+        for p, panel in enumerate(cupboard.panels):
+            yield ("cupboards", c, "panels", p), panel
 
 
 async def _matching(db: AsyncSession, template: TemplateDocument) -> int | None:
@@ -180,8 +222,11 @@ async def import_site(
     request's transaction, rolled back, leaves nothing behind. A document holding more devices
     or nodes than a site can is refused before anything is made.
     """
-    if sum(len(row.devices) for panel in document.panels for row in panel.rows) > MAX_DEVICES:
-        raise Invalid("too_many_devices", at=("panels",))
+    panels = [panel for _, panel in panels_of(document)]
+    if len(panels) > MAX_PANELS:
+        raise Invalid("too_many_panels", at=("cupboards",))
+    if sum(len(row.devices) for panel in panels for row in panel.rows) > MAX_DEVICES:
+        raise Invalid("too_many_devices", at=("cupboards",))
     if len(document.nodes) > MAX_NODES:
         raise Invalid("too_many_nodes", at=("nodes",))
     check_keys(document)
@@ -193,16 +238,31 @@ async def import_site(
     )
     db.add(site)
     await db.flush()
-    state = SiteState(site, [], [], [], [])
+    state = SiteState(site, [], [], [], [], [], [])
 
-    for position, panel_document in enumerate(document.panels):
-        state.panels.append(
-            Panel(site_id=site.id, position=position, **panel_document.model_dump(exclude={"rows"}))
-        )
+    for c, cupboard_document in enumerate(document.cupboards):
+        state.cupboards.append(Cupboard(site_id=site.id, position=c, name=cupboard_document.name))
+    db.add_all(state.cupboards)
+    await db.flush()
+    for cupboard, cupboard_document in zip(state.cupboards, document.cupboards, strict=True):
+        for s, sticker in enumerate(cupboard_document.stickers):
+            state.stickers.append(
+                WarningSticker(cupboard_id=cupboard.id, position=s, **sticker.model_dump())
+            )
+        for p, panel_document in enumerate(cupboard_document.panels):
+            state.panels.append(
+                Panel(
+                    site_id=site.id,
+                    cupboard_id=cupboard.id,
+                    position=p,
+                    **panel_document.model_dump(exclude={"rows"}),
+                )
+            )
+    db.add_all(state.stickers)
     db.add_all(state.panels)
     await db.flush()
     row_at: dict[tuple[int, int], Row] = {}
-    for p, (panel, panel_document) in enumerate(zip(state.panels, document.panels, strict=True)):
+    for p, (panel, panel_document) in enumerate(zip(state.panels, panels, strict=True)):
         for r, row_document in enumerate(panel_document.rows):
             row_at[p, r] = Row(
                 panel_id=panel.id, position=r, **row_document.model_dump(exclude={"devices"})
@@ -245,6 +305,8 @@ async def import_site(
     recorder = Recorder(db, user, site)
     recorded: Sequence[tuple[str, Iterable[Base]]] = (
         ("site", [site]),
+        ("cupboard", state.cupboards),
+        ("sticker", state.stickers),
         ("panel", state.panels),
         ("row", state.rows),
         ("node", state.nodes),

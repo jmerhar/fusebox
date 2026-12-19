@@ -255,6 +255,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cupboards/{cupboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Cupboard
+         * @description Change a cupboard: its name or place among the site's cupboards. A position moves it
+         *     there, and the cupboards between move along one.
+         */
+        put: operations["update_cupboard_api_cupboards__cupboard_id__put"];
+        post?: never;
+        /**
+         * Delete Cupboard
+         * @description Delete a cupboard with its warning stickers; the cupboards after it move up one. 422
+         *     ``cupboard_not_empty`` while a panel is in it.
+         */
+        delete: operations["delete_cupboard_api_cupboards__cupboard_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cupboards/{cupboard_id}/panels/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Panels
+         * @description Put a cupboard's panels in a new order, as one change: ``ids`` names each of them once.
+         *
+         *     422 ``bad_order`` when it leaves one out, names one twice, or names one of another cupboard.
+         */
+        put: operations["order_panels_api_cupboards__cupboard_id__panels_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cupboards/{cupboard_id}/stickers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Sticker
+         * @description Add a warning sticker to a cupboard, after the others unless a position is given;
+         *     ``too_many_stickers`` when the cupboard has as many as a cupboard can.
+         */
+        post: operations["create_sticker_api_cupboards__cupboard_id__stickers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cupboards/{cupboard_id}/stickers/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Stickers
+         * @description Put a cupboard's warning stickers in a new order, as one change: ``ids`` names each of
+         *     them once; 422 ``bad_order`` otherwise.
+         */
+        put: operations["order_stickers_api_cupboards__cupboard_id__stickers_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices/{device_id}": {
         parameters: {
             query?: never;
@@ -333,17 +423,20 @@ export interface paths {
         get?: never;
         /**
          * Update Panel
-         * @description Change a panel: its name, place among the site's panels, module width, numbering or
-         *     cupboard.
+         * @description Change a panel: its name, module width, numbering, cupboard or place among its
+         *     cupboard's panels.
          *
-         *     A position moves it there, and the panels between move along one.
+         *     A position moves it there, and the panels between move along one. A panel moved to another
+         *     cupboard goes last there unless a position is given, and the panels it leaves move up one;
+         *     its old cupboard stays, even with no panel left. ``unknown_cupboard`` for a cupboard the
+         *     site does not have.
          */
         put: operations["update_panel_api_panels__panel_id__put"];
         post?: never;
         /**
          * Delete Panel
          * @description Delete a panel with its rows and the devices on them; whatever else they fed loses its
-         *     supply. The panels after it move up one.
+         *     supply. The panels after it in its cupboard move up one; the cupboard stays.
          */
         delete: operations["delete_panel_api_panels__panel_id__delete"];
         options?: never;
@@ -570,6 +663,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/cupboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Cupboard
+         * @description Add a cupboard to a site, last unless a position is given, which moves the cupboards
+         *     from there on along one; ``too_many_cupboards`` when the site holds as many as it can.
+         */
+        post: operations["create_cupboard_api_sites__site_id__cupboards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site_id}/cupboards/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Cupboards
+         * @description Put a site's cupboards in a new order, as one change: ``ids`` names each of them once.
+         *
+         *     422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.
+         */
+        put: operations["order_cupboards_api_sites__site_id__cupboards_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}/devices": {
         parameters: {
             query?: never;
@@ -665,32 +801,12 @@ export interface paths {
         put?: never;
         /**
          * Create Panel
-         * @description Add a panel to a site, last unless a position is given, which moves the panels from
-         *     there on down one; ``too_many_panels`` when the site holds as many as a site can.
+         * @description Add a panel to a cupboard of the site, last unless a position is given, which moves the
+         *     panels from there on down one. Without a cupboard, it goes in a new cupboard of its own,
+         *     named after it, after the site's others. ``too_many_panels`` when the site holds as many as
+         *     a site can; ``unknown_cupboard`` for a cupboard the site does not have.
          */
         post: operations["create_panel_api_sites__site_id__panels_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sites/{site_id}/panels/order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Order Panels
-         * @description Put a site's panels in a new order, as one change: ``ids`` names each of them once.
-         *
-         *     422 ``bad_order`` when it leaves one out, names one twice, or names one of another site.
-         */
-        put: operations["order_panels_api_sites__site_id__panels_order_put"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -716,6 +832,30 @@ export interface paths {
          */
         post: operations["undo_change_api_sites__site_id__undo_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stickers/{sticker_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Sticker
+         * @description Change a warning sticker: its title, text or place among its cupboard's stickers.
+         */
+        put: operations["update_sticker_api_stickers__sticker_id__put"];
+        post?: never;
+        /**
+         * Delete Sticker
+         * @description Delete a warning sticker; the stickers after it in its cupboard move up one.
+         */
+        delete: operations["delete_sticker_api_stickers__sticker_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -806,7 +946,7 @@ export interface components {
              * Entity
              * @enum {string}
              */
-            entity: "site" | "panel" | "row" | "device" | "node";
+            entity: "site" | "cupboard" | "sticker" | "panel" | "row" | "device" | "node";
             /** Entity Id */
             entity_id: number;
             /** Id */
@@ -833,21 +973,65 @@ export interface components {
         };
         /**
          * CupboardDetail
-         * @description A cupboard: the panels with the same cupboard name, or a panel in none on its own, and
-         *     whether it needs the second-power-source warning, which belongs to the cupboard (beside its
-         *     main switch or on its door) rather than to each of its panels.
+         * @description A cupboard with its panels and warning stickers, and whether it needs the
+         *     second-power-source warning, which belongs to the cupboard (beside its main switch or on its
+         *     door) rather than to each of its panels.
          */
         CupboardDetail: {
             /** Backup Sourced */
             backup_sourced: boolean;
+            /** Id */
+            id: number;
             /** Name */
             name: string;
             /** Needs Warning */
             needs_warning: boolean;
             /** Panel Ids */
             panel_ids: number[];
+            /** Position */
+            position: number;
+            /** Site Id */
+            site_id: number;
+            /** Stickers */
+            stickers: components["schemas"]["StickerOut"][];
             /** Warning Sources */
             warning_sources: number[];
+        };
+        /**
+         * CupboardDocument
+         * @description A cupboard, with its warning stickers and its panels, in order.
+         */
+        CupboardDocument: {
+            /** Name */
+            name: string;
+            /** Panels */
+            panels?: components["schemas"]["PanelDocument"][];
+            /** Stickers */
+            stickers?: components["schemas"]["StickerFields"][];
+        };
+        /**
+         * CupboardIn
+         * @description A cupboard, as made or changed.
+         */
+        CupboardIn: {
+            /** Name */
+            name: string;
+            /** Position */
+            position?: number | null;
+        };
+        /**
+         * CupboardOut
+         * @description A cupboard of a site.
+         */
+        CupboardOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Site Id */
+            site_id: number;
         };
         /**
          * DeviceDetail
@@ -1331,7 +1515,8 @@ export interface components {
         };
         /**
          * OrderIn
-         * @description A new order for a site's panels or a panel's rows: each of their ids once, first to last.
+         * @description A new order for a site's cupboards, a cupboard's panels or stickers, or a panel's rows:
+         *     each of their ids once, first to last.
          */
         OrderIn: {
             /** Ids */
@@ -1347,8 +1532,8 @@ export interface components {
             backed_up: boolean;
             /** Backup Sourced */
             backup_sourced: boolean;
-            /** Cupboard */
-            cupboard: string;
+            /** Cupboard Id */
+            cupboard_id: number;
             /** Id */
             id: number;
             /** Module Width Mm */
@@ -1377,11 +1562,6 @@ export interface components {
          */
         PanelDocument: {
             /**
-             * Cupboard
-             * @default
-             */
-            cupboard: string;
-            /**
              * Module Width Mm
              * @default 17.5
              */
@@ -1402,11 +1582,8 @@ export interface components {
          * @description A panel, as made or changed.
          */
         PanelIn: {
-            /**
-             * Cupboard
-             * @default
-             */
-            cupboard: string;
+            /** Cupboard Id */
+            cupboard_id?: number | null;
             /**
              * Module Width Mm
              * @default 17.5
@@ -1428,8 +1605,8 @@ export interface components {
          * @description A panel of a site.
          */
         PanelOut: {
-            /** Cupboard */
-            cupboard: string;
+            /** Cupboard Id */
+            cupboard_id: number;
             /** Id */
             id: number;
             /** Module Width Mm */
@@ -1616,8 +1793,6 @@ export interface components {
             devices: components["schemas"]["DeviceDetail"][];
             /** Id */
             id: number;
-            /** Isolation Instructions */
-            isolation_instructions: string;
             /** Name */
             name: string;
             /** Nodes */
@@ -1649,6 +1824,8 @@ export interface components {
          * @description A whole site, as exported and imported.
          */
         SiteDocument: {
+            /** Cupboards */
+            cupboards?: components["schemas"]["CupboardDocument"][];
             /**
              * Format
              * @constant
@@ -1656,14 +1833,12 @@ export interface components {
             format: "fusebox-site";
             /** Nodes */
             nodes?: components["schemas"]["NodeDocument"][];
-            /** Panels */
-            panels?: components["schemas"]["PanelDocument"][];
             site: components["schemas"]["SiteSettingsDocument"];
             /**
              * Version
              * @constant
              */
-            version: 1;
+            version: 2;
         };
         /**
          * SiteIn
@@ -1672,11 +1847,6 @@ export interface components {
         SiteIn: {
             /** Default Template Id */
             default_template_id?: number | null;
-            /**
-             * Isolation Instructions
-             * @default
-             */
-            isolation_instructions: string;
             /** Name */
             name: string;
             /**
@@ -1721,8 +1891,6 @@ export interface components {
             default_template_id: number | null;
             /** Id */
             id: number;
-            /** Isolation Instructions */
-            isolation_instructions: string;
             /** Name */
             name: string;
             /** Nudge X Mm */
@@ -1751,11 +1919,6 @@ export interface components {
          */
         SiteSettingsDocument: {
             default_template?: components["schemas"]["TemplateDocument"] | null;
-            /**
-             * Isolation Instructions
-             * @default
-             */
-            isolation_instructions: string;
             /** Name */
             name: string;
             /**
@@ -1793,11 +1956,6 @@ export interface components {
         SiteUpdate: {
             /** Default Template Id */
             default_template_id?: number | null;
-            /**
-             * Isolation Instructions
-             * @default
-             */
-            isolation_instructions: string;
             /** Name */
             name: string;
             /**
@@ -1829,6 +1987,68 @@ export interface components {
              * @default true
              */
             show_rating: boolean;
+        };
+        /**
+         * StickerFields
+         * @description A warning sticker apart from its place among its cupboard's stickers.
+         */
+        StickerFields: {
+            /**
+             * Print
+             * @default true
+             */
+            print: boolean;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * StickerIn
+         * @description A warning sticker, as made or changed.
+         */
+        StickerIn: {
+            /** Position */
+            position?: number | null;
+            /**
+             * Print
+             * @default true
+             */
+            print: boolean;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * StickerOut
+         * @description A cupboard's second-power-source warning sticker.
+         */
+        StickerOut: {
+            /** Cupboard Id */
+            cupboard_id: number;
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /** Print */
+            print: boolean;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
         };
         /**
          * TemplateDocument
@@ -2295,6 +2515,190 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_cupboard_api_cupboards__cupboard_id__put: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                cupboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CupboardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CupboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_cupboard_api_cupboards__cupboard_id__delete: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                cupboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_panels_api_cupboards__cupboard_id__panels_order_put: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                cupboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sticker_api_cupboards__cupboard_id__stickers_post: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                cupboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StickerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_stickers_api_cupboards__cupboard_id__stickers_order_put: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                cupboard_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerOut"][];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -2994,6 +3398,82 @@ export interface operations {
             };
         };
     };
+    create_cupboard_api_sites__site_id__cupboards_post: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CupboardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CupboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_cupboards_api_sites__site_id__cupboards_order_put: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CupboardOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_device_api_sites__site_id__devices_post: {
         parameters: {
             query: {
@@ -3170,44 +3650,6 @@ export interface operations {
             };
         };
     };
-    order_panels_api_sites__site_id__panels_order_put: {
-        parameters: {
-            query: {
-                /** @description The site's revision as read; 409 site_changed when it has changed since. */
-                revision: number;
-            };
-            header?: never;
-            path: {
-                site_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OrderIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     undo_change_api_sites__site_id__undo_post: {
         parameters: {
             query: {
@@ -3230,6 +3672,76 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChangeOut"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sticker_api_stickers__sticker_id__put: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                sticker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StickerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sticker_api_stickers__sticker_id__delete: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                sticker_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

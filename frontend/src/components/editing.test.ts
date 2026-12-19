@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, device, fakeApi, refuse, settle } from "../testing";
+import { type Answer, SITE_DETAIL, device, fakeApi, inCupboards, refuse, settle } from "../testing";
 
 /**
  * The Site page over a fake API whose site is `state.site`: a write's answer can change it, and
@@ -599,8 +599,8 @@ describe("Editing a row", () => {
 });
 
 describe("Editing a panel", () => {
-  it("puts it in a cupboard, offering the names the site's panels have", async () => {
-    const site = { ...SITE_DETAIL, panels: SITE_DETAIL.panels.map((panel) => (panel.id === 2 ? { ...panel, cupboard: "Meter cupboard" } : panel)) };
+  it("puts it in another of the site's cupboards", async () => {
+    const site = inCupboards(SITE_DETAIL, [["Hall", [1]], ["Meter cupboard", [2]]]);
     const { writes } = await open(
       (state) => ({
         "PUT /panels/1": (body: unknown) => {
@@ -613,25 +613,23 @@ describe("Editing a panel", () => {
     );
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
     await settle();
-    const cupboard = field("Cupboard");
-    expect(cupboard).toHaveValue("");
-    expect(cupboard).toHaveAttribute("maxlength", "100");
+    const cupboard = field("Cupboard") as unknown as HTMLSelectElement;
+    expect(cupboard).toHaveValue("1");
+    expect([...cupboard.options].map((option) => option.textContent)).toEqual(["Hall", "Meter cupboard"]);
     expect(document.getElementById(cupboard.getAttribute("aria-describedby")!)).toHaveTextContent(
-      "Panels in the same cupboard are numbered together and share a door map.",
+      "A cupboard's panels are numbered together and share a door map.",
     );
-    const offered = document.getElementById(cupboard.getAttribute("list")!)!;
-    expect([...offered.querySelectorAll("option")].map((option) => option.value)).toEqual(["Meter cupboard"]);
-    await enter("Cupboard", "Meter cupboard");
-    expect(writes()[0]!.body).toMatchObject({ name: "Hall", cupboard: "Meter cupboard" });
-    expect(await screen.findByRole("group", { name: "Cupboard Meter cupboard" })).toBeInTheDocument();
+    await fireEvent.change(cupboard, { target: { value: "2" } });
+    await settle();
+    expect(writes()[0]!.body).toMatchObject({ name: "Hall", cupboard_id: 2 });
   });
 
-  it("saves its settings, moves it among the panels, and adds rows like its last", async () => {
+  it("saves its settings, moves it among its cupboard's panels, and adds rows like its last", async () => {
     const newRow = { id: 12, panel_id: 1, position: 2, modules: 8, label_height_mm: 40, print: true };
     const { writes } = await open((state) => ({
       "PUT /panels/1": (body: unknown) => ({ ...state.site.panels[0]!, ...(body as object) }),
       "PUT /panels/2": refuse(422, "invalid"),
-      "PUT /sites/3/panels/order": [],
+      "PUT /cupboards/1/panels/order": [],
       "POST /panels/1/rows": () => {
         const hall = state.site.panels[0]!;
         state.site = { ...state.site, panels: [{ ...hall, rows: [...hall.rows, newRow] }, state.site.panels[1]!] };
@@ -642,13 +640,13 @@ describe("Editing a panel", () => {
         state.site = { ...state.site, panels: [state.site.panels[0]!, { ...state.site.panels[1]!, rows: [row] }] };
         return { status: 201, body: row };
       },
-    }));
+    }), undefined, inCupboards(SITE_DETAIL, [["Meter cupboard", [1, 2]]]));
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
     await settle();
     expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
 
     await enter("Name", "Hallway");
-    expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", position: null, module_width_mm: 17.5, numbering: "sequential", cupboard: "" } });
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/panels/1", body: { name: "Hallway", cupboard_id: null, position: null, module_width_mm: 17.5, numbering: "sequential" } });
     await enter("Module width (mm)", "18");
     expect(writes()[1]!.body).toMatchObject({ module_width_mm: 18 });
     await fireEvent.change(field("Numbering"), { target: { value: "module" } });
@@ -656,7 +654,7 @@ describe("Editing a panel", () => {
     expect(writes()[2]!.body).toMatchObject({ numbering: "module" });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move later" }));
     await settle();
-    expect(writes()[3]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
+    expect(writes()[3]).toEqual({ method: "PUT", path: "/cupboards/1/panels/order", body: { ids: [2, 1] } });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
     await settle();
     expect(writes()[4]).toEqual({ method: "POST", path: "/panels/1/rows", body: { position: null, modules: 8, label_height_mm: 40, print: true } });
@@ -667,7 +665,7 @@ describe("Editing a panel", () => {
     expect(within(inspector()).getByRole("button", { name: "Move later" })).toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
     await settle();
-    expect(writes()[5]).toEqual({ method: "PUT", path: "/sites/3/panels/order", body: { ids: [2, 1] } });
+    expect(writes()[5]).toEqual({ method: "PUT", path: "/cupboards/1/panels/order", body: { ids: [2, 1] } });
     await fireEvent.click(within(inspector()).getByRole("button", { name: "Add a row" }));
     await settle();
     expect(writes()[6]!.body).toEqual({ position: null, modules: 12, label_height_mm: 57, print: true });
@@ -703,7 +701,7 @@ describe("Editing a panel", () => {
   });
 
   it("adds a panel by name and selects it", async () => {
-    const loft = { id: 5, site_id: 3, name: "Loft", position: 2, module_width_mm: 17.5, numbering: "sequential" as const, cupboard: "", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] };
+    const loft = { id: 5, site_id: 3, name: "Loft", cupboard_id: 3, position: 0, module_width_mm: 17.5, numbering: "sequential" as const, needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] };
     let refused = true;
     const { writes } = await open((state) => ({
       "POST /sites/3/panels": () => {
@@ -711,7 +709,8 @@ describe("Editing a panel", () => {
           refused = false;
           return refuse(422, "invalid");
         }
-        state.site = { ...state.site, panels: [...state.site.panels, loft] };
+        const own = { ...state.site.cupboards[0]!, id: 3, position: 2, name: "Loft", panel_ids: [5] };
+        state.site = { ...state.site, panels: [...state.site.panels, loft], cupboards: [...state.site.cupboards, own] };
         return { status: 201, body: loft };
       },
     }));
@@ -724,7 +723,7 @@ describe("Editing a panel", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await settle();
-    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", position: null, module_width_mm: 17.5, numbering: "sequential", cupboard: "" } });
+    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Loft", cupboard_id: null, position: null, module_width_mm: 17.5, numbering: "sequential" } });
     expect(await screen.findByRole("region", { name: "Loft" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Panel Loft" })).toHaveAttribute("aria-pressed", "true"));
     expect(name.value).toBe("");
@@ -798,7 +797,7 @@ describe("Changes in quick succession", () => {
     void fireEvent.change(field("Module width (mm)"));
     await waitFor(() => expect(writes()).toHaveLength(2));
     await settle();
-    expect(writes()[1]!.body).toEqual({ name: "Hallway", position: null, module_width_mm: 18, numbering: "sequential", cupboard: "" });
+    expect(writes()[1]!.body).toEqual({ name: "Hallway", cupboard_id: null, position: null, module_width_mm: 18, numbering: "sequential" });
 
     await fireEvent.click(screen.getByRole("button", { name: "Row 1 of Hallway" }));
     await settle();
@@ -836,9 +835,13 @@ describe("Changes in quick succession", () => {
     const hall = { ...SITE_DETAIL.panels[0]!, rows: [...SITE_DETAIL.panels[0]!.rows, third] };
     const { writes } = await open(
       (state) => ({
-        "PUT /sites/3/panels/order": (body: unknown) => {
+        "PUT /cupboards/1/panels/order": (body: unknown) => {
           const ids = (body as { ids: number[] }).ids;
-          state.site = { ...state.site, panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!) };
+          state.site = {
+            ...state.site,
+            panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!),
+            cupboards: state.site.cupboards.map((each) => (each.id === 1 ? { ...each, panel_ids: ids } : each)),
+          };
           return [];
         },
         "PUT /panels/1/rows/order": (body: unknown) => {
@@ -850,7 +853,7 @@ describe("Changes in quick succession", () => {
         },
       }),
       undefined,
-      { ...SITE_DETAIL, panels: [hall, SITE_DETAIL.panels[1]!, loft] },
+      inCupboards({ ...SITE_DETAIL, panels: [hall, SITE_DETAIL.panels[1]!, loft] }, [["Meter cupboard", [1, 2, 5]]]),
     );
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
     await settle();
@@ -867,14 +870,22 @@ describe("Changes in quick succession", () => {
   });
 
   it("moves panels and rows from the order as the change before left it", async () => {
-    const { writes, fetches } = await open((state) => ({
-      "PUT /sites/3/panels/order": (body: unknown) => {
-        const ids = (body as { ids: number[] }).ids;
-        state.site = { ...state.site, panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!) };
-        return [];
-      },
-      "PUT /panels/1/rows/order": refuse(422, "bad_order"),
-    }));
+    const { writes, fetches } = await open(
+      (state) => ({
+        "PUT /cupboards/1/panels/order": (body: unknown) => {
+          const ids = (body as { ids: number[] }).ids;
+          state.site = {
+            ...state.site,
+            panels: ids.map((id) => state.site.panels.find((panel) => panel.id === id)!),
+            cupboards: state.site.cupboards.map((each) => (each.id === 1 ? { ...each, panel_ids: ids } : each)),
+          };
+          return [];
+        },
+        "PUT /panels/1/rows/order": refuse(422, "bad_order"),
+      }),
+      undefined,
+      inCupboards(SITE_DETAIL, [["Meter cupboard", [1, 2]]]),
+    );
     await fireEvent.click(screen.getByRole("button", { name: "Panel Hall" }));
     await settle();
     const later = within(inspector()).getByRole("button", { name: "Move later" });

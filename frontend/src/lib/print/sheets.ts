@@ -173,8 +173,7 @@ function warningHeight(warning: Warning, width: number): number {
   const words = title * 0.68;
   const lines = (text: string, size: number) =>
     text.split("\n").reduce((sum, paragraph) => sum + Math.max(1, Math.ceil((paragraph.length * WARNING_CHAR * size) / width)), 0);
-  const instructions = warning.instructions ? lines(warning.instructions, words) * words * 1.1 + 0.6 : 0;
-  return lines(warning.title, title) * title * 1.05 + 0.8 + lines(warning.body, words) * words * 1.1 + instructions;
+  return lines(warning.sticker.title, title) * title * 1.05 + 0.8 + lines(warning.sticker.text, words) * words * 1.1;
 }
 
 /**
@@ -220,11 +219,11 @@ export function pieces(site: SiteDetail, template: Template): Piece[] {
       }
     });
   }
-  for (const warning of warnings(site)) {
+  for (const warning of warnings(site).filter((each) => each.sticker.print)) {
     result.push({
       kind: "warning",
       warning,
-      caption: `Warning sticker · ${warning.cupboard.name}, beside its main switch or on its door`,
+      caption: `Warning sticker${warning.cupboard.detail.stickers.length > 1 ? ` ${warning.sticker.position + 1}` : ""} · ${warning.cupboard.name}, beside its main switch or on its door`,
       ...warningSize(warning, space),
     });
   }

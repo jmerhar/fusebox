@@ -4,8 +4,9 @@ jigkit's base names every constraint deterministically, so migrations generated 
 machines agree; ``UtcDateTime`` keeps times timezone-aware in SQLite; the session and passkey
 tables take their columns from jigkit's mixins and add who they belong to.
 
-An installation is a ``Site``: its ``Panel``s, each panel's ``Row``s (DIN rails), the ``Device``s
-on the rows, and the supply equipment outside the panels as ``Node``s. A device has a physical
+An installation is a ``Site``: its ``Cupboard``s, each cupboard's ``Panel``s and
+``WarningSticker``s, each panel's ``Row``s (DIN rails), the ``Device``s on the rows, and the supply
+equipment outside the panels as ``Node``s. A device has a physical
 place (its row, module position and span) and, separately, an electrical supply: the one device
 or node it is fed from, with an optional phase map. Nothing derived from that supply graph is
 stored; ``topology.py`` computes it. Every change to a site is a ``Change`` row, written in the
@@ -27,6 +28,7 @@ __all__ = [
     "DEFAULT_PHASE_NAMES",
     "Base",
     "Change",
+    "Cupboard",
     "Device",
     "Node",
     "Panel",
@@ -36,6 +38,7 @@ __all__ = [
     "Site",
     "StickerTemplate",
     "User",
+    "WarningSticker",
     "utcnow",
 ]
 
@@ -120,9 +123,6 @@ class Site(TimestampMixin, Base):
     default_template_id: Mapped[int | None] = mapped_column(
         ForeignKey("sticker_template.id"), nullable=True, index=True
     )
-    #: How to make the site safe to work on, as its owner writes it; printed on the
-    #: second-power-source warning stickers and the door map when set.
-    isolation_instructions: Mapped[str] = mapped_column(Text, default="")
     #: How far the sticker sheets are shifted right and down when printed, in millimetres, to
     #: make up for a printer's offset.
     nudge_x_mm: Mapped[float] = mapped_column(Float, default=0.0)
@@ -133,22 +133,54 @@ class Site(TimestampMixin, Base):
     revision: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class Panel(Base):
-    """A board in a site, in order."""
+class Cupboard(Base):
+    """A cupboard in a site, in order: the panels behind one door, which number their circuits
+    as one and share a door map, and the warning stickers it carries."""
 
-    __tablename__ = "panel"
+    __tablename__ = "cupboard"
     __table_args__ = NEVER_REUSE_IDS
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     site_id: Mapped[int] = mapped_column(ForeignKey("site.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class WarningSticker(Base):
+    """A second-power-source warning sticker of a cupboard, in order: a title and a text, as its
+    owner writes them, one sticker for each (one per language, say)."""
+
+    __tablename__ = "warning_sticker"
+    __table_args__ = NEVER_REUSE_IDS
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cupboard_id: Mapped[int] = mapped_column(
+        ForeignKey("cupboard.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(100), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    #: Whether the print view prints it, as a row's ``print`` says for its labels.
+    print: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Panel(Base):
+    """A board in a cupboard, in order."""
+
+    __tablename__ = "panel"
+    __table_args__ = NEVER_REUSE_IDS
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("site.id", ondelete="CASCADE"), index=True)
+    cupboard_id: Mapped[int] = mapped_column(
+        ForeignKey("cupboard.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    #: Its place among its cupboard's panels.
+    position: Mapped[int] = mapped_column(Integer, default=0)
     module_width_mm: Mapped[float] = mapped_column(Float, default=17.5)
     #: "sequential" numbers circuits along the rails; "module" by their module position.
     numbering: Mapped[str] = mapped_column(String(20), default="sequential")
-    #: The cupboard it shares with the site's other panels of the same name, which number their
-    #: circuits as one and share a door map; "" for a cupboard of its own.
-    cupboard: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
 
 class Row(Base):

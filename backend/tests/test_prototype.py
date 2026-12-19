@@ -200,7 +200,9 @@ class TestCottage:
 
     async def test_every_panel_goes_in_one_cupboard(self, cottage) -> None:
         site, _ = cottage
-        assert [panel["cupboard"] for panel in site["panels"]] == ["Meter cupboard"] * 2
+        [cupboard] = site["cupboards"]
+        assert cupboard["name"] == "Meter cupboard"
+        assert cupboard["panel_ids"] == [panel["id"] for panel in site["panels"]]
 
     async def test_colours_go_on_the_rcds_and_the_rcbos(self, cottage) -> None:
         devices = by_name(cottage[0])
@@ -633,11 +635,12 @@ def test_places_in_the_document_are_told_as_places_in_the_file() -> None:
         [{"panel": "Hall", "cells": "A1"}, {"panel": "Shed", "cells": "_, B1, B2"}],
     )
     reading = prototype.read_prototype(text, "Cottage")
-    devices = ["panels", 1, "rows", 0, "devices"]
+    panels = ["cupboards", 0, "panels"]
+    devices = [*panels, 1, "rows", 0, "devices"]
     assert reading.where([*devices, 1, "rating"]) == ["row", 2, "circuit", "B2"]
     assert reading.where(devices) == ["row", 2]
-    assert reading.where(["panels", 0, "name"]) == ["panel", "Hall"]
-    assert reading.where(["panels"]) is reading.where(None) is None
+    assert reading.where([*panels, 0, "name"]) == ["panel", "Hall"]
+    assert reading.where(panels) is reading.where(None) is None
 
 
 def test_cells_take_spans_and_gaps() -> None:

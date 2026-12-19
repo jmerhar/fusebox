@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from ..models import DEFAULT_PHASE_NAMES
-from ..validation import MAX_PANELS, MAX_ROWS
+from ..validation import MAX_PANELS, MAX_ROWS, MAX_STICKERS
 
 #: The largest id or position the API takes: well inside the integers SQLite stores, so a
 #: number past it is refused as invalid instead of failing when it is bound.
@@ -135,9 +135,6 @@ class SiteFields(In):
     show_details: bool = True
     show_phase: bool = True
     show_rating: bool = True
-    #: How to make the site safe to work on, in the owner's words; printed on the warning
-    #: stickers and the door map when set.
-    isolation_instructions: Trimmed = Field("", max_length=4000)
     #: The printer nudge: how far the sticker sheets print shifted right and down, in mm.
     nudge_x_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
     nudge_y_mm: float = Field(0.0, ge=-MAX_NUDGE_MM, le=MAX_NUDGE_MM)
@@ -167,7 +164,6 @@ class SiteOut(Out):
     show_phase: bool
     show_rating: bool
     default_template_id: int | None
-    isolation_instructions: str
     nudge_x_mm: float
     nudge_y_mm: float
     #: Counts every batch of changes to the site or anything in it, and every undo.
@@ -176,22 +172,74 @@ class SiteOut(Out):
     updated_at: datetime
 
 
+class CupboardFields(In):
+    """A cupboard apart from its place among the site's cupboards."""
+
+    name: Name = Field(max_length=100)
+
+
+class CupboardIn(CupboardFields):
+    """A cupboard, as made or changed."""
+
+    #: Where it goes among the site's cupboards, the others moving along; past the last is last.
+    #: None puts a new one last and leaves one in place.
+    position: int | None = Field(None, ge=0, le=MAX_INT)
+
+
+class CupboardOut(Out):
+    """A cupboard of a site."""
+
+    id: int
+    site_id: int
+    name: str
+    position: int
+
+
+class StickerFields(In):
+    """A warning sticker apart from its place among its cupboard's stickers."""
+
+    title: Trimmed = Field("", max_length=100)
+    #: As much as a sticker holds legibly, with room to spare.
+    text: Trimmed = Field("", max_length=1000)
+    #: Whether the print view prints it.
+    print: bool = True
+
+
+class StickerIn(StickerFields):
+    """A warning sticker, as made or changed."""
+
+    #: Where it goes among the cupboard's stickers, the others moving along; past the last is
+    #: last. None puts a new one last and leaves one in place.
+    position: int | None = Field(None, ge=0, le=MAX_INT)
+
+
+class StickerOut(Out):
+    """A cupboard's second-power-source warning sticker."""
+
+    id: int
+    cupboard_id: int
+    position: int
+    title: str
+    text: str
+    print: bool
+
+
 class PanelFields(In):
-    """A panel apart from its place among the site's panels."""
+    """A panel apart from its cupboard and its place among the cupboard's panels."""
 
     name: Name = Field(max_length=100)
     module_width_mm: float = Field(17.5, gt=0, le=100)
     numbering: Numbering = "sequential"
-    #: The cupboard it shares with the site's other panels of this name, which number their
-    #: circuits as one and share a door map; "" (or only spaces) for a cupboard of its own.
-    cupboard: Trimmed = Field("", max_length=100)
 
 
 class PanelIn(PanelFields):
     """A panel, as made or changed."""
 
-    #: Where it goes among the site's panels, the others moving along; past the last is last.
-    #: None puts a new one last and leaves one in place.
+    #: The cupboard it is in. None makes a new panel a cupboard of its own, named after it, and
+    #: leaves a panel being changed where it is.
+    cupboard_id: int | None = Field(None, ge=1, le=MAX_INT)
+    #: Where it goes among its cupboard's panels, the others moving along; past the last is
+    #: last. None puts a new one (or one moved to another cupboard) last and leaves one in place.
     position: int | None = Field(None, ge=0, le=MAX_INT)
 
 
@@ -212,9 +260,12 @@ class RowIn(RowFields):
 
 
 class OrderIn(In):
-    """A new order for a site's panels or a panel's rows: each of their ids once, first to last."""
+    """A new order for a site's cupboards, a cupboard's panels or stickers, or a panel's rows:
+    each of their ids once, first to last."""
 
-    ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(max_length=max(MAX_PANELS, MAX_ROWS))
+    ids: list[Annotated[int, Field(ge=1, le=MAX_INT)]] = Field(
+        max_length=max(MAX_PANELS, MAX_ROWS, MAX_STICKERS)
+    )
 
 
 class RowOut(Out):
@@ -234,11 +285,11 @@ class PanelOut(Out):
     id: int
     site_id: int
     name: str
+    cupboard_id: int
+    #: Its place among its cupboard's panels.
     position: int
     module_width_mm: float
     numbering: Numbering
-    #: The cupboard it shares with the panels of the same name; "" for a cupboard of its own.
-    cupboard: str
 
 
 class PanelDetail(PanelOut):
@@ -258,15 +309,15 @@ class PanelDetail(PanelOut):
     rows: list[RowOut]
 
 
-class CupboardDetail(BaseModel):
-    """A cupboard: the panels with the same cupboard name, or a panel in none on its own, and
-    whether it needs the second-power-source warning, which belongs to the cupboard (beside its
-    main switch or on its door) rather than to each of its panels."""
+class CupboardDetail(CupboardOut):
+    """A cupboard with its panels and warning stickers, and whether it needs the
+    second-power-source warning, which belongs to the cupboard (beside its main switch or on its
+    door) rather than to each of its panels."""
 
-    #: The name its panels share; "" for a panel that is a cupboard of its own.
-    name: str
-    #: Its panels' ids, in the site's order.
+    #: Its panels' ids, in order.
     panel_ids: list[int]
+    #: Its warning stickers, in order.
+    stickers: list[StickerOut]
     needs_warning: bool
     #: The ids of the source nodes on whose path back to the grid anything in it lies, in the
     #: site's order of nodes; the warning names them.
@@ -415,7 +466,7 @@ class SiteDetail(SiteOut):
     in rail order, and nodes, each with its derived values."""
 
     panels: list[PanelDetail]
-    #: The site's cupboards, in the order of their first panels.
+    #: The site's cupboards, in order; ``panels`` follow them, cupboard by cupboard.
     cupboards: list[CupboardDetail]
     devices: list[DeviceDetail]
     nodes: list[NodeDetail]
@@ -476,7 +527,7 @@ class ChangeOut(Out):
     #: Shared by the changes one request made, which undo reverts together.
     batch: str
     at: datetime
-    entity: Literal["site", "panel", "row", "device", "node"]
+    entity: Literal["site", "cupboard", "sticker", "panel", "row", "device", "node"]
     entity_id: int
     action: Literal["create", "update", "delete"]
     before: dict[str, Any] | None

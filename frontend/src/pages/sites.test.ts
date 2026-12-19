@@ -59,7 +59,6 @@ describe("Sites", () => {
       show_phase: true,
       show_rating: true,
       default_template_id: 1,
-      isolation_instructions: "Switch off the backup unit first.",
       nudge_x_mm: 1.5,
       nudge_y_mm: -0.5,
       revision: 4,
@@ -153,19 +152,18 @@ describe("Sites", () => {
     /** A made-up exported document. */
     const DOCUMENT: SiteDocument = {
       format: "fusebox-site",
-      version: 1,
+      version: 2,
       site: {
         name: "Barn",
         phase_names: ["L1", "L2", "L3"],
         show_details: true,
         show_phase: true,
         show_rating: true,
-        isolation_instructions: "",
         nudge_x_mm: 0,
         nudge_y_mm: 0,
         default_template: null,
       },
-      panels: [],
+      cupboards: [],
       nodes: [],
     };
     const IMPORTED: ImportResult = { site: { ...SITE, id: 9, name: "Barn" }, report: [] };
@@ -298,11 +296,9 @@ describe("Sites", () => {
     });
 
     it("says where in an exported document an import was refused, and which of its fields are not valid", async () => {
-      const document = {
-        ...DOCUMENT,
-        panels: [{ name: "Hall", module_width_mm: 17.5, numbering: "sequential", rows: [{ modules: 12, label_height_mm: 57, print: true, devices: [{ key: "k1", name: "Kitchen" }] }] }],
-      } as unknown as SiteDocument;
-      let answer: unknown = { status: 422, body: { detail: "unknown_key", at: ["panels", 0, "rows", 0, "devices", 0, "supply"] } };
+      const hall = { name: "Hall", module_width_mm: 17.5, numbering: "sequential", rows: [{ modules: 12, label_height_mm: 57, print: true, devices: [{ key: "k1", name: "Kitchen" }] }] };
+      const document = { ...DOCUMENT, cupboards: [{ name: "Meter cupboard", stickers: [], panels: [hall] }] } as unknown as SiteDocument;
+      let answer: unknown = { status: 422, body: { detail: "unknown_key", at: ["cupboards", 0, "panels", 0, "rows", 0, "devices", 0, "supply"] } };
       const { api } = fakeApi({ "GET /sites": [SITE], "POST /sites/import": () => answer });
       render(Sites, { api });
       await choose(JSON.stringify(document));
@@ -310,7 +306,7 @@ describe("Sites", () => {
         "The file was not imported: Something in the file is fed from a key that nothing in the file has. It is at panel Hall, row 1, device 1 (Kitchen), supply.",
       );
 
-      answer = { status: 422, body: { detail: [{ loc: ["body", "panels", 0, "rows", 0, "label_height_mm"], msg: "Input should be less than or equal to 300" }] } };
+      answer = { status: 422, body: { detail: [{ loc: ["body", "cupboards", 0, "panels", 0, "rows", 0, "label_height_mm"], msg: "Input should be less than or equal to 300" }] } };
       await choose(JSON.stringify(document));
       await waitFor(() =>
         expect(screen.getByRole("alert")).toHaveTextContent(
@@ -332,7 +328,7 @@ describe("Sites", () => {
     it("refuses a document from a newer version, and a JSON file that is not a fusebox document, without sending it", async () => {
       const { api, calls } = fakeApi({ "GET /sites": [SITE] });
       render(Sites, { api });
-      await choose(JSON.stringify({ ...DOCUMENT, version: 2 }));
+      await choose(JSON.stringify({ ...DOCUMENT, version: 3 }));
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "The file was not imported: It was made by a newer version of fusebox; update this one to import it.",
       );

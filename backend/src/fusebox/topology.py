@@ -59,10 +59,9 @@ class PanelLike(Protocol):
     """What the topology reads from a panel."""
 
     id: int
-    position: int
     numbering: str
-    #: The cupboard it shares with the panels of the same name; "" for a cupboard of its own.
-    cupboard: str
+    #: The cupboard it is in, which numbers its panels' circuits as one.
+    cupboard_id: int
 
 
 class RowLike(Protocol):
@@ -116,7 +115,9 @@ class Topology:
         nodes: Iterable[Supplied],
     ) -> None:
         self.phase_names = list(phase_names)
+        #: The panels in the site's order (cupboard by cupboard), which rail order follows.
         self.panels = {panel.id: panel for panel in panels}
+        self._panel_place = {ident: place for place, ident in enumerate(self.panels)}
         self.rows = {row.id: row for row in rows}
         self.devices = {device.id: device for device in devices}
         self.nodes = {node.id: node for node in nodes}
@@ -537,25 +538,27 @@ class Topology:
                 """Where a device sits, as a key that sorts in rail order."""
                 row = self.rows[device.row_id]
                 panel = self.panels[row.panel_id]
-                return (panel.position, panel.id, row.position, row.id, device.position, device.id)
+                return (
+                    self._panel_place[panel.id],
+                    row.position,
+                    row.id,
+                    device.position,
+                    device.id,
+                )
 
             self._order = sorted(self.devices.values(), key=place)
         return self._order
 
-    def cupboards(self) -> list[list[int]]:
-        """The site's cupboards, in the order of their first panels, each as the ids of its
-        panels in the site's order: the panels with the same cupboard name, and each panel in
-        none on its own."""
-        found: dict[str | int, list[int]] = {}
-        for panel in sorted(self.panels.values(), key=lambda panel: (panel.position, panel.id)):
-            found.setdefault(self.cupboard_of(panel.id), []).append(panel.id)
-        return list(found.values())
+    def cupboard_panels(self) -> dict[int, list[int]]:
+        """Each cupboard's id, in the site's order, with the ids of its panels in order."""
+        found: dict[int, list[int]] = {}
+        for panel in self.panels.values():
+            found.setdefault(panel.cupboard_id, []).append(panel.id)
+        return found
 
-    def cupboard_of(self, panel_id: int) -> str | int:
-        """What a panel's cupboard is known by: its name, or the panel's id for a panel that is
-        a cupboard of its own."""
-        panel = self.panels[panel_id]
-        return panel.cupboard or panel.id
+    def cupboard_of(self, panel_id: int) -> int:
+        """The id of a panel's cupboard."""
+        return self.panels[panel_id].cupboard_id
 
     def number(self, device_id: int) -> str | None:
         """The number ``device_id``'s cupboard gives it, or None for a kind that is not numbered.

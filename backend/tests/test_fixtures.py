@@ -16,7 +16,7 @@ import pytest
 from test_topology import D, Installation, N, P, R
 
 from fusebox.api.routers.diagram import diagram_out
-from fusebox.api.views import cupboard_detail, derived, panel_derived
+from fusebox.api.views import derived, panel_derived
 from fusebox.diagram import cells, layout
 from fusebox.topology import Ref
 
@@ -47,7 +47,7 @@ def sample_site() -> Installation:
     grid → backup unit (a battery connected into it) → RCD 1 in the Hall, fed by cable with L1
     and L3 crossed → two circuits; a breaker and a generator connected to nothing."""
     s = Installation()
-    s.panels += [P(1, 0), P(2, 1, "module")]
+    s.panels += [P(1, cupboard_id=1), P(2, "module", cupboard_id=2)]
     s.rows += [R(10, 1, 0, 12), R(11, 1, 1, 8)]
     s.nodes += [
         N(30, "grid", name="Grid"),
@@ -82,7 +82,15 @@ def sample_answer() -> dict[str, Any]:
         "diagram": diagram_of(sample_site)(),
         "derived": {key(ref): derived(t, ref) for ref in refs},
         "panels": {str(ident): panel_derived(t, ident) for ident in t.panels},
-        "cupboards": [cupboard_detail(t, ids).model_dump() for ids in t.cupboards()],
+        "cupboards": [
+            {
+                "panel_ids": ids,
+                "needs_warning": t.cupboard_needs_warning(ids),
+                "warning_sources": t.cupboard_warning_sources(ids),
+                "backup_sourced": t.cupboard_backup_sourced(ids),
+            }
+            for ids in t.cupboard_panels().values()
+        ],
     }
 
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { device, SITE_DETAIL } from "../testing";
+import { device, inCupboards, SITE_DETAIL } from "../testing";
 import type { Device, SiteDetail } from "./api";
 import {
   clashes,
@@ -19,27 +19,24 @@ import { TWO_PANELS } from "./print/testing";
 const byId = (id: number, site: SiteDetail = TWO_PANELS) => site.devices.find((d) => d.id === id)!;
 const [hall, shed] = TWO_PANELS.panels as [(typeof TWO_PANELS.panels)[0], (typeof TWO_PANELS.panels)[0]];
 /** The two panels in one cupboard. */
-const TOGETHER: SiteDetail = { ...TWO_PANELS, panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+const TOGETHER: SiteDetail = inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]);
 
 describe("cupboards", () => {
-  it("makes one cupboard of the panels sharing a name, and one of each panel without", () => {
-    const site: SiteDetail = {
-      ...TWO_PANELS,
-      panels: [
-        { ...hall, cupboard: "Meter cupboard" },
-        { ...shed, cupboard: "" },
-        { ...shed, id: 7, name: "Annex", position: 2, cupboard: "Meter cupboard", rows: [] },
-      ],
-    };
+  it("lists the site's cupboards in order, each with its panels in order", () => {
+    const annex = { ...shed, id: 7, name: "Annex", rows: [] };
+    const site = inCupboards({ ...TWO_PANELS, panels: [hall, shed, annex] }, [
+      ["Meter cupboard", [1, 7]],
+      ["Shed", [2]],
+    ]);
     expect(cupboards(site).map((each) => [each.name, each.panels.map((panel) => panel.name)])).toEqual([
       ["Meter cupboard", ["Hall", "Annex"]],
       ["Shed", ["Shed"]],
     ]);
-    expect(cupboardOf(site, site.panels[2]!).name).toBe("Meter cupboard");
+    expect(cupboardOf(site, site.panels[1]!).name).toBe("Meter cupboard");
     expect(cupboardNamed(site, "Shed")!.name).toBe("Shed");
     expect(cupboardNamed(site, "Nowhere")!.name).toBe("Meter cupboard");
     expect(cupboardNamed(site, null)!.name).toBe("Meter cupboard");
-    expect(cupboardNamed({ ...site, panels: [] }, null)).toBeUndefined();
+    expect(cupboardNamed({ ...site, cupboards: [] }, null)).toBeUndefined();
   });
 });
 
@@ -118,11 +115,10 @@ describe("clashes", () => {
   it("lists clashes cupboard by cupboard, in the order of their first panels", () => {
     // The Shed's panel comes first in the site, though the devices list the House's first.
     const site: SiteDetail = {
-      ...TWO_PANELS,
-      panels: [
-        { ...TWO_PANELS.panels[1]!, position: 0, cupboard: "Shed cupboard" },
-        { ...TWO_PANELS.panels[0]!, position: 1, cupboard: "House" },
-      ],
+      ...inCupboards(TWO_PANELS, [
+        ["Shed cupboard", [2]],
+        ["House", [1]],
+      ]),
       devices: TWO_PANELS.devices.map((d) => {
         if (d.id === 21 || d.id === 23) return { ...d, label: "K", display_label: "K" };
         if (d.id === 51 || d.id === 52) return { ...d, label: "S", display_label: "S" };
@@ -136,7 +132,7 @@ describe("clashes", () => {
   });
 
   it("lets two cupboards show the same label", () => {
-    const apart = { ...numbered({ label: "RCD 1", display_label: "RCD 1" }), panels: TWO_PANELS.panels };
+    const apart = { ...numbered({ label: "RCD 1", display_label: "RCD 1" }), panels: TWO_PANELS.panels, cupboards: TWO_PANELS.cupboards };
     expect(clashes(apart)).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import schema from "../../openapi.json";
-import { DEFAULTS, LIMITS } from "./limits";
+import { DEFAULTS, DOCUMENT_VERSION, LIMITS } from "./limits";
 
 type Property = Record<string, unknown> & { anyOf?: Record<string, unknown>[]; items?: Record<string, unknown> };
 
@@ -17,13 +17,16 @@ describe("LIMITS", () => {
     const checks: [unknown, string, string, string][] = [
       [LIMITS.site.name, "SiteUpdate", "name", "maxLength"],
       [LIMITS.site.phase, "SiteUpdate", "phase_names", "maxLength"],
-      [LIMITS.site.instructions, "SiteUpdate", "isolation_instructions", "maxLength"],
       [LIMITS.site.nudge, "SiteUpdate", "nudge_x_mm", "maximum"],
       [-LIMITS.site.nudge, "SiteUpdate", "nudge_y_mm", "minimum"],
       [LIMITS.site.name, "PrototypeIn", "name", "maxLength"],
       [LIMITS.panel.name, "PanelIn", "name", "maxLength"],
       [LIMITS.panel.moduleWidth, "PanelIn", "module_width_mm", "maximum"],
-      [LIMITS.panel.cupboard, "PanelIn", "cupboard", "maxLength"],
+      [DOCUMENT_VERSION, "SiteDocument", "version", "const"],
+      [LIMITS.cupboard.name, "CupboardIn", "name", "maxLength"],
+      [LIMITS.cupboard.stickers, "CupboardDocument", "stickers", "maxItems"],
+      [LIMITS.sticker.title, "StickerIn", "title", "maxLength"],
+      [LIMITS.sticker.text, "StickerIn", "text", "maxLength"],
       [DEFAULTS.moduleWidth, "PanelIn", "module_width_mm", "default"],
       [LIMITS.row.modules, "RowIn", "modules", "maximum"],
       [LIMITS.row.labelHeight, "RowIn", "label_height_mm", "maximum"],

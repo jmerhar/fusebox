@@ -33,6 +33,7 @@ from .document import MAX_IMPORT_BYTES
 from .routers import (
     account,
     auth,
+    cupboards,
     devices,
     diagram,
     exchange,
@@ -97,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(router, prefix=API_PREFIX)
     # The installation's routers need a session for every route, whether or not a route names
     # the user; tests/test_access.py sweeps the schema for any route that answers without one.
-    for module in (sites, panels, devices, templates, exchange, diagram):
+    for module in (sites, cupboards, panels, devices, templates, exchange, diagram):
         app.include_router(module.router, prefix=API_PREFIX, dependencies=[Depends(get_session)])
     app.add_exception_handler(Invalid, refuse_invalid)
     app.add_exception_handler(RequestValidationError, refuse_unvalidated)

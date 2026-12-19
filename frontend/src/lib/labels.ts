@@ -1,27 +1,26 @@
 /**
- * Devices named by their labels across a site's cupboards. Panels with the same cupboard name are
- * one cupboard, numbered as one, so a label such as "1" or "RCD 2" is unique within its cupboard
- * (unless typed twice by hand, which `clashes` finds) but not across the site. Wherever labels of
- * more than one cupboard are listed together, the ones from another cupboard follow its name:
- * "1–3; Shed · 4". A panel whose cupboard name is empty is a cupboard of its own, called by the
- * panel's name.
+ * Devices named by their labels across a site's cupboards. A cupboard's panels are numbered as
+ * one, so a label such as "1" or "RCD 2" is unique within its cupboard (unless typed twice by
+ * hand, which `clashes` finds) but not across the site. Wherever labels of more than one cupboard
+ * are listed together, the ones from another cupboard follow its name: "1–3; Shed · 4".
  */
 
-import type { Device, Panel, SiteDetail } from "./api";
+import type { CupboardDetail, Device, Panel, SiteDetail } from "./api";
 import { ranges, sentenceList } from "./format";
 import { DEVICE_KINDS } from "./words";
 
-/** One cupboard: its panels in the site's order, and what it is called. */
+/** One cupboard: its record, its panels in order, and what it is called. */
 export interface Cupboard {
-  /** What tells it apart from the site's other cupboards: its name, or its only panel's id. */
+  /** What tells it apart from the site's other cupboards: its id, as "cupboard:7". */
   key: string;
-  /** Its name, or its only panel's name for a cupboard of its own. */
   name: string;
   panels: Panel[];
+  /** The cupboard as the site answers with it: its warning and its stickers. */
+  detail: CupboardDetail;
 }
 
-/** What a panel's cupboard is known by: its name, or the panel's id for a cupboard of its own. */
-export const cupboardKey = (panel: Panel): string => (panel.cupboard ? `cupboard:${panel.cupboard}` : `panel:${panel.id}`);
+/** What a panel's cupboard is known by: its id, as "cupboard:7". */
+export const cupboardKey = (panel: Panel): string => `cupboard:${panel.cupboard_id}`;
 
 /** What a site's derived lookups are worked out from once, and kept while the site object is the same. */
 interface Lookups {
@@ -38,22 +37,18 @@ const cache = new WeakMap<SiteDetail, Lookups>();
 function lookups(site: SiteDetail): Lookups {
   let found = cache.get(site);
   if (found) return found;
-  const cupboards: Cupboard[] = [];
-  const byKey = new Map<string, Cupboard>();
+  const panelById = new Map(site.panels.map((panel) => [panel.id, panel]));
   const byPanel = new Map<number, Cupboard>();
   const panelOfRow = new Map<number, Panel>();
-  for (const panel of site.panels) {
-    const key = cupboardKey(panel);
-    let cupboard = byKey.get(key);
-    if (!cupboard) {
-      cupboard = { key, name: panel.cupboard || panel.name, panels: [] };
-      byKey.set(key, cupboard);
-      cupboards.push(cupboard);
+  const cupboards = site.cupboards.map((detail): Cupboard => {
+    const panels = detail.panel_ids.flatMap((id) => panelById.get(id) ?? []);
+    const cupboard = { key: `cupboard:${detail.id}`, name: detail.name, panels, detail };
+    for (const panel of panels) {
+      byPanel.set(panel.id, cupboard);
+      for (const row of panel.rows) panelOfRow.set(row.id, panel);
     }
-    cupboard.panels.push(panel);
-    byPanel.set(panel.id, cupboard);
-    for (const row of panel.rows) panelOfRow.set(row.id, panel);
-  }
+    return cupboard;
+  });
   const labelCupboards = new Map<string, Set<string>>();
   for (const device of site.devices) {
     const panel = panelOfRow.get(device.row_id);
@@ -67,7 +62,7 @@ function lookups(site: SiteDetail): Lookups {
   return found;
 }
 
-/** The site's cupboards, in the order of their first panels. */
+/** The site's cupboards, in order. */
 export const cupboards = (site: SiteDetail): Cupboard[] => lookups(site).cupboards;
 
 /** The cupboard a panel is in. */
@@ -82,9 +77,9 @@ export function deviceCupboard(site: SiteDetail, device: Device): Cupboard | und
   return panel && cupboardOf(site, panel);
 }
 
-/** The cupboard called `name` (a panel's name, for a cupboard of its own); the first when none is. */
+/** The cupboard with panels called `name`; the first with panels when none is. */
 export function cupboardNamed(site: SiteDetail, name: string | null): Cupboard | undefined {
-  const all = cupboards(site);
+  const all = cupboards(site).filter((cupboard) => cupboard.panels.length > 0);
   return all.find((cupboard) => cupboard.name === name) ?? all[0];
 }
 

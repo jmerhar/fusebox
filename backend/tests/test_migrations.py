@@ -39,8 +39,10 @@ def test_the_migrations_seed_the_avery_l7168_template(data_dir: Path) -> None:
     assert [dict(row) for row in rows] == [{"id": 1, **L7168}]
 
 
-def test_a_panel_already_there_becomes_a_cupboard_of_its_own(data_dir: Path) -> None:
-    PROJECT.alembic(data_dir, "upgrade", "0001")
+def test_cupboard_names_become_cupboards_in_the_order_of_their_first_panels(
+    data_dir: Path,
+) -> None:
+    PROJECT.alembic(data_dir, "upgrade", "0003")
     engine = sa.create_engine(PROJECT.sync_url(data_dir))
     try:
         with engine.begin() as connection:
@@ -49,19 +51,38 @@ def test_a_panel_already_there_becomes_a_cupboard_of_its_own(data_dir: Path) -> 
                     "INSERT INTO site (id, name, phase_names, show_details, show_phase,"
                     " show_rating, isolation_instructions, nudge_x_mm, nudge_y_mm, revision,"
                     ' created_at, updated_at) VALUES (1, \'Cottage\', \'["L1", "L2", "L3"]\','
-                    " 1, 1, 1, '', 0, 0, 0, '2026-01-01', '2026-01-01')"
+                    " 1, 1, 1, 'Isolate it', 0, 0, 0, '2026-01-01', '2026-01-01')"
                 )
             )
-            connection.execute(
-                sa.text(
-                    "INSERT INTO panel (id, site_id, name, position, module_width_mm, numbering)"
-                    " VALUES (1, 1, 'Hall', 0, 17.5, 'sequential')"
+            for ident, name, position, cupboard in (
+                (1, "Left", 0, "Meter cupboard"),
+                (2, "Shed", 1, ""),
+                (3, "Right", 2, "Meter cupboard"),
+            ):
+                connection.execute(
+                    sa.text(
+                        "INSERT INTO panel (id, site_id, name, position, module_width_mm,"
+                        " numbering, cupboard) VALUES (:id, 1, :name, :position, 17.5,"
+                        " 'sequential', :cupboard)"
+                    ),
+                    {"id": ident, "name": name, "position": position, "cupboard": cupboard},
                 )
-            )
         PROJECT.alembic(data_dir, "upgrade", "head")
         with engine.connect() as connection:
-            panels = connection.execute(sa.text("SELECT name, cupboard FROM panel")).all()
+            cupboards = connection.execute(
+                sa.text("SELECT id, name, position FROM cupboard ORDER BY position")
+            ).all()
+            panels = connection.execute(
+                sa.text("SELECT id, cupboard_id, position FROM panel ORDER BY id")
+            ).all()
+            columns = {
+                row[1] for row in connection.execute(sa.text("PRAGMA table_info(site)")).all()
+            }
     finally:
         engine.dispose()
 
-    assert [tuple(panel) for panel in panels] == [("Hall", "")]
+    meter, shed = cupboards
+    assert (meter.name, meter.position) == ("Meter cupboard", 0)
+    assert (shed.name, shed.position) == ("Shed", 1)
+    assert [tuple(row) for row in panels] == [(1, meter.id, 0), (2, shed.id, 0), (3, meter.id, 1)]
+    assert "isolation_instructions" not in columns

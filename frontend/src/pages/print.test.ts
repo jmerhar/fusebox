@@ -4,7 +4,7 @@ import App from "../App.svelte";
 import type { SiteDetail } from "../lib/api";
 import { calibration, layout } from "../lib/print/sheets";
 import { L7168, LETTER, TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
-import { ME, fakeApi, fakeAuthenticator, refuse, type Answer } from "../testing";
+import { ME, fakeApi, fakeAuthenticator, inCupboards, refuse, type Answer } from "../testing";
 import Print from "./Print.svelte";
 
 const TODAY = new Date("2026-12-18T12:00:00Z");
@@ -13,7 +13,7 @@ const TODAY = new Date("2026-12-18T12:00:00Z");
 async function open(answers: Record<string, Answer> = {}, site: SiteDetail = WITH_SOURCES, query = "") {
   const fake = fakeApi({ "GET /sites/3": site, "GET /templates": [L7168, LETTER], ...answers });
   const printPage = vi.fn();
-  render(Print, { api: fake.api, id: 3, today: TODAY, printPage, query });
+  render(Print, { api: fake.api, id: 3, today: TODAY, printPage, query, confirmDelete: () => true });
   await screen.findByRole("heading", { name: `Print ${site.name}` });
   return { ...fake, printPage };
 }
@@ -43,29 +43,47 @@ describe("Print stickers", () => {
     expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "RCD 1 Hob Induction 3-phase"]);
     // The light orange band takes dark ink.
     expect(document.querySelector<HTMLElement>(".pc .lbl .bd")!.style.color).toBe("rgb(17, 17, 17)");
-    const warning = screen.getByRole("note", { name: "Warning sticker for Hall" });
+    const warning = screen.getByRole("note", { name: /^Warning sticker for Hall/ });
     expect(warning).toHaveTextContent("Second power sources: Home battery and inverter");
-    expect(warning).toHaveTextContent("the backup unit keeps it live.");
-    expect(warning.querySelector(".how")).toHaveTextContent("Switch off the backup unit first.");
+    expect(warning).toHaveTextContent("Switch off the backup unit first.");
     expect(screen.getByText("1 sheet of Avery L7168.")).toBeInTheDocument();
     expect(document.querySelector(".cal")).toBeNull();
   });
 
-  it("prints one warning sticker for a cupboard of several panels, captioned with its name", async () => {
-    await open({}, {
-      ...WITH_SOURCES,
-      panels: WITH_SOURCES.panels.map((panel) => (panel.id === 5 ? panel : { ...panel, cupboard: "Meter cupboard" })),
-      cupboards: [
-        { name: "Meter cupboard", panel_ids: [1, 2], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true },
-        WITH_SOURCES.cupboards[2]!,
-      ],
-    });
+  it("prints each warning sticker of a cupboard of several panels, captioned with its name, unless unticked", async () => {
+    const site = inCupboards(WITH_SOURCES, [["Meter cupboard", [1, 2]], ["Barn", [5]]]);
+    const stickers = [
+      { id: 71, cupboard_id: 1, position: 0, title: "Second power source", text: "Main switch off.", print: true },
+      { id: 72, cupboard_id: 1, position: 1, title: "Tweede voedingsbron", text: "Hoofdschakelaar uit.", print: true },
+    ];
+    const { calls } = await open(
+      { "PUT /stickers/72": { ...stickers[1], print: false } },
+      { ...site, cupboards: site.cupboards.map((each) => (each.id === 1 ? { ...each, stickers } : each)) },
+    );
     expect(captions().filter((caption) => caption?.startsWith("Warning"))).toEqual([
-      "Warning sticker · Meter cupboard, beside its main switch or on its door",
+      "Warning sticker 1 · Meter cupboard, beside its main switch or on its door",
+      "Warning sticker 2 · Meter cupboard, beside its main switch or on its door",
     ]);
-    const warning = screen.getByRole("note", { name: "Warning sticker for Meter cupboard" });
-    expect(warning).toHaveTextContent("Second power sources: Home battery, inverter and generator");
-    expect(warning).toHaveTextContent("Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.");
+    expect(screen.getByRole("note", { name: "Warning sticker for Meter cupboard: Tweede voedingsbron" })).toHaveTextContent("Hoofdschakelaar uit.");
+    await fireEvent.click(screen.getByLabelText("Meter cupboard · Warning 2: Tweede voedingsbron"));
+    await waitFor(() => expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ title: "Tweede voedingsbron", print: false }));
+  });
+
+  it("says when a cupboard needs a warning sticker, and adds one worded for it", async () => {
+    const bare = { ...WITH_SOURCES, cupboards: WITH_SOURCES.cupboards.map((each) => ({ ...each, stickers: [] })) };
+    const { calls } = await open({ "POST /cupboards/1/stickers": { status: 201, body: {} } }, bare);
+    expect(screen.getByText("Hall needs a warning sticker: add one below.")).toBeInTheDocument();
+    expect(screen.getByText("Its second power sources: Home battery and inverter.")).toBeInTheDocument();
+    expect(captions().filter((caption) => caption?.startsWith("Warning"))).toEqual([]);
+    await fireEvent.click(screen.getByRole("button", { name: "Add a warning sticker to Hall" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")!.body).toEqual({
+        title: "Second power source",
+        text: "Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.",
+        print: true,
+        position: null,
+      }),
+    );
   });
 
   it("shifts the sheet by the printer nudge, and saves a new one with every other setting", async () => {
@@ -79,7 +97,6 @@ describe("Print stickers", () => {
       name: "Farmhouse",
       nudge_x_mm: -2,
       nudge_y_mm: -0.5,
-      isolation_instructions: "Switch off the backup unit first.",
       revision: 4,
     });
     await fireEvent.change(screen.getByLabelText("Printer nudge down (mm)"), { target: { value: "0.5" } });
@@ -134,8 +151,8 @@ describe("Print stickers", () => {
         return { ...WITH_SOURCES.panels[0]!.rows[1]!, print: true };
       },
     });
-    const rows = screen.getByRole("group", { name: "Rows to print" });
-    expect(within(rows).getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked)).toEqual([true, false]);
+    const rows = screen.getByRole("group", { name: "What to print" });
+    expect(within(rows).getAllByRole("checkbox", { name: /· Row/ }).map((box) => (box as HTMLInputElement).checked)).toEqual([true, false]);
 
     await fireEvent.click(within(rows).getByLabelText("Hall · Row 2"));
     await waitFor(() => expect(captions()).toContain("Hall · Row 2 · module 1"));
@@ -155,7 +172,7 @@ describe("Print stickers", () => {
     const tall = {
       ...WITH_SOURCES,
       panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, rows: panel.rows.map((row) => ({ ...row, label_height_mm: 150 })) })),
-      cupboards: WITH_SOURCES.cupboards.map((cupboard) => ({ ...cupboard, needs_warning: false })),
+      cupboards: WITH_SOURCES.cupboards.map((cupboard) => ({ ...cupboard, needs_warning: false, stickers: [] })),
     };
     await open({}, tall);
     expect(screen.getByRole("alert")).toHaveTextContent("Too large for a label of Avery L7168, so left out: Hall · Row 1 · modules 1–5");
@@ -164,8 +181,8 @@ describe("Print stickers", () => {
   });
 
   it("says when the site has no panels to print", async () => {
-    await open({}, { ...WITH_SOURCES, panels: [], devices: [] });
-    expect(within(screen.getByRole("group", { name: "Rows to print" })).getByText("No panels yet.")).toBeInTheDocument();
+    await open({}, { ...WITH_SOURCES, panels: [], cupboards: [], devices: [] });
+    expect(within(screen.getByRole("group", { name: "What to print" })).getByText("No panels yet.")).toBeInTheDocument();
     expect(screen.getByText("Nothing to print: choose a row with devices on it.")).toBeInTheDocument();
   });
 
@@ -485,7 +502,7 @@ describe("Print test page, door map and instructions", () => {
     ]);
     expect(screen.getByText("RCD 1: protects 1, Hob")).toBeInTheDocument();
     expect(screen.getAllByRole("row")).toHaveLength(1 + WITH_SOURCES.devices.length);
-    expect(screen.getByText("Isolation").parentElement).toHaveTextContent("Switch off the backup unit first.");
+    expect(screen.queryByText("Isolation")).toBeNull();
     expect(screen.queryByLabelText("Sticker template")).toBeNull();
     expect(sheets()).toHaveLength(0);
   });
@@ -504,7 +521,7 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByText("RCD 1: protects 1, Hob; Shed · 2")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Panel Shed" })).toBeNull();
 
-    await fireEvent.change(choice, { target: { value: "panel:2" } });
+    await fireEvent.change(choice, { target: { value: "cupboard:2" } });
     expect(maps()).toEqual(["Door map of Shed"]);
     expect(location.hash).toBe("#/sites/3/print?view=map&cupboard=Shed");
     expect(screen.getByText("Hall · RCD 1: protects 2")).toBeInTheDocument();
@@ -517,7 +534,7 @@ describe("Print test page, door map and instructions", () => {
   });
 
   it("makes one door map of a cupboard's panels, heading each panel's lines of its table", async () => {
-    const together = { ...TWO_PANELS, name: "Farmhouse", panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    const together = { ...inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]), name: "Farmhouse" };
     await open({}, together, "view=map");
     expect(screen.getByRole("heading", { name: "Meter cupboard: circuit map" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Panel Hall" })).toBeInTheDocument();
@@ -529,7 +546,7 @@ describe("Print test page, door map and instructions", () => {
   });
 
   it("lists the labels two devices of a cupboard show, which its door map cannot tell apart", async () => {
-    const together = { ...TWO_PANELS, name: "Farmhouse", panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+    const together = { ...inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]), name: "Farmhouse" };
     const typed = { ...together, devices: together.devices.map((d) => (d.id === 52 ? { ...d, label: "1", display_label: "1" } : d)) };
     await open({}, typed, "view=map");
     const alert = screen.getByRole("alert");
@@ -560,25 +577,25 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByText("Nothing to print: add a panel first.")).toBeInTheDocument();
   });
 
-  it("counts the instructions' characters against what a sticker holds legibly", async () => {
-    await open({ "PUT /sites/3": refuse(422, "invalid") });
-    const field = screen.getByLabelText<HTMLTextAreaElement>(/^Isolation instructions/);
-    const hint = () => document.getElementById(field.getAttribute("aria-describedby")!)!;
-    expect(field.maxLength).toBe(4000);
-    expect(hint()).toHaveTextContent("A warning sticker holds a few hundred characters legibly");
-    expect(hint()).toHaveTextContent(`${WITH_SOURCES.isolation_instructions.length} of 4000 characters.`);
-    await fireEvent.input(field, { target: { value: "x".repeat(450) } });
-    expect(hint()).toHaveTextContent("450 of 4000 characters.");
-    // Refused, the field goes back to what the site holds, and so does the count.
-    await fireEvent.change(field);
-    await waitFor(() => expect(hint()).toHaveTextContent(`${WITH_SOURCES.isolation_instructions.length} of 4000 characters.`));
+  it("offers each sticker's title and text at the API's limits", async () => {
+    await open();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Title of Hall warning 1/).maxLength).toBe(100);
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Text of Hall warning 1/).maxLength).toBe(1000);
   });
 
-  it("saves the isolation instructions, and prints from the browser", async () => {
-    const { calls, printPage } = await open({ "PUT /sites/3": { ...WITH_SOURCES, isolation_instructions: "Main switch off.", revision: 5 } });
-    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: "Main switch off." } });
-    await waitFor(() => expect(document.querySelector(".how")).toHaveTextContent("Main switch off."));
-    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ isolation_instructions: "Main switch off." });
+  it("saves a sticker's text, deletes a sticker once confirmed, and prints from the browser", async () => {
+    const { calls, printPage } = await open({
+      "PUT /stickers/61": { id: 61, cupboard_id: 1, position: 0, title: "T", text: "Main switch off.", print: true },
+      "DELETE /stickers/62": { status: 204, body: null },
+    });
+    await fireEvent.change(screen.getByLabelText(/^Text of Hall warning 1/), { target: { value: "Main switch off." } });
+    await waitFor(() => expect(calls.find((call) => call.method === "PUT")).toBeDefined());
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ text: "Main switch off.", title: "Second power sources: Home battery and inverter" });
+    const remove = screen.getByRole("button", { name: "Delete warning 1 of Shed" });
+    // Marked unavailable while the text's change is saved and the site fetched again.
+    await waitFor(() => expect(remove).toHaveAttribute("aria-disabled", "false"));
+    await fireEvent.click(remove);
+    await waitFor(() => expect(calls.find((call) => call.method === "DELETE")!.path).toContain("/stickers/62"));
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
   });
@@ -592,11 +609,11 @@ describe("Print while a change is saved", () => {
     return { promise, settle };
   }
 
-  it("waits for the instructions typed before Print to be saved, then prints them", async () => {
+  it("waits for a sticker's text typed before Print to be saved, then prints", async () => {
     const answer = deferred<unknown>();
-    const { printPage } = await open({ "PUT /sites/3": () => answer.promise });
+    const { printPage } = await open({ "PUT /stickers/61": () => answer.promise });
     const typed = "Main switch off, then the Normal breaker on the backup box.";
-    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: typed } });
+    await fireEvent.change(screen.getByLabelText(/^Text of Hall warning 1/), { target: { value: typed } });
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     const button = screen.getByRole("button", { name: "Saving, then printing…" });
     // Marked unavailable, not disabled, so it keeps the focus; a second press is ignored.
@@ -604,8 +621,7 @@ describe("Print while a change is saved", () => {
     expect(button).toBeEnabled();
     await fireEvent.click(button);
     expect(printPage).not.toHaveBeenCalled();
-    printPage.mockImplementation(() => expect(document.querySelector(".how")).toHaveTextContent(typed));
-    answer.settle({ ...WITH_SOURCES, isolation_instructions: typed, revision: 5 });
+    answer.settle({ id: 61, cupboard_id: 1, position: 0, title: "T", text: typed, print: true });
     await waitFor(() => expect(printPage).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "Print" })).toHaveAttribute("aria-disabled", "false");
   });
@@ -629,7 +645,7 @@ describe("Print while a change is saved", () => {
     await fireEvent.change(down, { target: { value: "2" } });
     expect(document.activeElement).toBe(down);
     expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
-    for (const label of ["Sticker template", /^Isolation instructions/, "Hall · Row 2"]) {
+    for (const label of ["Sticker template", /^Text of Hall warning 1/, "Hall · Row 2"]) {
       expect(screen.getByLabelText(label)).toBeEnabled();
     }
     answer.settle({ ...WITH_SOURCES, nudge_x_mm: 3, revision: 5 });
@@ -645,8 +661,8 @@ describe("Print while a change is saved", () => {
 
   it("prints nothing when the change is refused, and prints at once with nothing to save", async () => {
     const answer = deferred<unknown>();
-    const { printPage } = await open({ "PUT /sites/3": () => answer.promise });
-    await fireEvent.change(screen.getByLabelText(/^Isolation instructions/), { target: { value: "x".repeat(10) } });
+    const { printPage } = await open({ "PUT /stickers/61": () => answer.promise });
+    await fireEvent.change(screen.getByLabelText(/^Text of Hall warning 1/), { target: { value: "x".repeat(10) } });
     await fireEvent.click(screen.getByRole("button", { name: "Print" }));
     answer.settle(refuse(422, "invalid"));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
@@ -701,7 +717,7 @@ describe("Print failures", () => {
           return refusal;
         },
       });
-      const rows = screen.getByRole("group", { name: "Rows to print" });
+      const rows = screen.getByRole("group", { name: "What to print" });
       await fireEvent.click(within(rows).getByLabelText("Hall · Row 2"));
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
       await waitFor(() => expect(within(rows).queryByLabelText("Hall · Row 2")).toBeNull());
@@ -776,7 +792,7 @@ describe("Print failures", () => {
 
 describe("Print refusals", () => {
   it("puts every control back to what the site holds when its change is refused", async () => {
-    await open({ "PUT /sites/3": refuse(422, "invalid"), "PUT /rows/11": refuse(404, "not_found") });
+    await open({ "PUT /sites/3": refuse(422, "invalid"), "PUT /stickers/61": refuse(422, "invalid"), "PUT /rows/11": refuse(404, "not_found") });
     const nudge = screen.getByLabelText<HTMLInputElement>("Printer nudge right (mm)");
     await fireEvent.change(nudge, { target: { value: "3" } });
     await waitFor(() => expect(nudge.value).toBe("1.5"));
@@ -785,9 +801,9 @@ describe("Print refusals", () => {
     const template = screen.getByLabelText<HTMLSelectElement>("Sticker template");
     await fireEvent.change(template, { target: { value: "2" } });
     await waitFor(() => expect(template.value).toBe("1"));
-    const instructions = screen.getByLabelText<HTMLTextAreaElement>(/^Isolation instructions/);
-    await fireEvent.change(instructions, { target: { value: "x" } });
-    await waitFor(() => expect(instructions.value).toBe("Switch off the backup unit first."));
+    const text = screen.getByLabelText<HTMLTextAreaElement>(/^Text of Hall warning 1/);
+    await fireEvent.change(text, { target: { value: "x" } });
+    await waitFor(() => expect(text.value).toBe("Switch off the backup unit first."));
 
     const row = screen.getByLabelText<HTMLInputElement>("Hall · Row 2");
     await fireEvent.click(row);

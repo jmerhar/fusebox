@@ -72,9 +72,9 @@ export function nodeBody(node: SupplyNode): NodeIn {
   };
 }
 
-/** A panel's stored fields, as its PUT body, left where it is among the site's panels. */
+/** A panel's stored fields, as its PUT body, left in its cupboard where it is. */
 export function panelBody(panel: Panel): PanelIn {
-  return { name: panel.name, position: null, module_width_mm: panel.module_width_mm, numbering: panel.numbering, cupboard: panel.cupboard };
+  return { name: panel.name, cupboard_id: null, position: null, module_width_mm: panel.module_width_mm, numbering: panel.numbering };
 }
 
 /** A row's stored fields, as its PUT body, left where it is in its panel. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { device, SITE_DETAIL } from "../../testing";
+import { device, inCupboards, SITE_DETAIL } from "../../testing";
 import type { Device, SiteDetail } from "../api";
 import { INK, NO_GROUP_COLOUR } from "../drawing";
 import { cupboardOf, cupboards } from "../labels";
@@ -103,7 +103,7 @@ describe("door maps of a site of two cupboards", () => {
 });
 
 describe("the door map of a cupboard of two panels", () => {
-  const together: SiteDetail = { ...TWO_PANELS, panels: TWO_PANELS.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
+  const together: SiteDetail = inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]);
 
   it("is one map, its labels its own, its table headed by panel", () => {
     expect(cupboards(together).map((each) => each.name)).toEqual(["Meter cupboard"]);
@@ -165,43 +165,20 @@ describe("table", () => {
 });
 
 describe("tips", () => {
-  it("explains RCDs, warns of the cupboard's second sources and prints the owner's isolation instructions", () => {
-    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES)).map((tip) => tip.title)).toEqual([
-      "An RCD tripped?",
-      "Test the RCDs",
-      "Second power sources: Home battery and inverter",
-      "Isolation",
-    ]);
-    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES)).at(-1)!.text).toBe("Switch off the backup unit first.");
-    // The Shed has nothing behind an RCD, but a generator behind it.
-    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES, 1))).toEqual([
-      { title: "Second power source: generator", text: "This panel can be live from it with its supply switched off." },
-      { title: "Isolation", text: "Switch off the backup unit first." },
-    ]);
+  it("explains RCDs where anything is behind one", () => {
+    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES)).map((tip) => tip.title)).toEqual(["An RCD tripped?", "Test the RCDs"]);
+    // The Shed has nothing behind an RCD.
+    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES, 1))).toEqual([]);
   });
 
-  it("gives a cupboard of several panels one warning, naming every source behind any of them", () => {
-    const site: SiteDetail = {
-      ...WITH_SOURCES,
-      panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })),
-      cupboards: [{ name: "Meter cupboard", panel_ids: [1, 2, 5], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true }],
-    };
-    const warned = tips(site, cupboardAt(site)).filter((tip) => tip.title.includes("Second power"));
-    expect(warned).toEqual([
-      {
-        title: "Second power sources: Home battery, inverter and generator",
-        text: "Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.",
-      },
-    ]);
+  it("leaves the second-power-source warning to the cupboard's warning stickers", () => {
+    const site = inCupboards(WITH_SOURCES, [["Meter cupboard", [1, 2, 5]]]);
+    expect(tips(site, cupboardAt(site)).map((tip) => tip.title)).not.toContainEqual(expect.stringContaining("Second power"));
   });
 
   it("says how to read a surge protector, and skips what the site has none of", () => {
     const spd = device({ id: 40, row_id: 10, position: 6, kind: "spd", name: "Surge" });
-    const site = {
-      ...SITE_DETAIL,
-      isolation_instructions: "",
-      devices: [SITE_DETAIL.devices[4]!, spd],
-    };
+    const site = { ...SITE_DETAIL, devices: [SITE_DETAIL.devices[4]!, spd] };
     expect(tips(site, cupboardAt(site))).toEqual([
       { title: "Surge protector", text: "Its status window shows green while it protects. A red window means a cartridge to replace." },
     ]);

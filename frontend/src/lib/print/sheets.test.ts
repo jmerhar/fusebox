@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { device, SITE_DETAIL } from "../../testing";
+import { cupboard, device, SITE_DETAIL } from "../../testing";
 import type { CupboardDetail, Device, Panel, SiteDetail } from "../api";
 import { cupboards } from "../labels";
 import {
@@ -25,7 +25,7 @@ import {
   warningSize,
 } from "./sheets";
 import { L7168, LETTER } from "./testing";
-import { warningFor } from "./warning";
+import type { Warning } from "./warning";
 
 /** A row of a made-up site: its modules, label height, whether it prints, and its devices. */
 type RowSpec = { modules: number; height?: number; print?: boolean; spans: (number | null)[] };
@@ -34,7 +34,8 @@ type RowSpec = { modules: number; height?: number; print?: boolean; spans: (numb
  * A made-up site of panels with rows; each row's `spans` fill it from the left, a number a
  * device that many modules wide and null a free module. `warning` marks the panels that need
  * the warning, by index, and `together` the panels in one "Meter cupboard", whose warning is
- * theirs together; every other panel is a cupboard of its own.
+ * theirs together; every other panel is a cupboard of its own, named after it. A cupboard that
+ * needs the warning carries one sticker for it.
  */
 function siteOf(panels: RowSpec[][], { warning = [] as number[], together = [] as number[], moduleWidth = 17.5 } = {}): SiteDetail {
   let ids = 100;
@@ -45,10 +46,10 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], together = [] a
       id: panelId,
       site_id: 3,
       name: `Panel ${panelId}`,
+      cupboard_id: together.includes(panelIndex) ? 1000 : panelId,
       position: panelIndex,
       module_width_mm: moduleWidth,
       numbering: "sequential",
-      cupboard: together.includes(panelIndex) ? "Meter cupboard" : "",
       needs_warning: warning.includes(panelIndex),
       warning_sources: warning.includes(panelIndex) ? [31] : [],
       backed_up: false,
@@ -76,13 +77,18 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], together = [] a
   });
   const grouped: CupboardDetail[] = [];
   for (const panel of built) {
-    const shared = panel.cupboard ? grouped.find((each) => each.name === panel.cupboard) : undefined;
+    const shared = grouped.find((each) => each.id === panel.cupboard_id);
     const warned = { needs_warning: panel.needs_warning, warning_sources: panel.warning_sources };
-    if (!shared) grouped.push({ name: panel.cupboard, panel_ids: [panel.id], ...warned, backup_sourced: false });
-    else {
+    if (!shared) {
+      const name = panel.cupboard_id === 1000 ? "Meter cupboard" : panel.name;
+      grouped.push(cupboard({ id: panel.cupboard_id, name, panel_ids: [panel.id], ...warned }));
+    } else {
       shared.panel_ids.push(panel.id);
       if (panel.needs_warning) Object.assign(shared, warned);
     }
+  }
+  for (const each of grouped) {
+    if (each.needs_warning) each.stickers = [{ id: each.id, cupboard_id: each.id, position: 0, title: "Second power source", text: "", print: true }];
   }
   return { ...SITE_DETAIL, panels: built, cupboards: grouped, devices };
 }
@@ -241,7 +247,10 @@ describe("pieces", () => {
 
 describe("warningSize", () => {
   const site = siteOf([[{ modules: 4, spans: [1] }]], { warning: [0] });
-  const warning = (instructions: string) => warningFor({ ...site, isolation_instructions: instructions }, cupboards(site)[0]!)!;
+  const warning = (text: string): Warning => ({
+    cupboard: cupboards(site)[0]!,
+    sticker: { id: 1, cupboard_id: 1, position: 0, title: "Second power source: Home battery", text, print: true },
+  });
   const l7168 = room(L7168);
 
   it("is WARNING_MM while its words fit that", () => {
@@ -249,12 +258,12 @@ describe("warningSize", () => {
     expect(warningSize(warning("Switch off the main switch."), l7168)).toEqual(WARNING_MM);
   });
 
-  it("grows taller for longer instructions, then as wide as the label, up to its room", () => {
+  it("grows taller for a longer text, then as wide as the label, up to its room", () => {
     const some = warningSize(warning("Switch off the main switch, then the inverter's isolator. ".repeat(16)), l7168);
     expect(some.width).toBe(WARNING_MM.width);
     expect(some.height).toBeGreaterThan(WARNING_MM.height);
     expect(some.height).toBeLessThan(l7168.height - CAPTION_MM);
-    // The most instructions the API takes, 4000 characters, need the label's whole width.
+    // A text far longer than a sticker holds legibly needs the label's whole width.
     const many = warningSize(warning("Lock off each isolator and prove the tester before and after. ".repeat(63)), l7168);
     expect(many.width).toBe(l7168.width);
     expect(many.height).toBeGreaterThan(some.height);

@@ -289,11 +289,31 @@ details.card > summary h2 {
 }
 
 .cupboard > .cn {
+  display: flex;
   flex-basis: 100%;
+  gap: 3mm;
+  align-items: center;
   margin: 0;
+  background: none;
   color: #cfcdc8;
   font-size: 4.5mm;
   font-weight: 700;
+  text-align: left;
+}
+
+.cupboard > .cn .tag {
+  font-size: 3mm;
+}
+
+.cupboard > .cn[aria-pressed="true"] {
+  color: #ffb84d;
+}
+
+.cupboard > .empty {
+  flex-basis: 100%;
+  margin: 0;
+  color: #9a9894;
+  font-size: 3.5mm;
 }
 
 .plate {

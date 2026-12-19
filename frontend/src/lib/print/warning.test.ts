@@ -1,17 +1,32 @@
 import { describe, expect, it } from "vitest";
-import type { SiteDetail } from "../api";
+import type { SiteDetail, Sticker } from "../api";
 import { cupboards } from "../labels";
 import { node, WITH_SOURCES } from "./testing";
-import { sourceNames, warningFor, warnings } from "./warning";
+import { DEFAULT_TITLE, defaultText, missing, sourceNames, warnings } from "./warning";
 
-/** `WITH_SOURCES` with the Hall and the Shed in one "Meter cupboard". */
-const TOGETHER: SiteDetail = {
-  ...WITH_SOURCES,
-  panels: WITH_SOURCES.panels.map((panel) => (panel.id === 5 ? panel : { ...panel, cupboard: "Meter cupboard" })),
-  cupboards: [
-    { name: "Meter cupboard", panel_ids: [1, 2], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true },
-    WITH_SOURCES.cupboards[2]!,
-  ],
+/** A sticker of the cupboard `cupboardId`, at `position`. */
+const sticker = (id: number, cupboardId: number, position: number, title: string, print = true): Sticker => ({
+  id,
+  cupboard_id: cupboardId,
+  position,
+  title,
+  text: `${title} text`,
+  print,
+});
+
+/** `WITH_SOURCES` without its warning stickers. */
+const UNWRITTEN: SiteDetail = { ...WITH_SOURCES, cupboards: WITH_SOURCES.cupboards.map((each) => ({ ...each, stickers: [] })) };
+
+/** `UNWRITTEN` with two stickers on the Hall and one on the Barn, which needs no warning. */
+const WRITTEN: SiteDetail = {
+  ...UNWRITTEN,
+  cupboards: UNWRITTEN.cupboards.map((each) =>
+    each.id === 1
+      ? { ...each, stickers: [sticker(1, 1, 0, "Second power source"), sticker(2, 1, 1, "Tweede voedingsbron", false)] }
+      : each.id === 5
+        ? { ...each, stickers: [sticker(3, 5, 0, "Spare")] }
+        : each,
+  ),
 };
 
 describe("sourceNames", () => {
@@ -23,45 +38,28 @@ describe("sourceNames", () => {
 });
 
 describe("warnings", () => {
-  it("warns on exactly the cupboards that need it, naming the sources behind each", () => {
-    expect(warnings(WITH_SOURCES).map((w) => [w.cupboard.name, w.title])).toEqual([
-      ["Hall", "Second power sources: Home battery and inverter"],
-      ["Shed", "Second power source: generator"],
+  it("lists every cupboard's stickers as written, cupboard by cupboard, whether they print or not", () => {
+    expect(warnings(WRITTEN).map((w) => [w.cupboard.name, w.sticker.title, w.sticker.print])).toEqual([
+      ["Hall", "Second power source", true],
+      ["Hall", "Tweede voedingsbron", false],
+      ["Barn", "Spare", true],
     ]);
+    expect(warnings(UNWRITTEN)).toEqual([]);
   });
+});
 
-  it("gives a cupboard of several panels one warning, naming every source behind any of them", () => {
-    expect(warnings(TOGETHER).map((w) => [w.cupboard.name, w.title, w.body])).toEqual([
-      [
-        "Meter cupboard",
-        "Second power sources: Home battery, inverter and generator",
-        "Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.",
-      ],
-    ]);
+describe("missing", () => {
+  it("names the cupboards that need a warning and have no sticker yet", () => {
+    expect(missing(UNWRITTEN).map((each) => each.name)).toEqual(["Hall", "Shed"]);
+    expect(missing(WRITTEN).map((each) => each.name)).toEqual(["Shed"]);
   });
+});
 
-  it("says a backup unit keeps a cupboard live when it is on a source's path upstream of one", () => {
-    const [backed, plain] = warnings(WITH_SOURCES);
-    expect(backed!.body).toBe("Switching off the grid supply does not make this panel dead: the backup unit keeps it live.");
-    expect(plain!.body).toBe("This panel can be live from it with its supply switched off.");
+describe("defaultText", () => {
+  it("says what the warning means for the cupboard, for its owner to change", () => {
     const [hall, shed] = cupboards(WITH_SOURCES);
-    const [hallDetail, shedDetail] = WITH_SOURCES.cupboards;
-    const unsourced = warningFor({ ...WITH_SOURCES, cupboards: [{ ...hallDetail!, backup_sourced: false }] }, hall!)!;
-    expect(unsourced.body).toBe("This panel can be live from them with its supply switched off.");
-    const two = warningFor({ ...WITH_SOURCES, cupboards: [{ ...shedDetail!, warning_sources: [33, 34] }] }, shed!)!;
-    expect(two.body).toBe("This panel can be live from them with its supply switched off.");
-    const named = warningFor({ ...TOGETHER, cupboards: [{ ...TOGETHER.cupboards[0]!, backup_sourced: false }] }, cupboards(TOGETHER)[0]!)!;
-    expect(named.body).toBe("This cupboard can be live from them with its supply switched off.");
-  });
-
-  it("gives none for a cupboard that needs none, or that the API's answer does not list", () => {
-    const [, , barn] = cupboards(WITH_SOURCES);
-    expect(warningFor(WITH_SOURCES, barn!)).toBeUndefined();
-    expect(warningFor({ ...WITH_SOURCES, cupboards: [] }, barn!)).toBeUndefined();
-  });
-
-  it("carries the owner's isolation instructions as written, and none when none are written", () => {
-    expect(warnings(WITH_SOURCES)[0]!.instructions).toBe("Switch off the backup unit first.");
-    expect(warnings({ ...WITH_SOURCES, isolation_instructions: "" })[0]!.instructions).toBe("");
+    expect(DEFAULT_TITLE).toBe("Second power source");
+    expect(defaultText(hall!)).toBe("Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.");
+    expect(defaultText(shed!)).toBe("This cupboard can be live from a second power source with its supply switched off.");
   });
 });

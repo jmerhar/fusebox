@@ -36,6 +36,8 @@ class Builder:
     def __init__(self, client: httpx.AsyncClient, site_id: int) -> None:
         self.client = client
         self.site_id = site_id
+        #: The cupboards made through ``cupboard``, by name.
+        self.cupboards: dict[str, dict] = {}
 
     @classmethod
     async def new(cls, client: httpx.AsyncClient, name: str = "Test house", **fields: Any):
@@ -43,11 +45,28 @@ class Builder:
         site = await ok(client.post("/api/sites", json={"name": name, **fields}), 201)
         return cls(client, site["id"])
 
-    async def panel(self, name: str = "Panel", **fields: Any) -> dict:
-        """Add a panel."""
+    async def cupboard(self, name: str = "Cupboard", **fields: Any) -> dict:
+        """The cupboard of that name made through this builder, made when it is first named."""
+        if name not in self.cupboards:
+            body = {"name": name, **fields}
+            url = f"/api/sites/{self.site_id}/cupboards"
+            made = await ok(self.client.post(url, json=body, params=await self.at()), 201)
+            self.cupboards[name] = made
+        return self.cupboards[name]
+
+    async def panel(self, name: str = "Panel", cupboard: str | None = None, **fields: Any) -> dict:
+        """Add a panel: in the cupboard named ``cupboard`` (see ``cupboard``), else in one of
+        its own."""
         body = {"name": name, **fields}
+        if cupboard is not None:
+            body["cupboard_id"] = (await self.cupboard(cupboard))["id"]
         url = f"/api/sites/{self.site_id}/panels"
         return await ok(self.client.post(url, json=body, params=await self.at()), 201)
+
+    async def sticker(self, cupboard_id: int, **fields: Any) -> dict:
+        """Add a warning sticker to a cupboard."""
+        url = f"/api/cupboards/{cupboard_id}/stickers"
+        return await ok(self.client.post(url, json=fields, params=await self.at()), 201)
 
     async def row(self, panel_id: int, modules: int = 12, **fields: Any) -> dict:
         """Add a row to a panel."""

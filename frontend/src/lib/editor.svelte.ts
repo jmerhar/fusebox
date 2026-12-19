@@ -8,6 +8,7 @@
 import {
   ApiError,
   type Api,
+  type CupboardDetail,
   type Device,
   type DeviceIn,
   type NodeIn,
@@ -29,7 +30,7 @@ import { deviceTitle, nodeTitle } from "./words";
 
 /** What is selected: a device, row, panel or node by id, or a free module to put a device on. */
 export type Selection =
-  | { kind: "device" | "row" | "panel" | "node"; id: number }
+  | { kind: "device" | "row" | "panel" | "node" | "cupboard"; id: number }
   | { kind: "slot"; rowId: number; position: number }
   | null;
 
@@ -206,9 +207,9 @@ export class SiteEditor {
     }, "Saved the site's settings.");
   }
 
-  /** Add a panel after the others, and select it. */
-  async addPanel(name: string): Promise<boolean> {
-    const body: PanelIn = { name, position: null, module_width_mm: DEFAULTS.moduleWidth, numbering: "sequential", cupboard: "" };
+  /** Add a panel last in a cupboard, or in a new cupboard of its own named after it, and select it. */
+  async addPanel(name: string, cupboardId: number | null = null): Promise<boolean> {
+    const body: PanelIn = { name, cupboard_id: cupboardId, position: null, module_width_mm: DEFAULTS.moduleWidth, numbering: "sequential" };
     const panel = await this.run(() => this.api.createPanel(this.id, body, this.revision), (made) => `Added the panel ${made.name}.`);
     if (panel) this.selectNew({ kind: "panel", id: panel.id });
     return panel !== undefined;
@@ -223,20 +224,58 @@ export class SiteEditor {
   }
 
   /**
-   * Move a panel one place earlier (-1) or later (1) among the site's panels, from where it is
-   * when the change's turn comes, so moves asked for in quick succession add up; one that would
-   * take it past either end then, or a panel gone by then, is left out.
+   * Move a panel one place earlier (-1) or later (1) among its cupboard's panels, from where it
+   * is when the change's turn comes, so moves asked for in quick succession add up; one that
+   * would take it past either end then, or a panel gone by then, is left out.
    */
   async movePanel(panel: Panel, by: -1 | 1): Promise<void> {
     await this.run(
       async () => {
-        const ids = this.site!.panels.map((each) => each.id);
+        const current = this.panel(panel.id);
+        const cupboard = this.site!.cupboards.find((each) => each.id === current?.cupboard_id);
+        const ids = cupboard?.panel_ids ?? [];
         const order = swap(ids, ids.indexOf(panel.id), by);
-        if (order) await this.api.orderPanels(this.id, order, this.revision);
+        if (order && cupboard) await this.api.orderPanels(cupboard.id, order, this.revision);
         return order !== null;
       },
       (moved) => (moved ? `Moved the panel ${panel.name} ${by < 0 ? "earlier" : "later"}.` : ""),
     );
+  }
+
+  /** Add a cupboard after the site's others. */
+  async addCupboard(name: string): Promise<boolean> {
+    const made = await this.run(() => this.api.createCupboard(this.id, { name, position: null }, this.revision), () => `Added the cupboard ${name}.`);
+    return made !== undefined;
+  }
+
+  /** Rename a cupboard, leaving it where it is. */
+  renameCupboard(cupboard: CupboardDetail, name: string): Promise<CupboardDetail | undefined> {
+    return this.run(async () => {
+      await this.api.updateCupboard(cupboard.id, { name, position: null }, this.revision);
+      return { ...cupboard, name: name.trim() };
+    }, `Renamed the cupboard to ${name.trim()}.`);
+  }
+
+  /**
+   * Move a cupboard one place earlier (-1) or later (1) among the site's cupboards, from where it
+   * is when the change's turn comes; past either end, or once gone, it is left out.
+   */
+  async moveCupboard(cupboard: CupboardDetail, by: -1 | 1): Promise<void> {
+    await this.run(
+      async () => {
+        const ids = this.site!.cupboards.map((each) => each.id);
+        const order = swap(ids, ids.indexOf(cupboard.id), by);
+        if (order) await this.api.orderCupboards(this.id, order, this.revision);
+        return order !== null;
+      },
+      (moved) => (moved ? `Moved the cupboard ${cupboard.name} ${by < 0 ? "earlier" : "later"}.` : ""),
+    );
+  }
+
+  /** Delete a cupboard that holds no panel, with its warning stickers, once confirmed. */
+  async removeCupboard(cupboard: CupboardDetail): Promise<void> {
+    if (!this.ask(`Delete the cupboard ${cupboard.name} with its warning stickers?`)) return;
+    await this.removed(() => this.api.deleteCupboard(cupboard.id, this.revision), `Deleted the cupboard ${cupboard.name}.`);
   }
 
   /** Delete a panel with its rows and their devices, once confirmed. */
@@ -402,7 +441,16 @@ export class SiteEditor {
   open(selection: Selection): void {
     if (selection === null || selection.kind === "slot") return;
     const { kind, id } = selection;
-    const held = kind === "device" ? this.device(id) : kind === "row" ? this.row(id) : kind === "panel" ? this.panel(id) : this.node(id);
+    const held =
+      kind === "device"
+        ? this.device(id)
+        : kind === "row"
+          ? this.row(id)
+          : kind === "panel"
+            ? this.panel(id)
+            : kind === "cupboard"
+              ? this.cupboard(id)
+              : this.node(id);
     if (held) {
       this.select(selection);
       return;
@@ -412,8 +460,8 @@ export class SiteEditor {
     this.notice = `The ${kind === "node" ? "supply equipment" : kind} that link names is not in this site any more.`;
   }
 
-  /** Whether the device, row, panel or node `id` is the one selected. */
-  isSelected(kind: "device" | "row" | "panel" | "node", id: number): boolean {
+  /** Whether the device, row, panel, node or cupboard `id` is the one selected. */
+  isSelected(kind: "device" | "row" | "panel" | "node" | "cupboard", id: number): boolean {
     return this.selection?.kind === kind && this.selection.id === id;
   }
 
@@ -425,6 +473,11 @@ export class SiteEditor {
   /** The node with `id`, if the site has it. */
   node(id: number): SupplyNode | undefined {
     return this.site?.nodes.find((node) => node.id === id);
+  }
+
+  /** The cupboard with `id`, if the site has it. */
+  cupboard(id: number): CupboardDetail | undefined {
+    return this.site?.cupboards.find((cupboard) => cupboard.id === id);
   }
 
   /** The panel with `id`, if the site has it. */

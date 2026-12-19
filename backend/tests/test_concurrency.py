@@ -161,9 +161,9 @@ async def test_a_feed_set_while_its_supply_is_deleted(client, site, row, monkeyp
 
 
 async def test_two_orders_of_the_panels(client, site, hold) -> None:
-    a, b, c = [await site.panel(name) for name in "ABC"]
+    a, b, c = [await site.panel(name, "Main") for name in "ABC"]
     read = await site.at()
-    url = f"/api/sites/{site.site_id}/panels/order"
+    url = f"/api/cupboards/{site.cupboards['Main']['id']}/panels/order"
     hold(editing, "load_site", 2)
     responses = await asyncio.gather(
         client.put(url, json={"ids": [c["id"], a["id"], b["id"]]}, params=read),
@@ -177,16 +177,21 @@ async def test_two_orders_of_the_panels(client, site, hold) -> None:
 
 
 async def test_a_panel_added_while_the_panels_are_ordered(client, site, hold) -> None:
-    a, b = await site.panel("A"), await site.panel("B")
+    a, b = await site.panel("A", "Main"), await site.panel("B", "Main")
+    main = site.cupboards["Main"]["id"]
     read = await site.at()
     hold(editing, "load_site", 2)
     responses = await asyncio.gather(
         client.put(
-            f"/api/sites/{site.site_id}/panels/order",
+            f"/api/cupboards/{main}/panels/order",
             json={"ids": [b["id"], a["id"]]},
             params=read,
         ),
-        client.post(f"/api/sites/{site.site_id}/panels", json={"name": "C"}, params=read),
+        client.post(
+            f"/api/sites/{site.site_id}/panels",
+            json={"name": "C", "cupboard_id": main},
+            params=read,
+        ),
     )
     assert refusals(responses) in ([(200, None), CHANGED], [(201, None), CHANGED])
     names = [p["name"] for p in (await site.get())["panels"]]
@@ -283,7 +288,7 @@ async def test_a_template_deleted_while_an_import_reuses_it(client, user, hold) 
     template = await ok(client.post("/api/templates", json=SHEET), 201)
     document = {
         "format": "fusebox-site",
-        "version": 1,
+        "version": 2,
         "site": {"name": "Copy", "default_template": SHEET},
     }
     hold(exchange, "_matching", 2)
@@ -319,7 +324,7 @@ async def test_the_first_template_deleted_while_a_new_site_takes_it(client, user
 
 
 async def test_the_first_template_deleted_while_an_import_takes_it(client, user, hold) -> None:
-    document = {"format": "fusebox-site", "version": 1, "site": {"name": "Copy"}}
+    document = {"format": "fusebox-site", "version": 2, "site": {"name": "Copy"}}
     second = await ok(client.post("/api/templates", json=SHEET), 201)
     hold(exchange, "first_template", 2)
     hold(templates, "_in_use", 2)
@@ -364,7 +369,7 @@ class TestTurns:
         sizes = {"page_width_mm": 148, "page_height_mm": 105, "columns": 1, "rows": 1}
         template = {"name": "Postcard", "label_width_mm": 148, "label_height_mm": 105, **sizes}
         site_settings = {"name": "Copy", "default_template": template}
-        document = {"format": "fusebox-site", "version": 1, "site": site_settings}
+        document = {"format": "fusebox-site", "version": 2, "site": site_settings}
         hold(editing, "load_site", 2)
         responses = await asyncio.gather(
             client.post(f"/api/sites/{site.site_id}/panels", json={"name": "P"}, params=read),

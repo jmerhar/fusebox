@@ -1,6 +1,6 @@
 /** Made-up sticker templates and a site with power sources, for the print view's tests. */
 
-import { device, SITE_DETAIL } from "../../testing";
+import { cupboard, device, SITE_DETAIL } from "../../testing";
 import type { Panel, SiteDetail, SupplyNode, Template } from "../api";
 
 /** Avery L7168, as the initial migration seeds it: two labels on A4. */
@@ -49,19 +49,35 @@ const [hall, shed] = SITE_DETAIL.panels as [Panel, Panel];
  * The sample site with sources, standing for a named battery and an unnamed inverter connected
  * into a backup unit that the Hall's main switch feeds, and an unnamed generator connected into
  * the Shed; the Barn has none. The sources' links are left out and the warnings given as the API
- * would derive them. Each panel is a cupboard of its own.
+ * would derive them. Each panel is a cupboard of its own; the Hall and the Shed carry a warning
+ * sticker each.
  */
 export const WITH_SOURCES: SiteDetail = {
   ...SITE_DETAIL,
   panels: [
     { ...hall, needs_warning: true, warning_sources: [32, 33], backed_up: true, backup_sourced: true },
     { ...shed, needs_warning: true, warning_sources: [34], backed_up: false, backup_sourced: false },
-    { ...shed, id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false },
+    { ...shed, id: 5, cupboard_id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false },
   ],
   cupboards: [
-    { name: "", panel_ids: [1], needs_warning: true, warning_sources: [32, 33], backup_sourced: true },
-    { name: "", panel_ids: [2], needs_warning: true, warning_sources: [34], backup_sourced: false },
-    { name: "", panel_ids: [5], needs_warning: false, warning_sources: [], backup_sourced: false },
+    cupboard({
+      id: 1,
+      name: "Hall",
+      panel_ids: [1],
+      needs_warning: true,
+      warning_sources: [32, 33],
+      backup_sourced: true,
+      stickers: [{ id: 61, cupboard_id: 1, position: 0, title: "Second power sources: Home battery and inverter", text: "Switch off the backup unit first.", print: true }],
+    }),
+    cupboard({
+      id: 2,
+      name: "Shed",
+      panel_ids: [2],
+      needs_warning: true,
+      warning_sources: [34],
+      stickers: [{ id: 62, cupboard_id: 2, position: 0, title: "Second power source: generator", text: "Stop the generator first.", print: true }],
+    }),
+    cupboard({ id: 5, name: "Barn", panel_ids: [5] }),
   ],
   nodes: [...SITE_DETAIL.nodes, node(32, "battery", "Home battery"), node(33, "inverter"), node(34, "generator")],
 };
