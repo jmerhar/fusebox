@@ -242,7 +242,8 @@ class PanelOut(Out):
 
 
 class PanelDetail(PanelOut):
-    """A panel with its rows, and whether it needs the second-power-source warning."""
+    """A panel with its rows, and whether anything in it lies on a power source's path back to
+    the grid; the warning sticker is its cupboard's (``SiteDetail.cupboards``)."""
 
     needs_warning: bool
     #: The ids of the source nodes (inverters, batteries…) on whose path back to the grid

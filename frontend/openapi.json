@@ -1616,7 +1616,7 @@
         "type": "object"
       },
       "PanelDetail": {
-        "description": "A panel with its rows, and whether it needs the second-power-source warning.",
+        "description": "A panel with its rows, and whether anything in it lies on a power source's path back to\nthe grid; the warning sticker is its cupboard's (``SiteDetail.cupboards``).",
         "properties": {
           "backed_up": {
             "title": "Backed Up",

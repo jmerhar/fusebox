@@ -1339,7 +1339,8 @@ export interface components {
         };
         /**
          * PanelDetail
-         * @description A panel with its rows, and whether it needs the second-power-source warning.
+         * @description A panel with its rows, and whether anything in it lies on a power source's path back to
+         *     the grid; the warning sticker is its cupboard's (``SiteDetail.cupboards``).
          */
         PanelDetail: {
             /** Backed Up */
