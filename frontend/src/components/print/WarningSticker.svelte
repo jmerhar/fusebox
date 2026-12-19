@@ -27,10 +27,10 @@
     position: absolute;
     inset: 0;
     display: flex;
-    gap: 2mm;
+    gap: 4mm;
     align-items: center;
-    padding: 1.5mm 2.5mm;
-    border: 0.6mm solid #111;
+    padding: 3mm 4mm;
+    border: 0.8mm solid #111;
     background: #ffd400;
     color: #111;
     font-family: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif-condensed, sans-serif;
@@ -38,15 +38,15 @@
 
   svg {
     flex: none;
-    width: 15mm;
-    height: 13mm;
+    width: 18mm;
+    height: 15.6mm;
   }
 
   .fit {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 0.8mm;
+    gap: 2mm;
     justify-content: center;
     height: 100%;
     overflow: hidden;
@@ -54,12 +54,14 @@
 
   .nm {
     font-weight: 700;
-    line-height: 1.05;
+    line-height: 1.15;
+    letter-spacing: 0.01em;
   }
 
   .dt {
     font-weight: 500;
-    line-height: 1.1;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
     white-space: pre-line;
   }
 </style>

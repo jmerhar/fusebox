@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, cupboard, device, fakeApi, inCupboards, refuse, settle } from "../testing";
+import { type Answer, SITE_DETAIL, change, cupboard, device, fakeApi, inCupboards, refuse, settle } from "../testing";
+
+/** An answer saying there is a change to undo, so Undo shows. */
+const UNDOABLE = [change({ id: 1, batch: "b1", entity: "panel", action: "create", after: { name: "Loft" } })];
 
 /**
  * The Site page, on its panels tab, over a fake API whose site is `state.site`: a write's answer can change it, and
@@ -999,6 +1002,7 @@ describe("The keyboard's focus", () => {
       },
       "PUT /panels/1/rows/order": [],
       "POST /sites/3/undo": [],
+      "GET /sites/3/undo": UNDOABLE,
     }));
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
     await settle();
@@ -1026,7 +1030,7 @@ describe("The keyboard's focus", () => {
     await settle();
     expect(document.activeElement).toBe(down);
 
-    const undo = screen.getByRole("button", { name: /^Undo/ });
+    const undo = await screen.findByRole("button", { name: /^Undo/ });
     undo.focus();
     void fireEvent.click(undo);
     expect(undo).toHaveAttribute("aria-disabled", "true");
@@ -1044,16 +1048,19 @@ describe("The keyboard's focus", () => {
     expect(scrolled.mock.contexts.at(-1)).toBe(inspector());
     expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" });
 
-    // Another editing tab shows what is selected without taking the focus or scrolling.
+    // A device opened from the table, which has no inspector beside it, is handed the focus by
+    // the drawing's inspector once the panels tab shows.
     await show("devices");
-    expect(within(inspector()).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("link", { name: "Edit Hob in the drawing" }));
     expect(scrolled).toHaveBeenCalledOnce();
-    await fireEvent.click(screen.getByRole("button", { name: "Select Hob" }));
-    expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Hob" }));
     await show("panels");
+    await waitFor(() => expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Hob" })));
     await fireEvent.click(screen.getByRole("button", { name: "Row 2 of Hall" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Row 2 of Hall" }));
+    // Another tab with the inspector shows what is selected without taking the focus or scrolling.
     await show("equipment");
+    expect(within(inspector()).getByRole("heading", { name: "Row 2 of Hall" })).toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalledTimes(3);
     await fireEvent.click(screen.getByRole("button", { name: "Box" }));
     expect(document.activeElement).toBe(within(inspector()).getByRole("heading", { name: "Box" }));
     expect(scrolled).toHaveBeenCalledTimes(4);
@@ -1079,7 +1086,7 @@ describe("The keyboard's focus", () => {
 
 describe("Escape and an empty site", () => {
   it("hands the focus back to what is selected in the drawing on Escape", async () => {
-    await open(() => ({}));
+    await open(() => ({ "GET /sites/3/undo": UNDOABLE }));
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
     await settle();
     const name = field("Name");
@@ -1087,7 +1094,7 @@ describe("Escape and an empty site", () => {
     await fireEvent.keyDown(name, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hob" }));
     // Escape elsewhere on the page is left alone.
-    const undo = screen.getByRole("button", { name: /^Undo/ });
+    const undo = await screen.findByRole("button", { name: /^Undo/ });
     undo.focus();
     await fireEvent.keyDown(undo, { key: "Escape" });
     expect(document.activeElement).toBe(undo);

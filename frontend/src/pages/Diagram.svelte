@@ -31,7 +31,6 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte";
   import NotFound from "../components/NotFound.svelte";
-  import SiteHeader from "../components/SiteHeader.svelte";
   import { ApiError, type Api, type Diagram, type DiagramRef, type SiteDetail } from "../lib/api";
   import {
     LIVE_MARK,
@@ -206,7 +205,7 @@
 <!-- Clicks are only noted here, for the focus to come back to the link followed. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="diagram-page" onclick={follow}>
-  {#if site}<SiteHeader {id} name={site.name} current="diagram" />{/if}
+  {#if site}<h1 class="screen-only">{site.name}</h1>{/if}
   {#if error}<p role="alert" class="alert bad">{error}</p>{/if}
   {#if site && diagram && plan}
     <div class="screen-only">

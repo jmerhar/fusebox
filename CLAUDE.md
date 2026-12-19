@@ -73,14 +73,14 @@ frontend/          Svelte 5, Vite, TypeScript, in English
                    the test print), /map (?cupboard=<name> or ?maps=all) and /diagram,
                    #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
-                   editor's tabs: panels, devices, equipment, settings and history, with undo
-                   in the head), Print.svelte (the stickers and door map tabs: sticker sheets,
+                   editor's tabs: panels, devices, equipment, settings and history, with what
+                   the last change did and undo floating at the foot of the window),
+                   Print.svelte (the stickers and door map tabs: sticker sheets,
                    test print, a door map per cupboard, the sticker templates), Diagram.svelte
                    (the wiring diagram: zoom, drag and arrow keys, legend, a text version of
                    the supply tree, the unconnected list, and its print pages), Account.svelte (the account's name, password, passkeys and
                    sessions, and the theme)
-  src/components/  SiteHeader.svelte (every site page's name and tabs); the editor's parts:
-                   Drawing.svelte (the panels to scale) and Label.svelte
+  src/components/  the editor's parts: Drawing.svelte (the panels to scale) and Label.svelte
                    (one label), Inspector.svelte (what is selected) with DeviceForm, RowForm,
                    PanelForm, NodeForm and SlotForm (a device added at a free module),
                    CircuitTable.svelte (every device, edited inline), Nodes.svelte (the supply

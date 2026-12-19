@@ -3,9 +3,9 @@
   supplies and phases in bulk: each cell is saved the moment it changes. Where more than one
   cupboard has devices, they are grouped under their cupboard's name, and a supply or protector in
   another cupboard than the device's is named with that cupboard ("Studio · RCD 1"). What protects
-  a device, with its group's colour, and its phase in the site's terms are the API's. Selecting a device's
-  number selects it in the drawing and the inspector, and the row of the device selected there is
-  marked. On a narrow screen each device's cells stack under their headings.
+  a device, with its group's colour, and its phase in the site's terms are the API's. A device's
+  number opens it in the drawing on the panels tab, selected, and the row of the device selected
+  there is marked. On a narrow screen each device's cells stack under their headings.
 
   A device's supply shows as its name, edged in the device's label colour; pressing it puts the
   supply select in its place, one row at a time, since a select per row would list every device
@@ -20,6 +20,7 @@
   import type { SiteEditor } from "../lib/editor.svelte";
   import { type Cupboard, deviceCupboard, manyCupboards, siteLabel, siteTitle } from "../lib/labels";
   import { LIMITS } from "../lib/limits";
+  import { tabHref } from "../lib/tabs";
   import { DEVICE_KINDS, nodeTitle } from "../lib/words";
   import SupplySelect from "./SupplySelect.svelte";
 
@@ -123,12 +124,10 @@
             {@const selected = editor.isSelected("device", device.id)}
             <tr class:selected aria-current={selected ? "true" : undefined}>
               <td data-label="No.">
-                <button
-                  type="button"
-                  class="link"
-                  aria-pressed={selected}
-                  aria-label="Select {title}"
-                  onclick={() => editor.select({ kind: "device", id: device.id })}>{device.display_label || "–"}</button
+                <a
+                  href={tabHref(editor.id, "panels")}
+                  aria-label="Edit {title} in the drawing"
+                  onclick={() => editor.select({ kind: "device", id: device.id })}>{device.display_label || "–"}</a
                 >
               </td>
               <td data-label="Row">{where(device)}</td>

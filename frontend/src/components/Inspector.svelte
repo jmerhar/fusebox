@@ -5,7 +5,6 @@
   focus when the site is fetched again after a change.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
   import type { Device } from "../lib/api";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { deviceCupboard, protectsText, siteTitle } from "../lib/labels";
@@ -29,16 +28,14 @@
   const cupboard = $derived(selection?.kind === "cupboard" ? editor.cupboard(selection.id) : undefined);
 
   let aside = $state<HTMLElement>();
-  /** The editor's hand-offs already acted on: those before it was shown, on another tab, count as done. */
-  let handed = untrack(() => editor.handoffs);
 
   // Selecting something, from the drawing, the table or here, brings it into view and puts the
   // focus on its heading (or its form's first field), so the keyboard goes on from there; an
   // addition or removal, which takes away the control that had the focus, does the same instead
   // of letting the focus fall to the top of the page.
   $effect(() => {
-    if (editor.handoffs > handed && aside) {
-      handed = editor.handoffs;
+    if (editor.handoffs > editor.handled && aside) {
+      editor.handled = editor.handoffs;
       const field = editor.focusInto === "form" ? aside.querySelector<HTMLElement>("form select, form input") : null;
       (field ?? aside.querySelector<HTMLElement>("h2") ?? aside).focus({ preventScroll: true });
       aside.scrollTop = 0;

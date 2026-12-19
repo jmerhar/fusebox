@@ -1,20 +1,28 @@
 <script lang="ts">
   import { LoginForm, PasskeyOffer, SetupForm } from "@jmerhar/jigkit/auth/svelte";
-  import { AppNav, type NavSwitch } from "@jmerhar/jigkit/nav/svelte";
+  import { AppNav, type NavItem, type NavMenu, type NavSwitch } from "@jmerhar/jigkit/nav/svelte";
   import type { Authenticator } from "@jmerhar/jigkit/passkeys";
+  import Cable from "@lucide/svelte/icons/cable";
   import CircleUser from "@lucide/svelte/icons/circle-user";
+  import DoorOpen from "@lucide/svelte/icons/door-open";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import HousePlug from "@lucide/svelte/icons/house-plug";
+  import LayoutPanelLeft from "@lucide/svelte/icons/layout-panel-left";
+  import List from "@lucide/svelte/icons/list";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
+  import Settings from "@lucide/svelte/icons/settings";
+  import Sticker from "@lucide/svelte/icons/sticker";
   import Sun from "@lucide/svelte/icons/sun";
   import User from "@lucide/svelte/icons/user";
+  import Workflow from "@lucide/svelte/icons/workflow";
   import { onMount } from "svelte";
-  import { Api, ApiError, type Me } from "./lib/api";
+  import { Api, ApiError, type Me, type Site as SiteRecord } from "./lib/api";
   import { errorMessage } from "./lib/errors";
   import { appAuthenticator, memory } from "./lib/passkeys";
   import { preferences } from "./lib/preferences.svelte";
+  import { TABS, tabHref, type SiteTab } from "./lib/tabs";
   import { chooseTheme, type Theme } from "./lib/theme";
   import NotFound from "./components/NotFound.svelte";
   import Account from "./pages/Account.svelte";
@@ -54,6 +62,53 @@
     return { name: "site", id, tab, select: new URLSearchParams(query).get("select") };
   }
   let page = $state<Page>(pageOf(location.hash));
+
+  /** The site shown, by its id, on any of its pages; null on the other pages. */
+  const siteId = $derived(page.name === "site" || page.name === "print" || page.name === "diagram" ? page.id : null);
+  /** The site's page shown, whose tab is marked current. */
+  const tab = $derived<SiteTab>(
+    page.name === "site" ? page.tab : page.name === "print" ? (page.query.startsWith("view=map") ? "map" : "stickers") : "diagram",
+  );
+  /** The sites there are, for the menu that goes between them; fetched as a site is opened. */
+  let sites = $state<SiteRecord[]>([]);
+  const TAB_ICONS = { panels: LayoutPanelLeft, devices: List, equipment: Cable, stickers: Sticker, map: DoorOpen, diagram: Workflow, settings: Settings };
+
+  // The list is fetched again whenever a site's page is opened, so a site added, renamed or
+  // deleted meanwhile shows; a failed fetch leaves the menu as it was.
+  $effect(() => {
+    if (stage !== "ready" || siteId === null) return;
+    api.sites().then(
+      (fetched) => (sites = fetched),
+      () => undefined,
+    );
+  });
+
+  /** While a site is shown, its pages are the navigation's. */
+  const navPages = $derived<NavItem[]>(
+    siteId === null
+      ? []
+      : TABS.map((each) => ({ label: each.label, href: tabHref(siteId, each.tab), icon: TAB_ICONS[each.tab], current: each.tab === tab, tab: each.bar })),
+  );
+  /**
+   * Where there is more than one site, a menu named after the one shown goes to another, or to
+   * the list of them; each entry's words are its own, a repeated name followed by the site's id.
+   */
+  const navMenus = $derived.by<NavMenu[]>(() => {
+    if (siteId === null || sites.length < 2) return [];
+    const count = (name: string) => sites.filter((each) => each.name === name).length;
+    const label = (site: SiteRecord) => (count(site.name) > 1 || site.name === "All sites" ? `${site.name} (${site.id})` : site.name);
+    const shown = sites.find((each) => each.id === siteId);
+    return [
+      {
+        label: shown ? label(shown) : "Sites",
+        icon: HousePlug,
+        items: [
+          ...sites.map((site) => ({ label: label(site), href: `#/sites/${site.id}`, current: site.id === siteId })),
+          { label: "All sites", href: "#/" },
+        ],
+      },
+    ];
+  });
   let me = $state<Me | null>(null);
   let problem = $state("");
   let offerPasskey = $state(false);
@@ -187,7 +242,8 @@
   <AppNav
     brand="Fusebox"
     home="#/"
-    pages={[{ label: "Sites", href: "#/", icon: HousePlug, current: page.name !== "account" && page.name !== "missing" }]}
+    pages={navPages}
+    menus={navMenus}
     account={{
       name: me.name,
       icon: CircleUser,

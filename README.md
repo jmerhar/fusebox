@@ -189,8 +189,8 @@ is the way back.
 3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
    the device there: its kind, width in modules, poles, rating, phase and name. The inspector
    beside the drawing edits whatever is selected, and the *Devices* tab edits every device at
-   once. Each change is saved as you make it; *Undo*, beside the site's name, says which change
-   it reverts.
+   once. Each change is saved as you make it; *Undo*, at the foot of the window, says which
+   change it reverts.
 4. **Supplies and equipment.** Give every device what it is *Fed from*: the RCD above a group of
    breakers, the main switch above the RCDs. Add what sits outside the panels on the
    *Equipment* tab (the grid connection, its meter, a backup unit, an inverter, a battery) and

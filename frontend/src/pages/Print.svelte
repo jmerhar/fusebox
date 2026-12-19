@@ -19,7 +19,6 @@
   import DoorMap from "../components/print/DoorMap.svelte";
   import StickerSheet from "../components/print/StickerSheet.svelte";
   import NotFound from "../components/NotFound.svelte";
-  import SiteHeader from "../components/SiteHeader.svelte";
   import TemplateForm from "../components/print/TemplateForm.svelte";
   import { ApiError, type Api, type Row, type SiteDetail, type SiteUpdate, type Sticker, type StickerIn, type Template } from "../lib/api";
   import { rowBody } from "../lib/bodies";
@@ -162,7 +161,8 @@
     ["show_rating", "Rating"],
     ["show_phase", "Phase"],
   ] as const;
-  /** Whether the door map prints its legend of colour groups; not saved. */
+  /** Whether the door map prints its panels, and its legend of colour groups; not saved. */
+  let showPanels = $state(true);
   let showLegend = $state(true);
   /** The door map's paper as chosen, else Letter when the sticker sheets are Letter, else A4. */
   let chosenPaper = $state<MapPaper | null>(null);
@@ -190,6 +190,8 @@
       address = `#/sites/${id}/map${maps ? `?${maps}` : ""}`;
       followed = maps ? `view=map&${maps}` : "view=map";
     }
+    // Not over another page of a site, followed meanwhile, which is left for App to show.
+    if (location.hash.startsWith("#/sites/") && !new RegExp(`^#/sites/${id}/(stickers|map)(\\?|$)`).test(location.hash)) return;
     if (location.hash !== address) history.replaceState(history.state, "", address);
   });
 
@@ -305,11 +307,14 @@
     await change(() => api.deleteSticker(sticker.id, site!.revision), "fetch");
   }
 
-  /** Make the change refused because the site changed again; its button goes, so the site's name takes the focus. */
+  /** The page's heading, the site's name, which takes the focus from a button that goes once pressed. */
+  let heading = $state<HTMLElement>();
+
+  /** Make the change refused because the site changed again; its button goes, so the heading takes the focus. */
   function again(): void {
     if (changes.busy) return;
     void changes.again();
-    document.querySelector<HTMLElement>(".site-header h1")?.focus();
+    heading?.focus();
   }
 
   /** List a template just made, by name as the API lists them, and take it as the site's own. */
@@ -449,7 +454,7 @@
 {:else}
 <div class="print-view">
   <div class="screen">
-    {#if site}<SiteHeader {id} name={site.name} current={view === "map" ? "map" : "stickers"} />{/if}
+    {#if site}<h1 tabindex="-1" bind:this={heading}>{site.name}</h1>{/if}
     {#if error || changes.error}
       <div role="alert" class="alert bad">
         <p>{error || changes.error}</p>
@@ -491,6 +496,7 @@
               {#each Object.keys(MAP_PAPER) as name (name)}<option value={name}>{name}</option>{/each}
             </select>
           </label>
+          <label class="check"><input type="checkbox" bind:checked={showPanels} /> Panels</label>
           <label class="check"><input type="checkbox" bind:checked={showLegend} /> Legend</label>
         </div>
         <p class="muted hint" id="cupboard-hint">Each cupboard's door map goes on its own door. Panels in the same cupboard share one.</p>
@@ -729,7 +735,7 @@
     <div class="pages" bind:this={pages}>
       {#if view === "map"}
         {#each maps as each (each.key)}
-          <DoorMap {site} cupboard={each} {today} paper={MAP_PAPER[mapPaper]} {showLegend} />
+          <DoorMap {site} cupboard={each} {today} paper={MAP_PAPER[mapPaper]} {showPanels} {showLegend} />
         {:else}
           <p class="empty">Nothing to print: add a panel first.</p>
         {/each}

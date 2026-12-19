@@ -28,17 +28,23 @@
 - **The editor marks a cupboard that needs a warning** at its name in the drawing instead of a
   banner over it.
 - **What labels show** (details, rating, phase) is set in the print view, where unticking the
-  details prints labels with their names only; the door map's legend can be left out there.
+  details prints labels with their names only; the door map's panels and legend can each be left
+  out there.
 - **Exported documents are format version 2:** cupboards, with their stickers, hold their
   panels. Documents of version 1 are refused.
-- **A site's pages are tabs:** Panels, Devices, Equipment, Stickers, Door map, Diagram and
-  Settings, under the site's name on every page of it, in place of the links above the editor
-  and the print view's own choice of what to show. The test print is a tickbox on the Stickers
-  tab. The selection is kept from one editing tab to the next, and each has the inspector beside
-  it, so selecting a device in the list or a piece of equipment no longer scrolls the page up to
-  the drawing. The site settings and the change history are open on the Settings tab.
-- **Undo names the change it reverts**, beside the site's name, and is unavailable when nothing
-  is left to undo. `GET /sites/{id}/undo` answers that change.
+- **A site's pages are the app's navigation:** Panels, Devices, Equipment, Stickers, Door map,
+  Diagram and Settings, in the bar at the top (the tab bar on a phone), in place of the "Sites"
+  page, the links above the editor and the print view's own choice of what to show. Where there
+  is more than one site, a menu named after the one shown goes to another or to the list; the
+  brand always goes to the list. The test print is a tickbox on the Stickers tab. The selection
+  is kept from tab to tab. The devices list takes the page's width, and a device's number opens
+  it in the drawing; selecting a piece of equipment no longer scrolls the page up to the drawing.
+  The site settings and the change history are open on the Settings tab.
+- **Undo floats at the foot of the window, naming the change it reverts,** beside what the last
+  change did, and shows only while there is something to undo. `GET /sites/{id}/undo` answers
+  that change.
+- **Warning stickers are set larger and less tightly**, with room around the words, growing
+  taller on the label as their words ask.
 - **The devices list is grouped by cupboard**, and a label is named with its cupboard only where
   it is read from another cupboard (a supply or an RCD there, a supply select's choices), so a
   cupboard's own numbers are never prefixed. The history and the supply equipment, which belong

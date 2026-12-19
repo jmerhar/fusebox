@@ -27,7 +27,7 @@ async function open(site: SiteDetail = SITE_DETAIL) {
 const table = () => screen.getByRole("table");
 /** The table's rows of devices, without its head and the cupboards' names. */
 const deviceRows = () => within(table()).getAllByRole("row").filter((row) => within(row).queryAllByRole("cell").length > 0);
-const rowOf = (name: string) => screen.getByRole("button", { name: `Select ${name}` }).closest("tr")!;
+const rowOf = (name: string) => screen.getByRole("link", { name: `Edit ${name} in the drawing` }).closest("tr")!;
 
 describe("Circuit table", () => {
   it("lists every device in rail order with the API's protection, colours and phases", async () => {
@@ -90,7 +90,7 @@ describe("Circuit table", () => {
     await settle();
     expect(writes()[0]).toMatchObject({ method: "PUT", path: "/devices/21", body: { name: "Cooker", rating: "B16", supply_device_id: 20 } });
     expect(await screen.findByLabelText("Name of 1 Cooker")).toHaveValue("Cooker");
-    expect(screen.getByRole("button", { name: "Select 1 Cooker" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Edit 1 Cooker in the drawing" })).toBeInTheDocument();
 
     const details = screen.getByLabelText("Details of 1 Cooker");
     await fireEvent.input(details, { target: { value: "Oven" } });
@@ -129,33 +129,33 @@ describe("Circuit table", () => {
     await waitFor(() => expect(rating).toHaveValue("B20"));
   });
 
-  it("selects a device from its number, in step with the drawing and the inspector", async () => {
+  it("opens a device in the drawing from its number, and marks the row of the one selected there", async () => {
     const { page } = await open();
-    const select = screen.getByRole("button", { name: "Select 1 Kitchen" });
-    await fireEvent.click(select);
+    expect(screen.queryByRole("complementary", { name: "Selected" })).toBeNull();
+    const edit = screen.getByRole("link", { name: "Edit 1 Kitchen in the drawing" });
+    expect(edit).toHaveAttribute("href", "#/sites/3");
+    await fireEvent.click(edit);
     await settle();
-    expect(select).toHaveAttribute("aria-pressed", "true");
     expect(rowOf("1 Kitchen")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).toHaveClass("selected");
-    const inspector = screen.getByRole("complementary", { name: "Selected" });
-    expect(within(inspector).getByRole("heading", { name: "1 Kitchen" })).toBeInTheDocument();
 
-    // The drawing, on the panels tab, has it selected; selecting there marks the table's row
-    // and lets go of the other.
+    // The panels tab, which App shows at that address, has it selected, and its inspector takes
+    // the focus; selecting there marks the table's row and lets go of the other.
     await page.rerender({ tab: "panels" });
     expect(screen.getByRole("button", { name: "1 Kitchen" })).toHaveAttribute("aria-pressed", "true");
+    const inspector = screen.getByRole("complementary", { name: "Selected" });
+    await waitFor(() => expect(document.activeElement).toBe(within(inspector).getByRole("heading", { name: "1 Kitchen" })));
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
     await settle();
     await page.rerender({ tab: "devices" });
     expect(rowOf("Hob")).toHaveAttribute("aria-current", "true");
     expect(rowOf("1 Kitchen")).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("button", { name: "Select 1 Kitchen" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("numbers a device without a label with a dash", async () => {
     const unnamed = { ...SITE_DETAIL.devices[4]!, name: "", display_label: "" };
     await open({ ...SITE_DETAIL, devices: [unnamed] });
-    expect(screen.getByRole("button", { name: "Select Isolator" })).toHaveTextContent("–");
+    expect(screen.getByRole("link", { name: "Edit Isolator in the drawing" })).toHaveTextContent("–");
   });
 
   it("says when there are no devices", async () => {

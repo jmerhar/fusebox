@@ -1,8 +1,9 @@
 <!--
-  The site editor, in tabs: the panels drawn to scale with adding panels, the table of every
-  device, or the site's supply equipment, each beside an inspector that edits what is selected;
-  or the site's settings and its history. Undo, in the head, names what it reverts. The selection
-  is kept from tab to tab. `select` is the address's `select` value ("device:20"), which a link
+  The site editor, in tabs: the panels drawn to scale with adding panels, or the site's supply
+  equipment, each beside an inspector that edits what is selected; the table of every device, the
+  full width of the page; or the site's settings and its history. What the last change did, and
+  Undo, naming what it reverts, float at the foot of the window. The selection is kept from tab
+  to tab. `select` is the address's `select` value ("device:20"), which a link
   such as a box of the wiring diagram uses to open the editor with that record selected.
 -->
 <script lang="ts">
@@ -13,11 +14,12 @@
   import Inspector from "../components/Inspector.svelte";
   import Nodes from "../components/Nodes.svelte";
   import NotFound from "../components/NotFound.svelte";
-  import SiteHeader, { TABS } from "../components/SiteHeader.svelte";
   import SiteSettings from "../components/SiteSettings.svelte";
   import type { Api } from "../lib/api";
   import { SiteEditor, selectionOf } from "../lib/editor.svelte";
   import { LIMITS } from "../lib/limits";
+  import { tabHref } from "../lib/tabs";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
 
   /** The editor's tabs. */
   type EditorTab = "panels" | "devices" | "equipment" | "settings";
@@ -72,24 +74,30 @@
     if (!editor.site) return;
     const selection = editor.selection;
     const query = selection && selection.kind !== "slot" ? `?select=${selection.kind}:${selection.id}` : "";
-    const address = `#/sites/${id}${TABS.find((each) => each.tab === tab)!.path}${query}`;
+    const address = `${tabHref(id, tab)}${query}`;
+    // Not over another page of a site, followed meanwhile, which is left for App to show.
+    const path = location.hash.split("?")[0]!;
+    if (path.startsWith("#/sites/") && path !== tabHref(id, tab)) return;
     if (location.hash !== address) history.replaceState(history.state, "", address);
   });
 
-  /** The editor's hand-offs of the focus already acted on here. */
-  let handed = untrack(() => editor.handoffs);
   // The settings tab has no inspector to take the focus at a hand-off, so the site's name takes it.
   $effect(() => {
-    if (editor.handoffs > handed) {
-      handed = editor.handoffs;
-      if (tab === "settings") untrack(() => document.querySelector<HTMLElement>(".site-header h1")?.focus());
+    if (tab === "settings" && editor.handoffs > editor.handled) {
+      editor.handled = editor.handoffs;
+      untrack(() => heading?.focus());
     }
   });
 
-  /** Undo's words: what it reverts, as far as that is known. */
-  const undoText = $derived(
-    editor.undoable === null ? "Nothing to undo" : editor.undoable ? `Undo: ${editor.undoable}` : "Undo the last change",
-  );
+  /** The page's heading, the site's name, which takes the focus when Undo goes with nothing left to undo. */
+  let heading = $state<HTMLElement>();
+
+  /** Undo the last change; when that leaves nothing to undo, the button goes and the heading takes the focus. */
+  async function undo(): Promise<void> {
+    if (editor.busy) return;
+    await editor.undo();
+    if (typeof editor.undoable !== "string") heading?.focus();
+  }
 
   /** The field for a new panel's name, which the skip past the drawing hands the focus to. */
   let panelField = $state<HTMLInputElement>();
@@ -104,22 +112,7 @@
 {#if editor.gone}
   <NotFound message="There is no site here: it may have been deleted." />
 {:else}
-{#if editor.site}
-  <SiteHeader {id} name={editor.site.name} current={tab}>
-    {#snippet actions()}
-      <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
-      <button
-        type="button"
-        class="secondary undo"
-        title={undoText}
-        aria-label={undoText}
-        aria-disabled={editor.busy || editor.stale !== "" || editor.undoable === null}
-        onclick={() => editor.busy || editor.stale !== "" || editor.undoable === null || editor.undo()}
-        >Undo{#if editor.undoable}<span class="undo-what">: {editor.undoable}</span>{/if}</button
-      >
-    {/snippet}
-  </SiteHeader>
-{/if}
+{#if editor.site}<h1 tabindex="-1" bind:this={heading}>{editor.site.name}</h1>{/if}
 {#if editor.error}
   <div role="alert" class="alert bad editor-alert">
     <p>{editor.error}</p>
@@ -134,13 +127,29 @@
     <button type="button" class="secondary small" bind:this={retry} onclick={() => editor.retry()}>Fetch it again</button>
   </div>
 {/if}
-<p role="status" class="editor-notice" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
+<!-- What the last change did, and undoing it, at the foot of the window, so neither moves the page. -->
+<div class="floating">
+  <p role="status" class="editor-notice" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
+  {#if typeof editor.undoable === "string" && editor.stale === ""}
+    <!-- Marked unavailable rather than disabled, so it keeps the focus while its undo runs. -->
+    <button
+      type="button"
+      class="secondary undo"
+      title="Undo: {editor.undoable}"
+      aria-label="Undo: {editor.undoable}"
+      aria-disabled={editor.busy}
+      onclick={undo}><Undo2 aria-hidden="true" /><span>Undo</span><span class="undo-what">{editor.undoable}</span></button
+    >
+  {/if}
+</div>
 {#if editor.site}
   {@const site = editor.site}
   <!-- Out of reach while the site could not be fetched again, as its changes would be refused. -->
   <div class="held" inert={editor.stale !== ""} aria-busy={editor.busy}>
     {#if tab === "settings"}
       <SiteSettings {editor} />
+    {:else if tab === "devices"}
+      <CircuitTable {editor} />
     {:else}
       <div class="editor">
         <div class="board">
@@ -154,8 +163,6 @@
               >
               <button type="submit" aria-disabled={editor.busy}>Add</button>
             </form>
-          {:else if tab === "devices"}
-            <CircuitTable {editor} />
           {:else}
             <Nodes {editor} />
           {/if}

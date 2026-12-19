@@ -33,7 +33,7 @@ export const WARNING_MM = { width: 110, height: 40 };
 /** The smallest a warning sticker is printed, so it can be read; a smaller label cannot take one. */
 export const WARNING_MIN_MM = { width: 60, height: 25 };
 /** The warning's title and its words: the title's font, and the smallest the words shrink to. */
-export const WARNING_FONT_MM = { title: 3.6, least: 2 };
+export const WARNING_FONT_MM = { title: 5.4, least: 2 };
 /**
  * Paper within this distance of its edge is where many printers cannot print, so a piece that
  * reaches into it (or off the sheet), shifted by the printer nudge, is listed.
@@ -158,9 +158,9 @@ export function split(run: Device[], most: number): Device[][] {
 
 /**
  * The room a warning sticker's words take beside its triangle, from its outer size: its border
- * (0.6 mm), padding (2.5 mm across, 1.5 mm down), the triangle (15 mm) and the gap after it (2 mm).
+ * (0.8 mm), padding (4 mm across, 3 mm down), the triangle (18 mm) and the gap after it (4 mm).
  */
-const WARNING_TEXT = { width: 2 * (0.6 + 2.5) + 15 + 2, height: 2 * (0.6 + 1.5) };
+const WARNING_TEXT = { width: 2 * (0.8 + 4) + 18 + 4, height: 2 * (0.8 + 3) };
 /**
  * An average character's width as a share of its size in the warning's condensed face, rounded
  * up to allow for the room a line loses where it wraps.
@@ -173,7 +173,7 @@ function warningHeight(warning: Warning, width: number): number {
   const words = title * 0.68;
   const lines = (text: string, size: number) =>
     text.split("\n").reduce((sum, paragraph) => sum + Math.max(1, Math.ceil((paragraph.length * WARNING_CHAR * size) / width)), 0);
-  return lines(warning.sticker.title, title) * title * 1.05 + 0.8 + lines(warning.sticker.text, words) * words * 1.1;
+  return lines(warning.sticker.title, title) * title * 1.15 + 2 + lines(warning.sticker.text, words) * words * 1.35;
 }
 
 /**

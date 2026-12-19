@@ -10,6 +10,8 @@ async function open(answers: (state: { site: SiteDetail }) => Record<string, Ans
   const fake = fakeApi({
     "GET /sites/3": () => state.site,
     "GET /sites/3/changes": [],
+    // Something to undo, so Undo shows.
+    "GET /sites/3/undo": [change({ id: 1, batch: "b1", entity: "panel", action: "create", after: { name: "Loft" } })],
     "GET /templates": [{ id: 1, name: "Avery L7168" }],
     ...answers(state),
   });
@@ -21,7 +23,8 @@ async function open(answers: (state: { site: SiteDetail }) => Record<string, Ans
 
 /** The Site page's settings tab, as `open`. */
 const openSettings = (answers: (state: { site: SiteDetail }) => Record<string, Answer> = () => ({})) => open(answers, "settings");
-const undoButton = () => screen.getByRole("button", { name: /^Undo|^Nothing to undo$/ });
+/** Undo, once what it would revert has been fetched. */
+const undoButton = () => screen.findByRole("button", { name: /^Undo/ });
 
 const KITCHEN = { name: "Kitchen", label: null, kind: "breaker", rating: "B16" };
 const CHANGES = [
@@ -36,7 +39,7 @@ describe("Undo", () => {
     const { writes, calls, urls } = await open(() => ({
       "POST /sites/3/undo": () => (++undos === 1 ? CHANGES.slice(0, 2) : refuse(409, "nothing_to_undo")),
     }));
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/undo", body: undefined }]);
     expect(urls).toContain(`/api/sites/3/undo?revision=${SITE_DETAIL.revision}`);
@@ -50,7 +53,7 @@ describe("Undo", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Move right" }));
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved."));
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
     expect(screen.getByRole("status")).not.toHaveClass("alert");
@@ -58,7 +61,7 @@ describe("Undo", () => {
 
   it("fetches the site again and reverts nothing when someone else changed it meanwhile", async () => {
     const { calls } = await open(() => ({ "POST /sites/3/undo": refuse(409, "site_changed") }));
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("Someone else changed this site meanwhile");
     expect(screen.getByRole("status").textContent).toBe("");
@@ -67,13 +70,13 @@ describe("Undo", () => {
 
   it("says when there is nothing left to undo", async () => {
     await open(() => ({ "POST /sites/3/undo": refuse(409, "nothing_to_undo") }));
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     expect(await screen.findByRole("alert")).toHaveTextContent("There is nothing left to undo.");
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
-  it("names what it would revert, as the API says, and is unavailable when nothing is left", async () => {
+  it("names what it would revert, as the API says, and goes when nothing is left", async () => {
     let next = CHANGES.slice(0, 2);
     const { writes } = await open(() => ({
       "GET /sites/3/undo": () => next,
@@ -83,25 +86,22 @@ describe("Undo", () => {
       },
     }));
     const named = "Undo: Changed Kitchen (name, rating); Added the panel Loft";
-    await waitFor(() => expect(undoButton()).toHaveAccessibleName(named));
-    expect(undoButton()).toHaveTextContent(named);
-    expect(undoButton()).toHaveAttribute("title", named);
-    expect(undoButton()).toHaveAttribute("aria-disabled", "false");
+    await waitFor(async () => expect(await undoButton()).toHaveAccessibleName(named));
+    expect(await undoButton()).toHaveTextContent("UndoChanged Kitchen (name, rating); Added the panel Loft");
+    expect(await undoButton()).toHaveAttribute("title", named);
 
-    await fireEvent.click(undoButton());
-    await settle();
-    await waitFor(() => expect(undoButton()).toHaveAccessibleName("Nothing to undo"));
-    expect(undoButton()).toHaveTextContent(/^Undo$/);
-    expect(undoButton()).toHaveAttribute("aria-disabled", "true");
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     expect(writes()).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull());
+    // Its button gone, the site's name takes the focus.
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Farmhouse", level: 1 }));
   });
 
-  it("says only that it undoes the last change when what that was could not be fetched", async () => {
+  it("shows no Undo when what it would revert could not be fetched", async () => {
     await open(() => ({ "GET /sites/3/undo": refuse(500, "boom") }));
-    await waitFor(() => expect(undoButton()).toHaveAccessibleName("Undo the last change"));
-    expect(undoButton()).toHaveAttribute("aria-disabled", "false");
+    await screen.findByRole("region", { name: "Hall" });
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 });
 
@@ -118,7 +118,7 @@ describe("Change history", () => {
     expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
 
     const before = calls.filter((call) => call.path === "/sites/3/changes").length;
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     await waitFor(() => expect(calls.filter((call) => call.path === "/sites/3/changes").length).toBe(before + 1));
   });
@@ -168,7 +168,7 @@ describe("Change history", () => {
     await waitFor(() => expect(asked).toBe(1));
     // A change while the first fetch is on its way asks for the history again; the first answer,
     // older, arrives last.
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     answerFirst(CHANGES);
     await waitFor(() => expect(asked).toBe(2));
@@ -191,7 +191,7 @@ describe("Change history", () => {
     await fireEvent.click(within(history).getByRole("button", { name: "Show older changes" }));
     await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(51));
 
-    await fireEvent.click(undoButton());
+    await fireEvent.click(await undoButton());
     await settle();
     await waitFor(() => expect(urls.filter((url) => url.includes("/changes"))).toHaveLength(4));
     expect(urls.filter((url) => url.includes("/changes")).slice(2)).toEqual(["/api/sites/3/changes?limit=50", "/api/sites/3/changes?limit=50&before=51"]);

@@ -2,8 +2,9 @@
   A cupboard's door map: a page (A4 unless `paper` says otherwise) for a sleeve inside that
   cupboard's door, headed with its name, with each of its panels drawn small and coloured by RCD
   group (each row as long as its modules beside the panel's widest), the legend, the table of its
-  devices (long text wrapped), and the tips. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a
-  site that runs onto more pages keeps it on every one, and no panel, table line, legend entry
+  devices (long text wrapped), and the tips; `showPanels` and `showLegend` leave out the panels and
+  the legend. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a site that
+  runs onto more pages keeps it on every one, and no panel, table line, legend entry
   or tip is split between two pages. On screen the margin is padding around the page.
 -->
 <script lang="ts">
@@ -20,8 +21,16 @@
     cupboard,
     today = new Date(),
     paper = { width: 210, height: 297 },
+    showPanels = true,
     showLegend = true,
-  }: { site: SiteDetail; cupboard: Cupboard; today?: Date; paper?: { width: number; height: number }; showLegend?: boolean } = $props();
+  }: {
+    site: SiteDetail;
+    cupboard: Cupboard;
+    today?: Date;
+    paper?: { width: number; height: number };
+    showPanels?: boolean;
+    showLegend?: boolean;
+  } = $props();
 
   const date = $derived(today.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
 </script>
@@ -29,28 +38,30 @@
 <section class="page map" aria-label="Door map of {cupboard.name}" style:--margin="{MAP_MARGIN_MM}mm" style:width="{paper.width}mm" style:min-height="{paper.height}mm">
   <h1>{cupboard.name}: circuit map</h1>
   <p class="sub">{site.name} · updated {date} · the colour shows which RCD protects a circuit</p>
-  <div class="boards">
-    {#each cupboard.panels as panel (panel.id)}
-      <section aria-label="Panel {panel.name}">
-        <h2>{panel.name}</h2>
-        {#each mapRows(site, panel) as { row, number, share, cells } (row.id)}
-          <p class="rn">Row {number}</p>
-          <div class="row" style:width="{share * 100}%">
-            {#each cells as cell (cell.position)}
-              {#if cell.free}
-                <div class="cell free" style:flex={cell.span}></div>
-              {:else}
-                <div class="cell" style:flex={cell.span}>
-                  <div class="b fit-line" data-base={BAND_FONT_MM} data-min={LINE_MIN_MM} style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
-                  {#if cell.name}<div class="n">{cell.name}</div>{/if}
-                </div>
-              {/if}
-            {/each}
-          </div>
-        {/each}
-      </section>
-    {/each}
-  </div>
+  {#if showPanels}
+    <div class="boards">
+      {#each cupboard.panels as panel (panel.id)}
+        <section aria-label="Panel {panel.name}">
+          <h2>{panel.name}</h2>
+          {#each mapRows(site, panel) as { row, number, share, cells } (row.id)}
+            <p class="rn">Row {number}</p>
+            <div class="row" style:width="{share * 100}%">
+              {#each cells as cell (cell.position)}
+                {#if cell.free}
+                  <div class="cell free" style:flex={cell.span}></div>
+                {:else}
+                  <div class="cell" style:flex={cell.span}>
+                    <div class="b fit-line" data-base={BAND_FONT_MM} data-min={LINE_MIN_MM} style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
+                    {#if cell.name}<div class="n">{cell.name}</div>{/if}
+                  </div>
+                {/if}
+              {/each}
+            </div>
+          {/each}
+        </section>
+      {/each}
+    </div>
+  {/if}
   {#if showLegend}
     <ul class="legend">
       {#each legend(site, cupboard) as entry, index (index)}

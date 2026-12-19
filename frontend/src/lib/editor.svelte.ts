@@ -74,7 +74,7 @@ export class SiteEditor {
   /** The changes, and the fetch after each, in turns, with the policy every page's changes share. */
   private readonly changes = new ChangeRunner(async () => {
     this.site = await this.api.site(this.id);
-    void this.findUndoable();
+    await this.findUndoable();
   });
   /**
    * What undo would revert, in words: the site's newest batch of changes not yet undone, found
@@ -95,6 +95,11 @@ export class SiteEditor {
    * inspector takes the focus whenever it moves on, at `focusInto`.
    */
   handoffs = $state(0);
+  /**
+   * The hand-offs acted on. One made while no inspector is shown (on the devices tab) waits for
+   * the next inspector shown; one made before an inspector was last shown has been acted on.
+   */
+  handled = 0;
   /** Where the inspector puts the focus at a hand-off: its heading, or its form's first field. */
   focusInto: "heading" | "form" = "heading";
 
@@ -136,7 +141,7 @@ export class SiteEditor {
   async load(): Promise<void> {
     try {
       this.site = await this.api.site(this.id);
-      void this.findUndoable();
+      await this.findUndoable();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) this.gone = true;
       else this.failed = errorMessage(failure);

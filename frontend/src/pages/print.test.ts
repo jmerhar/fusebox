@@ -4,7 +4,7 @@ import App from "../App.svelte";
 import type { SiteDetail } from "../lib/api";
 import { calibration, layout } from "../lib/print/sheets";
 import { L7168, LETTER, TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
-import { ME, fakeApi, fakeAuthenticator, inCupboards, refuse, type Answer } from "../testing";
+import { ME, SITE, fakeApi, fakeAuthenticator, inCupboards, refuse, type Answer } from "../testing";
 import Print from "./Print.svelte";
 
 const TODAY = new Date("2026-12-18T12:00:00Z");
@@ -564,11 +564,16 @@ describe("Print test page, door map and instructions", () => {
     expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
   });
 
-  it("prints the door map's legend unless unticked", async () => {
+  it("prints the door map's panels and legend unless unticked", async () => {
     await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map");
     expect(document.querySelector(".legend")).not.toBeNull();
     await fireEvent.click(screen.getByLabelText("Legend"));
     expect(document.querySelector(".legend")).toBeNull();
+    expect(screen.getByRole("region", { name: "Panel Hall" })).toBeInTheDocument();
+    await fireEvent.click(screen.getByLabelText("Panels"));
+    expect(screen.queryByRole("region", { name: "Panel Hall" })).toBeNull();
+    // The table of devices stays.
+    expect(screen.getAllByRole("row").length).toBeGreaterThan(1);
   });
 
   it("makes one door map of a cupboard's panels, heading each panel's lines of its table", async () => {
@@ -594,11 +599,11 @@ describe("Print test page, door map and instructions", () => {
 
   it("opens on what its address names, and follows the address", async () => {
     const { page } = await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&cupboard=Shed");
-    expect(screen.getByRole("link", { name: "Door map" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("region", { name: "Door map of Shed" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Shed: circuit map" })).toBeInTheDocument();
     expect(location.hash).toBe("#/sites/3/map?cupboard=Shed");
     await page.rerender({ query: "" });
-    expect(screen.getByRole("link", { name: "Stickers" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByLabelText<HTMLInputElement>("Test print on plain paper").checked).toBe(false);
     expect(location.hash).toBe("#/sites/3/stickers");
     await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
     expect(location.hash).toBe("#/sites/3/stickers?test");
@@ -613,7 +618,7 @@ describe("Print test page, door map and instructions", () => {
     expect(screen.getByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
     cleanup();
     await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=nonsense");
-    expect(screen.getByRole("link", { name: "Stickers" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByLabelText<HTMLInputElement>("Test print on plain paper").checked).toBe(false);
     cleanup();
     await open({}, { ...TWO_PANELS, name: "Farmhouse", panels: [], devices: [] }, "view=map");
     expect(screen.getByText("Nothing to print: add a panel first.")).toBeInTheDocument();
@@ -879,6 +884,7 @@ describe("App", () => {
     const { api } = fakeApi({
       "GET /setup": { required: false },
       "GET /auth/me": ME,
+      "GET /sites": [SITE],
       "GET /sites/3": WITH_SOURCES,
       "GET /templates": [L7168],
     });

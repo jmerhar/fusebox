@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import { TWO_PANELS, WITH_SOURCES } from "../lib/print/testing";
-import { SITE_DETAIL, fakeApi, inCupboards, refuse, settle } from "../testing";
+import { SITE_DETAIL, change, fakeApi, inCupboards, refuse, settle } from "../testing";
 import Site from "./Site.svelte";
 
 /** The Site page, at `tab`, over a fake API answering with `site`. */
@@ -18,17 +18,6 @@ describe("Site drawing", () => {
   it("draws each panel's rows to scale, with every device's label from the API's values", async () => {
     const { calls } = await open();
     expect(calls[0]!.path).toBe("/sites/3");
-    const tabs = within(screen.getByRole("navigation", { name: "Site pages" })).getAllByRole("link");
-    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href")])).toEqual([
-      ["Panels", "#/sites/3"],
-      ["Devices", "#/sites/3/devices"],
-      ["Equipment", "#/sites/3/equipment"],
-      ["Stickers", "#/sites/3/stickers"],
-      ["Door map", "#/sites/3/map"],
-      ["Diagram", "#/sites/3/diagram"],
-      ["Settings", "#/sites/3/settings"],
-    ]);
-    expect(tabs.filter((tab) => tab.getAttribute("aria-current") === "page").map((tab) => tab.textContent)).toEqual(["Panels"]);
 
     const hall = screen.getByRole("region", { name: "Hall" });
     expect(within(hall).getByRole("button", { name: "Row 1 of Hall" })).toBeInTheDocument();
@@ -176,7 +165,8 @@ describe("Site drawing", () => {
 describe("Site links", () => {
   /** The Site page with the address's `select` value, once the site is shown. */
   async function openSelecting(select: string) {
-    const fake = fakeApi({ "GET /sites/3": SITE_DETAIL, "POST /sites/3/undo": [] });
+    const undoable = [change({ id: 1, batch: "b1", entity: "panel", action: "create", after: { name: "Loft" } })];
+    const fake = fakeApi({ "GET /sites/3": SITE_DETAIL, "GET /sites/3/undo": undoable, "POST /sites/3/undo": [] });
     const view = render(Site, { api: fake.api, id: 3, select });
     await screen.findByRole("heading", { name: SITE_DETAIL.name });
     return { ...fake, ...view };
@@ -243,7 +233,7 @@ describe("Site links", () => {
     await within(inspector()).findByRole("heading", { name: "1 Kitchen" });
 
     await fireEvent.click(screen.getByRole("button", { name: "Hob" }));
-    await fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await fireEvent.click(await screen.findByRole("button", { name: /^Undo/ }));
     await settle();
     expect(calls.filter((call) => call.path === "/sites/3")).toHaveLength(2);
     expect(within(inspector()).getByRole("heading", { name: "Hob" })).toBeInTheDocument();
