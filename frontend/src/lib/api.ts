@@ -203,8 +203,6 @@ export class Api extends ApiClient {
   /** Put a cupboard's panels in the order of `ids`, which names each of them once. */
   orderPanels = (cupboardId: number, ids: number[], revision: number) =>
     this.request<unknown>("PUT", `/cupboards/${cupboardId}/panels/order${at(revision)}`, { ids });
-  createCupboard = (siteId: number, body: CupboardIn, revision: number) =>
-    this.request<CupboardDetail>("POST", `/sites/${siteId}/cupboards${at(revision)}`, body);
   updateCupboard = (id: number, body: CupboardIn, revision: number) =>
     this.request<unknown>("PUT", `/cupboards/${id}${at(revision)}`, body);
   deleteCupboard = (id: number, revision: number) => this.request<void>("DELETE", `/cupboards/${id}${at(revision)}`);

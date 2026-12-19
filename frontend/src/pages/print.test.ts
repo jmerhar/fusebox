@@ -69,6 +69,20 @@ describe("Print stickers", () => {
     await waitFor(() => expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ title: "Tweede voedingsbron", print: false }));
   });
 
+  it("keeps a sticker of a cupboard that needs none, and puts back a title the API refused", async () => {
+    const sticker = { id: 73, cupboard_id: 2, position: 0, title: "Note", text: "Fed from the house.", print: true };
+    const site = {
+      ...WITH_SOURCES,
+      cupboards: WITH_SOURCES.cupboards.map((each) => (each.id === 2 ? { ...each, needs_warning: false, warning_sources: [], stickers: [sticker] } : each)),
+    };
+    const { calls } = await open({ "PUT /stickers/73": refuse(422, "invalid") }, site);
+    expect(screen.getByText("Nothing in it needs a warning; its stickers print when ticked.")).toBeInTheDocument();
+    const title = screen.getByLabelText<HTMLInputElement>("Title of Shed warning 1");
+    await fireEvent.change(title, { target: { value: "Remark" } });
+    await waitFor(() => expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ title: "Remark", text: "Fed from the house." }));
+    await waitFor(() => expect(title.value).toBe("Note"));
+  });
+
   it("says when a cupboard needs a warning sticker, and adds one worded for it", async () => {
     const bare = { ...WITH_SOURCES, cupboards: WITH_SOURCES.cupboards.map((each) => ({ ...each, stickers: [] })) };
     const { calls } = await open({ "POST /cupboards/1/stickers": { status: 201, body: {} } }, bare);

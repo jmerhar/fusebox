@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { describe, expect, it, vi } from "vitest";
 import type { Device, SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
-import { type Answer, SITE_DETAIL, device, fakeApi, inCupboards, refuse, settle } from "../testing";
+import { type Answer, SITE_DETAIL, cupboard, device, fakeApi, inCupboards, refuse, settle } from "../testing";
 
 /**
  * The Site page over a fake API whose site is `state.site`: a write's answer can change it, and
@@ -727,6 +727,83 @@ describe("Editing a panel", () => {
     expect(await screen.findByRole("region", { name: "Loft" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Panel Loft" })).toHaveAttribute("aria-pressed", "true"));
     expect(name.value).toBe("");
+  });
+});
+
+describe("Editing a cupboard", () => {
+  it("renames it and adds a panel to it, and keeps it while it holds one", async () => {
+    const spare = { ...SITE_DETAIL.panels[0]!, id: 5, name: "Spare", position: 1, rows: [] };
+    const { writes } = await open((state) => ({
+      "PUT /cupboards/1": (body: unknown) => {
+        state.site = { ...state.site, cupboards: state.site.cupboards.map((each) => (each.id === 1 ? { ...each, ...(body as { name: string }) } : each)) };
+        return state.site.cupboards[0];
+      },
+      "POST /sites/3/panels": () => {
+        state.site = {
+          ...state.site,
+          panels: [...state.site.panels, spare],
+          cupboards: state.site.cupboards.map((each) => (each.id === 1 ? { ...each, panel_ids: [1, 5] } : each)),
+        };
+        return { status: 201, body: spare };
+      },
+    }));
+    await fireEvent.click(screen.getByRole("button", { name: "Hall" }));
+    await settle();
+    expect(within(inspector()).getByRole("heading", { name: "Cupboard Hall" })).toBeInTheDocument();
+    expect(within(inspector()).getByRole("button", { name: "Move earlier" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(inspector()).queryByRole("button", { name: "Delete the cupboard" })).not.toBeInTheDocument();
+    expect(inspector()).toHaveTextContent("A cupboard can be deleted once it holds no panel");
+
+    await enter("Name", "Hallway");
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/cupboards/1", body: { name: "Hallway", position: null } });
+    expect(await within(inspector()).findByRole("heading", { name: "Cupboard Hallway" })).toBeInTheDocument();
+
+    const name = field("New panel in it");
+    await fireEvent.input(name, { target: { value: "  " } });
+    await fireEvent.submit(name.form!);
+    await settle();
+    expect(writes()).toHaveLength(1);
+    await fireEvent.input(name, { target: { value: "Spare" } });
+    await fireEvent.submit(name.form!);
+    await settle();
+    expect(writes()[1]).toEqual({ method: "POST", path: "/sites/3/panels", body: { name: "Spare", cupboard_id: 1, position: null, module_width_mm: 17.5, numbering: "sequential" } });
+    expect(await screen.findByRole("region", { name: "Spare" })).toBeInTheDocument();
+  });
+
+  it("moves a cupboard among the site's, and deletes an empty one once confirmed", async () => {
+    const loft = cupboard({ id: 3, name: "Loft", panel_ids: [] });
+    const confirmDelete = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const { writes } = await open(
+      (state) => ({
+        "PUT /sites/3/cupboards/order": [],
+        "DELETE /cupboards/3": () => {
+          state.site = { ...state.site, cupboards: state.site.cupboards.slice(0, 2) };
+          return undefined;
+        },
+      }),
+      confirmDelete,
+      { ...SITE_DETAIL, cupboards: [...SITE_DETAIL.cupboards, loft] },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Hall" }));
+    await settle();
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move later" }));
+    await settle();
+    expect(writes()[0]).toEqual({ method: "PUT", path: "/sites/3/cupboards/order", body: { ids: [2, 1, 3] } });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Loft" }));
+    await settle();
+    expect(within(inspector()).getByRole("button", { name: "Move later" })).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Move earlier" }));
+    await settle();
+    expect(writes()[1]).toEqual({ method: "PUT", path: "/sites/3/cupboards/order", body: { ids: [1, 3, 2] } });
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the cupboard" }));
+    await settle();
+    expect(confirmDelete).toHaveBeenCalledWith("Delete the cupboard Loft with its warning stickers?");
+    expect(writes()).toHaveLength(2);
+    await fireEvent.click(within(inspector()).getByRole("button", { name: "Delete the cupboard" }));
+    await settle();
+    expect(writes()[2]).toEqual({ method: "DELETE", path: "/cupboards/3", body: undefined });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Loft" })).not.toBeInTheDocument());
   });
 });
 

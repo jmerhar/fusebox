@@ -242,12 +242,6 @@ export class SiteEditor {
     );
   }
 
-  /** Add a cupboard after the site's others. */
-  async addCupboard(name: string): Promise<boolean> {
-    const made = await this.run(() => this.api.createCupboard(this.id, { name, position: null }, this.revision), () => `Added the cupboard ${name}.`);
-    return made !== undefined;
-  }
-
   /** Rename a cupboard, leaving it where it is. */
   renameCupboard(cupboard: CupboardDetail, name: string): Promise<CupboardDetail | undefined> {
     return this.run(async () => {
