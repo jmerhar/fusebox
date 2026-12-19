@@ -86,6 +86,23 @@ describe("Print stickers", () => {
     );
   });
 
+  it("prints labels with names only once their details are unticked, saving that on the site", async () => {
+    const { calls } = await open({ "PUT /sites/3": { ...WITH_SOURCES, show_details: false, revision: 5 } });
+    const shown = screen.getByRole("group", { name: "Labels show" });
+    const details = within(shown).getByLabelText<HTMLInputElement>("Details");
+    expect([...within(shown).getAllByRole("checkbox")].map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, true]);
+    await fireEvent.click(details);
+    await waitFor(() => expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ show_details: false, show_rating: true }));
+    expect(details.checked).toBe(false);
+  });
+
+  it("puts a label setting back when its change is refused", async () => {
+    await open({ "PUT /sites/3": refuse(422, "invalid") });
+    const rating = within(screen.getByRole("group", { name: "Labels show" })).getByLabelText<HTMLInputElement>("Rating");
+    await fireEvent.click(rating);
+    await waitFor(() => expect(rating.checked).toBe(true));
+  });
+
   it("shifts the sheet by the printer nudge, and saves a new one with every other setting", async () => {
     const { calls } = await open({ "PUT /sites/3": { ...WITH_SOURCES, nudge_x_mm: -2, revision: 5 } });
     const off = () => document.querySelector<HTMLElement>(".off")!.style.transform;
@@ -531,6 +548,13 @@ describe("Print test page, door map and instructions", () => {
     expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
     expect(location.hash).toBe("#/sites/3/print?view=map&maps=all");
     expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
+  });
+
+  it("prints the door map's legend unless unticked", async () => {
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map");
+    expect(document.querySelector(".legend")).not.toBeNull();
+    await fireEvent.click(screen.getByLabelText("Legend"));
+    expect(document.querySelector(".legend")).toBeNull();
   });
 
   it("makes one door map of a cupboard's panels, heading each panel's lines of its table", async () => {

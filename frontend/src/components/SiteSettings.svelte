@@ -1,6 +1,6 @@
 <!--
   The site's settings: its name, its three phase names (renaming one renames it on every device
-  and phase map), what its labels show, and its default sticker template. Each is saved the
+  and phase map), and its default sticker template; what its labels show is set in the print view. Each is saved the
   moment its control changes, as every other control of the editor is, on top of every setting
   as the site holds it when the change's turn comes; a refused change puts the control back to
   what the site holds.
@@ -8,7 +8,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { SiteDetail, Template } from "../lib/api";
-  import { commit, commitChecked } from "../lib/commit";
+  import { commit } from "../lib/commit";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { errorMessage } from "../lib/errors";
   import { LIMITS } from "../lib/limits";
@@ -20,7 +20,6 @@
   let problem = $state("");
 
   type Control = HTMLInputElement | HTMLSelectElement;
-  type Show = "show_details" | "show_rating" | "show_phase";
 
   /** The site as a change answered it, or as the editor holds it. */
   const held = (answer?: SiteDetail) => answer ?? editor.site!;
@@ -39,12 +38,6 @@
       () => editor.saveSettings((current) => ({ phase_names: current.phase_names.map((each, at) => (at === index ? name : each)) })),
       (stored) => held(stored).phase_names[index] ?? "",
     );
-  }
-
-  /** Save whether labels show what `field` names. */
-  function saveShow(box: HTMLInputElement, field: Show): Promise<void> {
-    const shown = box.checked;
-    return commitChecked(box, () => editor.saveSettings({ [field]: shown }), (stored) => held(stored)[field]);
   }
 
   /** Save the template the select holds, or none. */
@@ -81,12 +74,6 @@
           >
         {/each}
       </div>
-    </fieldset>
-    <fieldset>
-      <legend>Labels show</legend>
-      <label><input type="checkbox" checked={site.show_details} onchange={(event) => saveShow(event.currentTarget, "show_details")} /> Details</label>
-      <label><input type="checkbox" checked={site.show_rating} onchange={(event) => saveShow(event.currentTarget, "show_rating")} /> Rating</label>
-      <label><input type="checkbox" checked={site.show_phase} onchange={(event) => saveShow(event.currentTarget, "show_phase")} /> Phase</label>
     </fieldset>
     <label
       >Sticker template

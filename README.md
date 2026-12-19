@@ -197,11 +197,11 @@ is the way back.
 5. **A test print.** Open *Print*, choose *Test print* and print it on plain paper at 100%
    (actual size) with no margins. Check that the bar measures 100 mm, hold the page against a
    sticker sheet, and set the printer nudge if the outlines are off.
-6. **Stickers.** Choose *Stickers*, the sticker template and the rows to print, and print on the
-   sticker sheets the same way. Each piece is captioned with where it goes. A cupboard with a
-   power source behind it needs a warning sticker: the print view says so, and there you add
-   its stickers, one for each language you want, each with a title and a text of your own, and
-   tick which to print.
+6. **Stickers.** Choose *Stickers*, the sticker template, what the labels show and the rows to
+   print, and print on the sticker sheets the same way. Each piece is captioned with where it goes.
+   A cupboard with a power source behind it needs a warning sticker: the print view says so, and
+   there you add its stickers, one for each language you want, each with a title and a text of your
+   own, and tick which to print.
 7. **The door map and the wiring diagram.** *Door map* on the site's page prints a cupboard's
    panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
    choose the cupboard there, or print every cupboard's, each on its own page. *Wiring diagram*

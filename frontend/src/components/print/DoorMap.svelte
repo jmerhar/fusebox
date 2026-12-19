@@ -20,7 +20,8 @@
     cupboard,
     today = new Date(),
     paper = { width: 210, height: 297 },
-  }: { site: SiteDetail; cupboard: Cupboard; today?: Date; paper?: { width: number; height: number } } = $props();
+    showLegend = true,
+  }: { site: SiteDetail; cupboard: Cupboard; today?: Date; paper?: { width: number; height: number }; showLegend?: boolean } = $props();
 
   const date = $derived(today.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
 </script>
@@ -50,11 +51,13 @@
       </section>
     {/each}
   </div>
-  <ul class="legend">
-    {#each legend(site, cupboard) as entry, index (index)}
-      <li><i style:background={entry.colour}></i>{entry.text}</li>
-    {/each}
-  </ul>
+  {#if showLegend}
+    <ul class="legend">
+      {#each legend(site, cupboard) as entry, index (index)}
+        <li><i style:background={entry.colour}></i>{entry.text}</li>
+      {/each}
+    </ul>
+  {/if}
   <table>
     <colgroup>
       <col class="c-label" /><col class="c-name" /><col /><col class="c-device" /><col class="c-rcd" /><col class="c-phase" />

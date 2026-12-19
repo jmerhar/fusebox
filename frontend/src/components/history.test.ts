@@ -191,13 +191,11 @@ describe("Site settings", () => {
     const field = (name: string) => within(settings).getByLabelText(name) as HTMLInputElement;
     expect(field("Name").value).toBe("Farmhouse");
     expect([field("Phase 1").value, field("Phase 2").value, field("Phase 3").value]).toEqual(["L1", "L2", "L3"]);
-    expect(field("Details").checked).toBe(true);
     await waitFor(() => expect(within(field("Sticker template")).getAllByRole("option")).toHaveLength(2));
     expect((field("Sticker template") as unknown as HTMLSelectElement).selectedOptions[0]).toHaveTextContent("Avery L7168");
 
     await fireEvent.change(field("Name"), { target: { value: "Old farm" } });
     await fireEvent.change(field("Phase 3"), { target: { value: "L3b" } });
-    await fireEvent.click(field("Rating"));
     const template = field("Sticker template") as unknown as HTMLSelectElement;
     template.selectedIndex = 0;
     await fireEvent.change(template);
@@ -218,15 +216,13 @@ describe("Site settings", () => {
     expect(writes().map((write) => write.body)).toEqual([
       { ...every, name: "Old farm", revision: 4 },
       { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], revision: 5 },
-      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], show_rating: false, revision: 6 },
-      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], show_rating: false, default_template_id: null, revision: 7 },
+      { ...every, name: "Old farm", phase_names: ["L1", "L2", "L3b"], default_template_id: null, revision: 6 },
     ]);
     expect(writes().every((write) => write.method === "PUT" && write.path === "/sites/3")).toBe(true);
     expect(await screen.findByRole("heading", { name: "Old farm" })).toBeInTheDocument();
     expect(screen.getByText("Phases L1, L2, L3b")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Saved the site's settings.");
     expect(template.value).toBe("");
-    expect(field("Rating").checked).toBe(false);
   });
 
   it("keeps a setting typed while the site is fetched again after another change", async () => {
@@ -238,7 +234,7 @@ describe("Site settings", () => {
     }));
     const settings = screen.getByText("Site settings").closest("details")!;
     const name = within(settings).getByLabelText("Name") as HTMLInputElement;
-    await fireEvent.click(within(settings).getByLabelText("Rating"));
+    await fireEvent.change(within(settings).getByLabelText("Phase 1"), { target: { value: "R" } });
     await fireEvent.input(name, { target: { value: "Half typ" } });
     await settle();
     expect(name.value).toBe("Half typ");
@@ -250,7 +246,7 @@ describe("Site settings", () => {
       "PUT /sites/3": (body: unknown) => {
         if (changedMeanwhile) {
           changedMeanwhile = false;
-          state.site = { ...state.site, show_phase: false, revision: 7 };
+          state.site = { ...state.site, phase_names: ["R", "S", "T"], revision: 7 };
           return refuse(409, "site_changed");
         }
         state.site = { ...state.site, ...(body as object), revision: 8 };
@@ -267,11 +263,11 @@ describe("Site settings", () => {
     );
     expect(calls.filter((call) => call.path === "/sites/3" && call.method === "GET")).toHaveLength(2);
     await waitFor(() => expect(name.value).toBe("Farmhouse"));
-    expect((within(settings).getByLabelText("Phase") as HTMLInputElement).checked).toBe(false);
+    expect((within(settings).getByLabelText("Phase 1") as HTMLInputElement).value).toBe("R");
 
     await fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Apply my change again" }));
     await settle();
-    expect(writes()[1]!.body).toMatchObject({ name: "Mine", show_phase: false, revision: 7 });
+    expect(writes()[1]!.body).toMatchObject({ name: "Mine", phase_names: ["R", "S", "T"], revision: 7 });
     expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
     await waitFor(() => expect(name.value).toBe("Mine"));
     expect(document.activeElement).toBe(screen.getByRole("complementary", { name: "Selected" }));

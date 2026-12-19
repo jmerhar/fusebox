@@ -27,6 +27,8 @@
   and the door map no longer repeats the warning.
 - **The editor marks a cupboard that needs a warning** at its name in the drawing instead of a
   banner over it.
+- **What labels show** (details, rating, phase) is set in the print view, where unticking the
+  details prints labels with their names only; the door map's legend can be left out there.
 - **Exported documents are format version 2:** cupboards, with their stickers, hold their
   panels. Documents of version 1 are refused.
 

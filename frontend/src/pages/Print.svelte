@@ -159,6 +159,14 @@
       ? calibration(template, sheets.pages, { x: site!.nudge_x_mm, y: site!.nudge_y_mm })
       : { spots: [], extra: null },
   );
+  /** What the labels show besides their names, each a setting of the site, in the words the page uses. */
+  const SHOWN = [
+    ["show_details", "Details"],
+    ["show_rating", "Rating"],
+    ["show_phase", "Phase"],
+  ] as const;
+  /** Whether the door map prints its legend of colour groups; not saved. */
+  let showLegend = $state(true);
   /** The door map's paper as chosen, else Letter when the sticker sheets are Letter, else A4. */
   let chosenPaper = $state<MapPaper | null>(null);
   const mapPaper = $derived<MapPaper>(
@@ -242,6 +250,11 @@
    */
   async function saveFrom(control: Control, fields: Partial<SiteUpdate>, stored: (site: SiteDetail) => unknown) {
     if (!(await save(fields))) control.value = String(stored(site!));
+  }
+
+  /** Save whether the labels show a part, as its box now says; a refused change ticks the box as the site holds it. */
+  async function saveShown(box: HTMLInputElement, key: (typeof SHOWN)[number][0]): Promise<void> {
+    if (!(await save({ [key]: box.checked }))) box.checked = site![key];
   }
 
   /** Whether the site, as last fetched, prints a row's labels; undefined for a row it no longer holds. */
@@ -484,6 +497,7 @@
               {#each Object.keys(MAP_PAPER) as name (name)}<option value={name}>{name}</option>{/each}
             </select>
           </label>
+          <label class="check"><input type="checkbox" bind:checked={showLegend} /> Legend</label>
         </div>
         <p class="muted hint" id="cupboard-hint">Each cupboard's door map goes on its own door. Panels in the same cupboard share one.</p>
         {#if mapClashes.length > 0}
@@ -582,6 +596,15 @@
           <h2 class="form-heading">Add a sticker template</h2>
           <TemplateForm {api} {run} onsaved={added} />
         </details>
+        <fieldset>
+          <legend>Labels show</legend>
+          {#each SHOWN as [key, word] (key)}
+            <label class="check"
+              ><input type="checkbox" checked={site[key]} onchange={(event) => void saveShown(event.currentTarget, key)} />
+              {word}</label
+            >
+          {/each}
+        </fieldset>
         <fieldset>
           <legend>What to print</legend>
           {#each site.panels as panel (panel.id)}
@@ -708,7 +731,7 @@
     <div class="pages" bind:this={pages}>
       {#if view === "map"}
         {#each maps as each (each.key)}
-          <DoorMap {site} cupboard={each} {today} paper={MAP_PAPER[mapPaper]} />
+          <DoorMap {site} cupboard={each} {today} paper={MAP_PAPER[mapPaper]} {showLegend} />
         {:else}
           <p class="empty">Nothing to print: add a panel first.</p>
         {/each}
