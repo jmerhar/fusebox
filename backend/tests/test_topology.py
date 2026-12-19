@@ -613,6 +613,8 @@ class TestTheChain:
         assert dev(outside) not in t.in_cycles
         assert t.protecting_device(dev(outside)) is None
         assert t.site_phase(first) == "L2"
+        # Everything fed through an element of the cycle comes round to it, each once.
+        assert t.downstream(dev(first)) == {dev(first), dev(second), node(1), dev(outside)}
 
     def test_the_cycles_found_in_one_walk_are_those_each_walk_closes(self) -> None:
         # A cycle through a node, a device feeding itself and a pair feeding each other, with
