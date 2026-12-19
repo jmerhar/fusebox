@@ -107,7 +107,8 @@ export function device(fields: Partial<Device> & Pick<Device, "id" | "row_id" | 
 /**
  * A small made-up site with the values the API would derive for it: the Hall panel with an RCD
  * feeding two circuits (one on a crossed phase), an RCBO and a main switch; an empty Shed panel;
- * and the grid feeding a backup unit with a battery in it, which the Hall's warning names.
+ * and the grid feeding a backup unit with a battery in it, which feeds the RCD. The RCD is backed
+ * up but off the battery's path back to the grid, so the Hall needs no warning.
  */
 export const SITE_DETAIL: SiteDetail = {
   ...SITE,
@@ -120,10 +121,10 @@ export const SITE_DETAIL: SiteDetail = {
       module_width_mm: 17.5,
       numbering: "sequential",
       cupboard: "",
-      needs_warning: true,
-      warning_sources: [35],
+      needs_warning: false,
+      warning_sources: [],
       backed_up: true,
-      backup_sourced: true,
+      backup_sourced: false,
       rows: [
         { id: 10, panel_id: 1, position: 0, modules: 12, label_height_mm: 57, print: true },
         { id: 11, panel_id: 1, position: 1, modules: 8, label_height_mm: 40, print: false },
@@ -131,11 +132,15 @@ export const SITE_DETAIL: SiteDetail = {
     },
     { id: 2, site_id: 3, name: "Shed", position: 1, module_width_mm: 17.5, numbering: "module", cupboard: "", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false, rows: [] },
   ],
+  cupboards: [
+    { name: "", panel_ids: [1], needs_warning: false, warning_sources: [], backup_sourced: false },
+    { name: "", panel_ids: [2], needs_warning: false, warning_sources: [], backup_sourced: false },
+  ],
   devices: [
     device({
       id: 20, row_id: 10, position: 0, kind: "rcd", span: 2, poles: 4, rating: "40 A", sensitivity_ma: 30, rcd_type: "A",
       supply_node_id: 31, number: "RCD 1", display_label: "RCD 1", group: 20, group_colour: "#e8a33d",
-      printed_phase: "3-phase", site_phase: "3-phase", protects: [21, 22], backed_up: true, second_source: true,
+      printed_phase: "3-phase", site_phase: "3-phase", protects: [21, 22], backed_up: true,
     }),
     device({
       id: 21, row_id: 10, position: 2, kind: "breaker", name: "Kitchen", rating: "B16", phase: "L1", supply_device_id: 20,

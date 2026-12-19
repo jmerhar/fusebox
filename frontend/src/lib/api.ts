@@ -17,6 +17,7 @@ export type SiteIn = Schemas["SiteIn"];
 export type SiteUpdate = Schemas["SiteUpdate"];
 export type SiteDetail = Schemas["SiteDetail"];
 export type Panel = Schemas["PanelDetail"];
+export type CupboardDetail = Schemas["CupboardDetail"];
 export type Row = Schemas["RowOut"];
 export type Device = Schemas["DeviceDetail"];
 export type SupplyNode = Schemas["NodeDetail"];

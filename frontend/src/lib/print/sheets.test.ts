@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { device, SITE_DETAIL } from "../../testing";
-import type { Device, Panel, SiteDetail } from "../api";
+import type { CupboardDetail, Device, Panel, SiteDetail } from "../api";
+import { cupboards } from "../labels";
 import {
   CALIBRATION_MM,
   calibration,
@@ -32,9 +33,10 @@ type RowSpec = { modules: number; height?: number; print?: boolean; spans: (numb
 /**
  * A made-up site of panels with rows; each row's `spans` fill it from the left, a number a
  * device that many modules wide and null a free module. `warning` marks the panels that need
- * the warning, by index.
+ * the warning, by index, and `together` the panels in one "Meter cupboard", whose warning is
+ * theirs together; every other panel is a cupboard of its own.
  */
-function siteOf(panels: RowSpec[][], { warning = [] as number[], moduleWidth = 17.5 } = {}): SiteDetail {
+function siteOf(panels: RowSpec[][], { warning = [] as number[], together = [] as number[], moduleWidth = 17.5 } = {}): SiteDetail {
   let ids = 100;
   const devices: Device[] = [];
   const built: Panel[] = panels.map((rows, panelIndex) => {
@@ -46,7 +48,7 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], moduleWidth = 1
       position: panelIndex,
       module_width_mm: moduleWidth,
       numbering: "sequential",
-      cupboard: "",
+      cupboard: together.includes(panelIndex) ? "Meter cupboard" : "",
       needs_warning: warning.includes(panelIndex),
       warning_sources: warning.includes(panelIndex) ? [31] : [],
       backed_up: false,
@@ -72,7 +74,17 @@ function siteOf(panels: RowSpec[][], { warning = [] as number[], moduleWidth = 1
       }),
     };
   });
-  return { ...SITE_DETAIL, panels: built, devices };
+  const grouped: CupboardDetail[] = [];
+  for (const panel of built) {
+    const shared = panel.cupboard ? grouped.find((each) => each.name === panel.cupboard) : undefined;
+    const warned = { needs_warning: panel.needs_warning, warning_sources: panel.warning_sources };
+    if (!shared) grouped.push({ name: panel.cupboard, panel_ids: [panel.id], ...warned, backup_sourced: false });
+    else {
+      shared.panel_ids.push(panel.id);
+      if (panel.needs_warning) Object.assign(shared, warned);
+    }
+  }
+  return { ...SITE_DETAIL, panels: built, cupboards: grouped, devices };
 }
 
 const strips = (list: Piece[]) => list.filter((piece): piece is StripPiece => piece.kind === "strip");
@@ -201,12 +213,12 @@ describe("pieces", () => {
     ]);
   });
 
-  it("adds a warning sticker for exactly the panels that need one, sized to the label", () => {
+  it("adds a warning sticker for exactly the cupboards that need one, sized to the label", () => {
     const site = siteOf([[{ modules: 4, spans: [1] }], [{ modules: 4, spans: [1] }], [{ modules: 4, spans: [1] }]], {
       warning: [0, 2],
     });
     const warnings = pieces(site, L7168).filter((p) => p.kind === "warning");
-    expect(warnings.map((p) => p.panel.id)).toEqual([1, 3]);
+    expect(warnings.map((p) => p.warning.cupboard.name)).toEqual(["Panel 1", "Panel 3"]);
     expect(warnings[0]).toMatchObject({ width: WARNING_MM.width, height: WARNING_MM.height });
     expect(warnings[0]!.caption).toBe("Warning sticker · Panel 1, beside its main switch or on its door");
     const narrow = pieces(site, LETTER).find((p) => p.kind === "warning")!;
@@ -215,11 +227,21 @@ describe("pieces", () => {
     expect(low.height).toBeCloseTo(34 - 2 * INSET_MM - CAPTION_MM);
     expect(pieces(siteOf([[{ modules: 4, spans: [1] }]]), L7168).some((p) => p.kind === "warning")).toBe(false);
   });
+
+  it("adds one warning sticker for a cupboard of several panels, captioned with the cupboard's name", () => {
+    const rows = [[{ modules: 4, spans: [1] }], [{ modules: 4, spans: [1] }], [{ modules: 4, spans: [1] }]];
+    for (const warning of [[0], [1], [0, 1]]) {
+      const captions = pieces(siteOf(rows, { warning, together: [0, 1] }), L7168).flatMap((p) => (p.kind === "warning" ? [p.caption] : []));
+      expect(captions, String(warning)).toEqual(["Warning sticker · Meter cupboard, beside its main switch or on its door"]);
+    }
+    const apart = pieces(siteOf(rows, { warning: [1, 2], together: [0, 1] }), L7168).filter((p) => p.kind === "warning");
+    expect(apart.map((p) => p.warning.cupboard.name)).toEqual(["Meter cupboard", "Panel 3"]);
+  });
 });
 
 describe("warningSize", () => {
   const site = siteOf([[{ modules: 4, spans: [1] }]], { warning: [0] });
-  const warning = (instructions: string) => warningFor({ ...site, isolation_instructions: instructions }, site.panels[0]!);
+  const warning = (instructions: string) => warningFor({ ...site, isolation_instructions: instructions }, cupboards(site)[0]!)!;
   const l7168 = room(L7168);
 
   it("is WARNING_MM while its words fit that", () => {

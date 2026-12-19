@@ -3,7 +3,7 @@
   the label strip under it, the panels of a named cupboard together under its name. Sizes are
   millimetres, and the whole drawing is zoomed to fit its frame down to MIN_SCALE, under which
   the frame scrolls sideways. The panel and row titles, the labels and the free modules are
-  buttons that select them. Above it, each panel with a second power source behind it, and each
+  buttons that select them. Above it, each cupboard with a second power source behind it, and each
   label two devices of one cupboard show, is warned of.
 -->
 <script lang="ts">
@@ -11,6 +11,7 @@
   import { cells, labelFace, PLATE_PADDING_MM, panelWidth, scaleToFit } from "../lib/drawing";
   import type { SiteEditor } from "../lib/editor.svelte";
   import { clashes, clashText, cupboards } from "../lib/labels";
+  import { placeWord, warnings } from "../lib/print/warning";
   import { deviceTitle } from "../lib/words";
   import Label from "./Label.svelte";
 
@@ -42,10 +43,10 @@
   const rowWidth = (panel: Panel, row: Row) => row.modules * panel.module_width_mm;
 </script>
 
-{#each site.panels.filter((panel) => panel.needs_warning) as panel (panel.id)}
+{#each warnings(site) as warning (warning.cupboard.key)}
   <p class="alert warn">
-    {panel.name}: a second power source is behind this panel, so parts of it can be live with its supply switched
-    off.
+    {warning.cupboard.name}: a second power source is behind this {placeWord(warning.cupboard)}, so parts of it can be
+    live with its supply switched off.
   </p>
 {/each}
 {#each clashes(site) as clash (`${clash.cupboard.key} ${clash.label}`)}

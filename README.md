@@ -197,9 +197,9 @@ is the way back.
    (actual size) with no margins. Check that the bar measures 100 mm, hold the page against a
    sticker sheet, and set the printer nudge if the outlines are off.
 6. **Stickers.** Choose *Stickers*, the sticker template and the rows to print, and print on the
-   sticker sheets the same way. Each piece is captioned with where it goes. A panel with a power
-   source behind it also gets a warning sticker, which prints the isolation instructions you
-   write in the print view.
+   sticker sheets the same way. Each piece is captioned with where it goes. A cupboard with a
+   power source behind it also gets one warning sticker, which prints the isolation instructions
+   you write in the print view.
 7. **The door map and the wiring diagram.** *Door map* on the site's page prints a cupboard's
    panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
    choose the cupboard there, or print every cupboard's, each on its own page. *Wiring diagram*

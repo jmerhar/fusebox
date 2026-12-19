@@ -8,8 +8,7 @@
  */
 
 import type { Device, Panel, SiteDetail } from "./api";
-import { ranges } from "./format";
-import { sentenceList } from "./print/warning";
+import { ranges, sentenceList } from "./format";
 import { DEVICE_KINDS } from "./words";
 
 /** One cupboard: its panels in the site's order, and what it is called. */

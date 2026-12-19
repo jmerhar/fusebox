@@ -6,6 +6,7 @@ from ..models import Device, Node, Panel
 from ..state import SiteState
 from ..topology import Ref, Topology
 from .schemas import (
+    CupboardDetail,
     DeviceDetail,
     DeviceOut,
     NodeDetail,
@@ -48,6 +49,17 @@ def panel_derived(topology: Topology, panel_id: int) -> dict[str, Any]:
     }
 
 
+def cupboard_detail(topology: Topology, panel_ids: list[int]) -> CupboardDetail:
+    """A cupboard, given as its panels' ids in the site's order, with its warning."""
+    return CupboardDetail(
+        name=topology.panels[panel_ids[0]].cupboard,
+        panel_ids=panel_ids,
+        needs_warning=topology.cupboard_needs_warning(panel_ids),
+        warning_sources=topology.cupboard_warning_sources(panel_ids),
+        backup_sourced=topology.cupboard_backup_sourced(panel_ids),
+    )
+
+
 def device_detail(topology: Topology, device: Device) -> DeviceDetail:
     """A device with its derived values."""
     return DeviceDetail(
@@ -72,11 +84,12 @@ def panel_detail(state: SiteState, topology: Topology, panel: Panel) -> PanelDet
 
 
 def site_detail(state: SiteState) -> SiteDetail:
-    """The whole site: settings, panels in order, devices in rail order, and nodes."""
+    """The whole site: settings, panels in order, cupboards, devices in rail order, and nodes."""
     topology = state.topology()
     return SiteDetail(
         **SiteOut.model_validate(state.site).model_dump(),
         panels=[panel_detail(state, topology, panel) for panel in state.panels],
+        cupboards=[cupboard_detail(topology, ids) for ids in topology.cupboards()],
         devices=[device_detail(topology, device) for device in topology.rail_order()],
         nodes=[node_detail(topology, node) for node in state.nodes],
     )

@@ -823,6 +823,45 @@ async def test_a_panels_backed_up_and_warning_are_answered_apart(site) -> None:
     assert [p["backup_sourced"] for p in panels] == [False, False]
 
 
+async def test_the_site_answers_with_each_cupboards_warning(site) -> None:
+    """Two enclosures in the meter cupboard: the main switch → a backup unit with an inverter
+    and a battery in it → the house switch → the studio's feed; the studio, a cupboard of its
+    own between them, fed from that."""
+    grid = await site.node("grid")
+    meter_a = await site.panel("Meter A", cupboard="Meter cupboard")
+    studio = await site.panel("Studio")
+    meter_b = await site.panel("Meter B", cupboard="Meter cupboard")
+    main = await site.device(
+        (await site.row(meter_a["id"]))["id"], 0, "isolator", span=4, supply_node_id=grid["id"]
+    )
+    backup = await site.node("backup_unit", supply_device_id=main["id"])
+    inverter = await site.node("inverter", supply_node_id=backup["id"])
+    battery = await site.node("battery", supply_node_id=backup["id"])
+    row = await site.row(meter_b["id"])
+    house = await site.device(row["id"], 0, "isolator", span=4, supply_node_id=backup["id"])
+    feed = await site.device(row["id"], 4, supply_device_id=house["id"])
+    await site.device((await site.row(studio["id"]))["id"], 0, supply_device_id=feed["id"])
+
+    whole = await site.get()
+
+    assert whole["cupboards"] == [
+        {
+            "name": "Meter cupboard",
+            "panel_ids": [meter_a["id"], meter_b["id"]],
+            "needs_warning": True,
+            "warning_sources": [inverter["id"], battery["id"]],
+            "backup_sourced": True,
+        },
+        {
+            "name": "",
+            "panel_ids": [studio["id"]],
+            "needs_warning": False,
+            "warning_sources": [],
+            "backup_sourced": False,
+        },
+    ]
+
+
 async def test_numbers_and_switches_given_as_text_are_refused(client, site) -> None:
     panel = await site.panel()
     row = await site.row(panel["id"])

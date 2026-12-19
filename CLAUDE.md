@@ -22,8 +22,9 @@ backend/src/fusebox/
                    sites, panels, rows, devices, supply nodes, and the change history
   topology.py      everything derived from a site's layout and supply graph, pure: the upstream
                    chain, protecting device, colour group and colour, what an RCD protects,
-                   printed and site phase, backed up, second source, panel warning and backup,
-                   numbering, and the graph's shape the diagram is drawn from
+                   printed and site phase, backed up, second source, panel and cupboard
+                   warning and backup, numbering, and the graph's shape the diagram is drawn
+                   from
   diagram.py       the wiring diagram's layout, pure: boxes, lines and shaded regions placed
                    from a Topology, and what is not connected to a grid connection
   state.py         SiteState: a site loaded whole (panels, rows, devices, nodes) and its Topology
@@ -103,7 +104,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/lib/print/   sheets.ts (template geometry, pieces split at device boundaries, the
                    warning sticker's size, shelf packing from a starting label, pieces off the
                    paper, where the test print's calibration bar goes), warning.ts (each
-                   panel's warning), doormap.ts; testing.ts holds made-up templates and a site
+                   cupboard's warning), doormap.ts; testing.ts holds made-up templates and a site
                    with sources for their tests
   src/lib/settings.ts  a site's settings as the API takes them: settingsIn (every field) and
                    settings (a PUT body: those, the revision read and changes on top)
@@ -170,10 +171,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   and the source alike; a grid connection never), and which sources those are; a panel's
   warning (anything in it on a source's path, so switching off its own supply does not make it
   dead), the sources it names and whether anything in it is backed up, or on a path upstream
-  of a backup unit on it (which keeps the panel live with the grid supply off); the
-  numbering (below); and the graph's shape (what each element feeds, whether a link is a feed
-  between places, which phases it crosses). If the interface or a new endpoint needs one of
-  these, it asks the topology.
+  of a backup unit on it (which keeps the panel live with the grid supply off); a cupboard's
+  warning, the same over all its panels (`SiteDetail.cupboards`), since the warning sticker
+  belongs to the cupboard, beside its main switch or on its door; the numbering (below); and
+  the graph's shape (what each element feeds, whether a link is a feed between places, which
+  phases it crosses). If the interface or a new endpoint needs one of these, it asks the
+  topology.
 - **A cupboard is the panels with the same `cupboard` name** (a panel with none is a cupboard of
   its own, called by the panel's name), and **every number in a cupboard is its own**, so its
   door map names each device unambiguously. The numbering (`Topology.number`) runs across a
@@ -430,11 +433,12 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   smaller label lists it with them. It is 110 × 40 mm while its words fit, and grows, taller
   then as wide as the label, as an estimate of their length asks (`warningSize`). The sheets
   can start at a later label of the first sheet, for one partly used, which is not saved. The
-  warning sticker's words come from the panel's `warning_sources` and `backup_sourced`; the
-  isolation instructions are the site's own text, and nothing writes a safety procedure for
-  the owner. Each cupboard has a door map of its own, for its own door: one cupboard's prints
-  (the first unless another is chosen), or each cupboard's, each from a new page. A door map
-  prints on A4 or Letter, the sticker sheets' paper unless chosen.
+  warning sticker's words come from the cupboard's `warning_sources` and `backup_sourced`, one
+  sticker for each cupboard that needs one, as the editor gives one warning for each and the
+  door map one line; the isolation instructions are the site's own text, and nothing writes a
+  safety procedure for the owner. Each cupboard has a door map of its own, for its own door:
+  one cupboard's prints (the first unless another is chosen), or each cupboard's, each from a
+  new page. A door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once the last of them is answered, and not at all
   when it is refused. The print view's changes take turns (`ChangeRunner`), each built from the

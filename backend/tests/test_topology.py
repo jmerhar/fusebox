@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from fusebox.api.views import derived, panel_derived
+from fusebox.api.views import cupboard_detail, derived, panel_derived
 from fusebox.diagram import layout
 from fusebox.topology import PALETTE, RCBO_COLOUR, Topology
 
@@ -901,6 +901,39 @@ class TestCupboards:
 
         assert [t.number(i) for i in (a, b, c, d, e, f)] == ["2", "9", "10", "11", "12", "15"]
 
+    def test_a_cupboard_names_every_source_on_any_of_its_panels_paths(self) -> None:
+        """A meter cupboard of two panels with the studio, a cupboard of its own, between them:
+        grid → meter → the first panel's main switch → an inverter's breaker and the studio's
+        feed; meter → the second panel's switch → a backup unit with a battery in it."""
+        s = Installation()
+        first = s.panel(cupboard="Meter cupboard")
+        studio = s.panel()
+        second = s.panel(cupboard="Meter cupboard")
+        meter = s.node("meter", supply_node_id=s.node("grid"))
+        row = s.row(first)
+        main = s.device(row, 0, "isolator", span=2, supply_node_id=meter)
+        pv = s.device(row, 2, "breaker", supply_device_id=main)
+        feed = s.device(row, 3, "breaker", supply_device_id=main)
+        s.device(s.row(studio), 0, "isolator", span=2, supply_device_id=feed)
+        switch = s.device(s.row(second), 0, "isolator", span=2, supply_node_id=meter)
+        backup = s.node("backup_unit", supply_device_id=switch)
+        battery = s.node("battery", supply_node_id=backup)
+        inverter = s.node("inverter", supply_device_id=pv)
+        t = s.topology()
+
+        assert t.cupboards() == [[first, second], [studio]]
+        assert [t.warning_sources(p) for p in (first, second)] == [[inverter], [battery]]
+        # The sticker belongs to the cupboard: one, naming both, in the site's order of nodes.
+        assert t.cupboard_warning_sources([first, second]) == [battery, inverter]
+        assert t.cupboard_needs_warning([first, second])
+        assert [t.panel_backup_sourced(p) for p in (first, second)] == [False, True]
+        assert t.cupboard_backup_sourced([first, second])
+        assert (t.cupboard_needs_warning([studio]), t.cupboard_warning_sources([studio])) == (
+            False,
+            [],
+        )
+        assert not t.cupboard_backup_sourced([studio])
+
     def test_a_panel_with_no_circuits_moves_no_count_on(self) -> None:
         s = Installation()
         empty = s.panel("module", cupboard="C")
@@ -958,6 +991,8 @@ class TestScale:
             derived(t, node(item.id))
         for panel in s.panels:
             panel_derived(t, panel.id)
+        for cupboard in t.cupboards():
+            cupboard_detail(t, cupboard)
         layout(t)
         return count[0] / (len(s.devices) + len(s.nodes))
 

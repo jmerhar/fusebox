@@ -1,6 +1,6 @@
 <!--
-  A panel's second-power-source warning sticker: a yellow sticker with the warning triangle, the
-  sources behind the panel, what that means for it, and the site's isolation instructions when
+  A cupboard's second-power-source warning sticker: a yellow sticker with the warning triangle,
+  the sources behind the cupboard, what that means for it, and the site's isolation instructions when
   written. The print view fits its text to it, its words no smaller than `WARNING_FONT_MM.least`.
 -->
 <script lang="ts">
@@ -10,7 +10,7 @@
   let { warning }: { warning: Warning } = $props();
 </script>
 
-<div class="warning" role="note" aria-label="Warning sticker for {warning.panel.name}">
+<div class="warning" role="note" aria-label="Warning sticker for {warning.cupboard.name}">
   <svg viewBox="0 0 30 26" aria-hidden="true">
     <path d="M15 1.5 29 24.5H1z" fill="#111" />
     <path d="M15 5.5 25.6 22.6H4.4z" fill="#ffd400" />

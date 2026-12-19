@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
 import { BAND_MIN_MM, FOOT_MIN_MM, INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
-import { ranges } from "./format";
+import { ranges, sentenceList } from "./format";
 import { TWO_PANELS } from "./print/testing";
 import { deviceTitle } from "./words";
 
@@ -158,6 +158,12 @@ describe("ranges", () => {
   it("writes three or more consecutive numbers with the same prefix as a range", () => {
     expect(ranges(["1", "2", "3", "5", "B1", "B2", "Hob", "7", "8", "9", "10"])).toBe("1–3, 5, B1, B2, Hob, 7–10");
     expect(ranges([])).toBe("");
+  });
+});
+
+describe("sentenceList", () => {
+  it("joins words as a sentence lists them", () => {
+    expect([[], ["a"], ["a", "b"], ["a", "b", "c"]].map(sentenceList)).toEqual(["", "a", "a and b", "a, b and c"]);
   });
 });
 

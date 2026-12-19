@@ -482,10 +482,16 @@ class Topology:
         return devices
 
     def warning_sources(self, panel_id: int) -> list[int]:
-        """The ids of the source nodes behind anything in a panel, in the site's order of
-        nodes: what its second-power-source warning names."""
+        """The ids of the source nodes on whose path anything in a panel lies, in the site's
+        order of nodes."""
+        return self.cupboard_warning_sources([panel_id])
+
+    def cupboard_warning_sources(self, panel_ids: Iterable[int]) -> list[int]:
+        """The ids of the source nodes on whose path anything in a cupboard's panels lies, in
+        the site's order of nodes: what its second-power-source warning names."""
         behind = {
             node_id
+            for panel_id in panel_ids
             for ref in self._panel_devices.get(panel_id, ())
             for node_id in self._sources.get(ref, ())
         }
@@ -496,8 +502,14 @@ class Topology:
         return any(node.kind in SOURCE_KINDS for node in self.nodes.values())
 
     def needs_warning(self, panel_id: int) -> bool:
-        """Whether a panel needs the second-power-source warning: any device in it has one."""
+        """Whether anything in a panel lies on a source's path, so that switching off its own
+        supply does not make it dead."""
         return bool(self.warning_sources(panel_id))
+
+    def cupboard_needs_warning(self, panel_ids: Iterable[int]) -> bool:
+        """Whether a cupboard needs the second-power-source warning, which belongs to the
+        cupboard rather than to each of its panels: anything in them lies on a source's path."""
+        return bool(self.cupboard_warning_sources(panel_ids))
 
     def panel_backed_up(self, panel_id: int) -> bool:
         """Whether a backup unit is upstream of anything in a panel."""
@@ -506,7 +518,16 @@ class Topology:
     def panel_backup_sourced(self, panel_id: int) -> bool:
         """Whether anything in a panel lies on a source's path upstream of a backup unit on
         that path: switching off the grid supply leaves it live, kept so by the backup unit."""
-        return any(ref in self._kept_live for ref in self._panel_devices.get(panel_id, ()))
+        return self.cupboard_backup_sourced([panel_id])
+
+    def cupboard_backup_sourced(self, panel_ids: Iterable[int]) -> bool:
+        """Whether anything in a cupboard's panels lies on a source's path upstream of a backup
+        unit on that path (``panel_backup_sourced``)."""
+        return any(
+            ref in self._kept_live
+            for panel_id in panel_ids
+            for ref in self._panel_devices.get(panel_id, ())
+        )
 
     def rail_order(self) -> list[DeviceLike]:
         """Every device in physical order: panels in order, then their rows, then left to right."""
@@ -520,6 +541,15 @@ class Topology:
 
             self._order = sorted(self.devices.values(), key=place)
         return self._order
+
+    def cupboards(self) -> list[list[int]]:
+        """The site's cupboards, in the order of their first panels, each as the ids of its
+        panels in the site's order: the panels with the same cupboard name, and each panel in
+        none on its own."""
+        found: dict[str | int, list[int]] = {}
+        for panel in sorted(self.panels.values(), key=lambda panel: (panel.position, panel.id)):
+            found.setdefault(self.cupboard_of(panel.id), []).append(panel.id)
+        return list(found.values())
 
     def cupboard_of(self, panel_id: int) -> str | int:
         """What a panel's cupboard is known by: its name, or the panel's id for a panel that is

@@ -363,5 +363,25 @@
    "backed_up": false,
    "backup_sourced": false
   }
- }
+ },
+ "cupboards": [
+  {
+   "name": "",
+   "panel_ids": [
+    1
+   ],
+   "needs_warning": false,
+   "warning_sources": [],
+   "backup_sourced": false
+  },
+  {
+   "name": "",
+   "panel_ids": [
+    2
+   ],
+   "needs_warning": false,
+   "warning_sources": [],
+   "backup_sourced": false
+  }
+ ]
 }

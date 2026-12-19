@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { device, SITE_DETAIL } from "../../testing";
-import type { Device, Panel, SiteDetail } from "../api";
+import type { Device, SiteDetail } from "../api";
 import { INK, NO_GROUP_COLOUR } from "../drawing";
 import { cupboardOf, cupboards } from "../labels";
 import { equipment, legend, mapRows, mapsOf, table, tips } from "./doormap";
@@ -165,42 +165,34 @@ describe("table", () => {
 });
 
 describe("tips", () => {
-  it("explains RCDs, warns of each of the cupboard's panels' second sources and prints the owner's isolation instructions", () => {
+  it("explains RCDs, warns of the cupboard's second sources and prints the owner's isolation instructions", () => {
     expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES)).map((tip) => tip.title)).toEqual([
       "An RCD tripped?",
       "Test the RCDs",
-      "Hall: Second power sources: Home battery and inverter",
+      "Second power sources: Home battery and inverter",
       "Isolation",
     ]);
     expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES)).at(-1)!.text).toBe("Switch off the backup unit first.");
     // The Shed has nothing behind an RCD, but a generator behind it.
-    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES, 1)).map((tip) => tip.title)).toEqual(["Shed: Second power source: generator", "Isolation"]);
-    const together = { ...WITH_SOURCES, panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })) };
-    expect(tips(together, cupboardAt(together)).map((tip) => tip.title)).toContain("Shed: Second power source: generator");
+    expect(tips(WITH_SOURCES, cupboardAt(WITH_SOURCES, 1))).toEqual([
+      { title: "Second power source: generator", text: "This panel can be live from it with its supply switched off." },
+      { title: "Isolation", text: "Switch off the backup unit first." },
+    ]);
   });
 
-  it("gives the panels of a cupboard with the same warning one tip", () => {
-    const [hall, shed, barn] = WITH_SOURCES.panels as [Panel, Panel, Panel];
+  it("gives a cupboard of several panels one warning, naming every source behind any of them", () => {
     const site: SiteDetail = {
       ...WITH_SOURCES,
-      panels: [
-        { ...hall, cupboard: "Meter cupboard" },
-        { ...shed, cupboard: "Meter cupboard", warning_sources: [32, 33], backup_sourced: true },
-        { ...barn, cupboard: "Meter cupboard", needs_warning: true, warning_sources: [34] },
-      ],
+      panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, cupboard: "Meter cupboard" })),
+      cupboards: [{ name: "Meter cupboard", panel_ids: [1, 2, 5], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true }],
     };
     const warned = tips(site, cupboardAt(site)).filter((tip) => tip.title.includes("Second power"));
     expect(warned).toEqual([
       {
-        title: "Hall and Shed: Second power sources: Home battery and inverter",
-        text: "Switching off the grid supply does not make these panels dead: the backup unit keeps them live.",
+        title: "Second power sources: Home battery, inverter and generator",
+        text: "Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.",
       },
-      { title: "Barn: Second power source: generator", text: "This panel can be live from it with its supply switched off." },
     ]);
-    const plain = { ...site, panels: site.panels.map((panel) => ({ ...panel, backup_sourced: false })) };
-    expect(tips(plain, cupboardAt(plain)).find((tip) => tip.title.startsWith("Hall and Shed"))!.text).toBe(
-      "These panels can be live from them with their supply switched off.",
-    );
   });
 
   it("says how to read a surge protector, and skips what the site has none of", () => {
@@ -208,7 +200,6 @@ describe("tips", () => {
     const site = {
       ...SITE_DETAIL,
       isolation_instructions: "",
-      panels: SITE_DETAIL.panels.map((panel) => ({ ...panel, needs_warning: false })),
       devices: [SITE_DETAIL.devices[4]!, spd],
     };
     expect(tips(site, cupboardAt(site))).toEqual([

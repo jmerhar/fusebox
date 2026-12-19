@@ -32,7 +32,7 @@ import {
 } from "./diagram";
 
 group("the sample site", () => {
-  it("is what the API answers for it: its diagram, and the values derived for its devices, nodes and panels", () => {
+  it("is what the API answers for it: its diagram, and the values derived for its devices, nodes, panels and cupboards", () => {
     expect(DIAGRAM).toEqual(sample.diagram);
     const derived = sample.derived as Record<string, Record<string, unknown>>;
     const elements = [
@@ -52,6 +52,7 @@ group("the sample site", () => {
       const fields = panel as unknown as Record<string, unknown>;
       expect(Object.fromEntries(Object.keys(values).map((field) => [field, fields[field]])), `panel ${panel.id}`).toEqual(values);
     }
+    expect(DIAGRAM_SITE.cupboards).toEqual(sample.cupboards);
   });
 });
 

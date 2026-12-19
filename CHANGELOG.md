@@ -12,6 +12,14 @@
   unit. "The backup unit keeps it live" is said only of a board on that path upstream of a
   backup unit.
 
+### Changed
+
+- **One warning sticker per cupboard:** the panels of a cupboard share one sticker, captioned
+  with the cupboard's name and naming every source behind any of them, as the sticker goes
+  beside the cupboard's main switch or on its door. The editor gives one warning for each
+  cupboard, and a door map one line. The site's answer in the API lists its cupboards with
+  their warnings (`cupboards`).
+
 ## 0.1.0 — 2026-12-19
 
 ### Added

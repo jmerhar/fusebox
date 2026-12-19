@@ -164,8 +164,9 @@ async def counts(app) -> dict[str, int]:
 
 
 def without_ids(site: dict) -> list:
-    """What a site answers with for each panel, row, device and node, with database ids
-    swapped for the place of what they name, so two copies of a site compare equal."""
+    """What a site answers with for each panel, row, cupboard, device and node, with database
+    ids swapped for the place of what they name, so two copies of a site compare equal."""
+    panels = {panel["id"]: index for index, panel in enumerate(site["panels"])}
     devices = {device["id"]: index for index, device in enumerate(site["devices"])}
     nodes = {node["id"]: index for index, node in enumerate(site["nodes"])}
     rows = {row["id"]: index for panel in site["panels"] for index, row in enumerate(panel["rows"])}
@@ -189,6 +190,8 @@ def without_ids(site: dict) -> list:
                 value = [devices[ident] for ident in value]
             if key == "warning_sources":
                 value = [nodes[ident] for ident in value]
+            if key == "panel_ids":
+                value = [panels[ident] for ident in value]
             if key == "rows":
                 value = [clean(row) for row in value]
             cleaned[key] = value
@@ -210,6 +213,7 @@ def without_ids(site: dict) -> list:
     return [
         settings,
         [clean(panel) for panel in site["panels"]],
+        [clean(cupboard) for cupboard in site["cupboards"]],
         [clean(device) for device in site["devices"]],
         [clean(node) for node in site["nodes"]],
     ]

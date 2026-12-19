@@ -46,8 +46,10 @@ export const node = (id: number, kind: SupplyNode["kind"], name = ""): SupplyNod
 const [hall, shed] = SITE_DETAIL.panels as [Panel, Panel];
 
 /**
- * The sample site with sources: a named battery and an unnamed inverter into the backup unit
- * behind the Hall panel, and an unnamed generator behind the Shed, which no backup unit feeds.
+ * The sample site with sources, standing for a named battery and an unnamed inverter connected
+ * into a backup unit that the Hall's main switch feeds, and an unnamed generator connected into
+ * the Shed; the Barn has none. The sources' links are left out and the warnings given as the API
+ * would derive them. Each panel is a cupboard of its own.
  */
 export const WITH_SOURCES: SiteDetail = {
   ...SITE_DETAIL,
@@ -55,6 +57,11 @@ export const WITH_SOURCES: SiteDetail = {
     { ...hall, needs_warning: true, warning_sources: [32, 33], backed_up: true, backup_sourced: true },
     { ...shed, needs_warning: true, warning_sources: [34], backed_up: false, backup_sourced: false },
     { ...shed, id: 5, name: "Barn", needs_warning: false, warning_sources: [], backed_up: false, backup_sourced: false },
+  ],
+  cupboards: [
+    { name: "", panel_ids: [1], needs_warning: true, warning_sources: [32, 33], backup_sourced: true },
+    { name: "", panel_ids: [2], needs_warning: true, warning_sources: [34], backup_sourced: false },
+    { name: "", panel_ids: [5], needs_warning: false, warning_sources: [], backup_sourced: false },
   ],
   nodes: [...SITE_DETAIL.nodes, node(32, "battery", "Home battery"), node(33, "inverter"), node(34, "generator")],
 };

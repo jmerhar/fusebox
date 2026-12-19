@@ -832,6 +832,24 @@ export interface components {
             supply: string;
         };
         /**
+         * CupboardDetail
+         * @description A cupboard: the panels with the same cupboard name, or a panel in none on its own, and
+         *     whether it needs the second-power-source warning, which belongs to the cupboard (beside its
+         *     main switch or on its door) rather than to each of its panels.
+         */
+        CupboardDetail: {
+            /** Backup Sourced */
+            backup_sourced: boolean;
+            /** Name */
+            name: string;
+            /** Needs Warning */
+            needs_warning: boolean;
+            /** Panel Ids */
+            panel_ids: number[];
+            /** Warning Sources */
+            warning_sources: number[];
+        };
+        /**
          * DeviceDetail
          * @description A device with the values derived from its panel and its supply.
          */
@@ -1580,8 +1598,8 @@ export interface components {
         };
         /**
          * SiteDetail
-         * @description A whole site in one answer: its settings, panels with their rows, devices in rail order,
-         *     and nodes, each with its derived values.
+         * @description A whole site in one answer: its settings, panels with their rows, its cupboards, devices
+         *     in rail order, and nodes, each with its derived values.
          */
         SiteDetail: {
             /**
@@ -1589,6 +1607,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Cupboards */
+            cupboards: components["schemas"]["CupboardDetail"][];
             /** Default Template Id */
             default_template_id: number | null;
             /** Devices */

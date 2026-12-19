@@ -1,4 +1,4 @@
-/** Moments as people read them, in British English: day first, on a 24-hour clock. */
+/** Moments and lists as people read them, in British English: day first, on a 24-hour clock. */
 
 import { moment as format } from "@jmerhar/jigkit/format";
 
@@ -31,4 +31,10 @@ export function ranges(labels: string[]): string {
     start = end + 1;
   }
   return out.join(", ");
+}
+
+/** Words as a list in a sentence: "a", "a and b", "a, b and c". */
+export function sentenceList(words: string[]): string {
+  if (words.length < 2) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }

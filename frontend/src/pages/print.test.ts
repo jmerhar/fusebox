@@ -33,7 +33,7 @@ describe("Print stickers", () => {
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 0; }");
     expect(sheets()).toHaveLength(1);
     expect([sheets()[0]!.style.width, sheets()[0]!.style.height]).toEqual(["210mm", "297mm"]);
-    // Row 2 of the Hall is not printed; the Hall and the Shed both need a warning.
+    // Row 2 of the Hall is not printed; the Hall and the Shed, cupboards of their own, both need a warning.
     expect(captions()).toEqual([
       "Hall · Row 1 · modules 1–5",
       "Warning sticker · Hall, beside its main switch or on its door",
@@ -49,6 +49,23 @@ describe("Print stickers", () => {
     expect(warning.querySelector(".how")).toHaveTextContent("Switch off the backup unit first.");
     expect(screen.getByText("1 sheet of Avery L7168.")).toBeInTheDocument();
     expect(document.querySelector(".cal")).toBeNull();
+  });
+
+  it("prints one warning sticker for a cupboard of several panels, captioned with its name", async () => {
+    await open({}, {
+      ...WITH_SOURCES,
+      panels: WITH_SOURCES.panels.map((panel) => (panel.id === 5 ? panel : { ...panel, cupboard: "Meter cupboard" })),
+      cupboards: [
+        { name: "Meter cupboard", panel_ids: [1, 2], needs_warning: true, warning_sources: [32, 33, 34], backup_sourced: true },
+        WITH_SOURCES.cupboards[2]!,
+      ],
+    });
+    expect(captions().filter((caption) => caption?.startsWith("Warning"))).toEqual([
+      "Warning sticker · Meter cupboard, beside its main switch or on its door",
+    ]);
+    const warning = screen.getByRole("note", { name: "Warning sticker for Meter cupboard" });
+    expect(warning).toHaveTextContent("Second power sources: Home battery, inverter and generator");
+    expect(warning).toHaveTextContent("Switching off the grid supply does not make this cupboard dead: the backup unit keeps it live.");
   });
 
   it("shifts the sheet by the printer nudge, and saves a new one with every other setting", async () => {
@@ -137,11 +154,8 @@ describe("Print stickers", () => {
   it("lists what is too large for the template's labels, and says when nothing is left to print", async () => {
     const tall = {
       ...WITH_SOURCES,
-      panels: WITH_SOURCES.panels.map((panel) => ({
-        ...panel,
-        needs_warning: false,
-        rows: panel.rows.map((row) => ({ ...row, label_height_mm: 150 })),
-      })),
+      panels: WITH_SOURCES.panels.map((panel) => ({ ...panel, rows: panel.rows.map((row) => ({ ...row, label_height_mm: 150 })) })),
+      cupboards: WITH_SOURCES.cupboards.map((cupboard) => ({ ...cupboard, needs_warning: false })),
     };
     await open({}, tall);
     expect(screen.getByRole("alert")).toHaveTextContent("Too large for a label of Avery L7168, so left out: Hall · Row 1 · modules 1–5");

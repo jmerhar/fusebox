@@ -18,7 +18,6 @@
     NUMBER_MM,
     type Page,
   } from "../../lib/print/sheets";
-  import { warningFor } from "../../lib/print/warning";
   import StickerLabel from "./StickerLabel.svelte";
   import WarningSticker from "./WarningSticker.svelte";
 
@@ -74,7 +73,7 @@
             </div>
             <div class="pc" style:top="{CAPTION_MM}mm" style:width="{piece.width}mm" style:height="{piece.height}mm">
               {#if piece.kind === "warning"}
-                <WarningSticker warning={warningFor(site, piece.panel)} />
+                <WarningSticker warning={piece.warning} />
               {:else}
                 {#each piece.devices as device (device.id)}
                   <StickerLabel

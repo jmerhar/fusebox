@@ -10,7 +10,7 @@
  */
 
 import type { Device, Panel, Row, SiteDetail, Template } from "../api";
-import { warningFor, type Warning } from "./warning";
+import { type Warning, warnings } from "./warning";
 
 /** The margin kept clear inside each label's edge, which a sticker sheet's die-cut can miss. */
 export const INSET_MM = 2;
@@ -54,10 +54,10 @@ export interface StripPiece {
   height: number;
 }
 
-/** The second-power-source warning sticker of a panel that needs one. */
+/** The second-power-source warning sticker of a cupboard that needs one. */
 export interface WarningPiece {
   kind: "warning";
-  panel: Panel;
+  warning: Warning;
   caption: string;
   width: number;
   height: number;
@@ -193,7 +193,7 @@ export function warningSize(warning: Warning, space: { width: number; height: nu
 
 /**
  * Every piece to print for `site` on `template`: the strips of each row chosen for printing, in
- * panel and rail order, then a warning sticker for each panel that needs one.
+ * panel and rail order, then a warning sticker for each cupboard that needs one.
  */
 export function pieces(site: SiteDetail, template: Template): Piece[] {
   const space = room(template);
@@ -220,12 +220,12 @@ export function pieces(site: SiteDetail, template: Template): Piece[] {
       }
     });
   }
-  for (const panel of site.panels.filter((each) => each.needs_warning)) {
+  for (const warning of warnings(site)) {
     result.push({
       kind: "warning",
-      panel,
-      caption: `Warning sticker · ${panel.name}, beside its main switch or on its door`,
-      ...warningSize(warningFor(site, panel), space),
+      warning,
+      caption: `Warning sticker · ${warning.cupboard.name}, beside its main switch or on its door`,
+      ...warningSize(warning, space),
     });
   }
   return result;

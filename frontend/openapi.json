@@ -141,6 +141,46 @@
         "title": "CrossedPhase",
         "type": "object"
       },
+      "CupboardDetail": {
+        "description": "A cupboard: the panels with the same cupboard name, or a panel in none on its own, and\nwhether it needs the second-power-source warning, which belongs to the cupboard (beside its\nmain switch or on its door) rather than to each of its panels.",
+        "properties": {
+          "backup_sourced": {
+            "title": "Backup Sourced",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needs_warning": {
+            "title": "Needs Warning",
+            "type": "boolean"
+          },
+          "panel_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Panel Ids",
+            "type": "array"
+          },
+          "warning_sources": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Warning Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "panel_ids",
+          "needs_warning",
+          "warning_sources",
+          "backup_sourced"
+        ],
+        "title": "CupboardDetail",
+        "type": "object"
+      },
       "DeviceDetail": {
         "description": "A device with the values derived from its panel and its supply.",
         "properties": {
@@ -2117,12 +2157,19 @@
         "type": "object"
       },
       "SiteDetail": {
-        "description": "A whole site in one answer: its settings, panels with their rows, devices in rail order,\nand nodes, each with its derived values.",
+        "description": "A whole site in one answer: its settings, panels with their rows, its cupboards, devices\nin rail order, and nodes, each with its derived values.",
         "properties": {
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "cupboards": {
+            "items": {
+              "$ref": "#/components/schemas/CupboardDetail"
+            },
+            "title": "Cupboards",
+            "type": "array"
           },
           "default_template_id": {
             "anyOf": [
@@ -2220,6 +2267,7 @@
           "created_at",
           "updated_at",
           "panels",
+          "cupboards",
           "devices",
           "nodes"
         ],

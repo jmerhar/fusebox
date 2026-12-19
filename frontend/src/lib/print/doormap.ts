@@ -11,7 +11,7 @@ import { phaseText } from "../diagram";
 import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
 import { type Cupboard, cupboards, deviceCupboard, labelIn, labelsByCupboard } from "../labels";
 import { DEVICE_KINDS } from "../words";
-import { sentenceList, type Warning, warningBody, warnings } from "./warning";
+import { warningFor } from "./warning";
 
 /** The margin kept clear on every side of each printed page of the door map. */
 export const MAP_MARGIN_MM = 10;
@@ -200,7 +200,7 @@ export function table(site: SiteDetail, cupboard: Cupboard): TableGroup[] {
 
 /**
  * The tips at the foot of a cupboard's map: what to do when an RCD trips and testing them, when
- * anything in it is behind one; the second-power-source warning of each of its panels; the
+ * anything in it is behind one; the cupboard's second-power-source warning, when it needs one; the
  * owner's isolation instructions, when written; and reading a surge protector's window, when it
  * has one.
  */
@@ -219,17 +219,8 @@ export function tips(site: SiteDetail, cupboard: Cupboard): Tip[] {
       },
     );
   }
-  const panels = new Set(cupboard.panels.map((panel) => panel.id));
-  // The cupboard's panels with the same warning share one tip.
-  const alike = new Map<string, Warning[]>();
-  for (const warning of warnings(site).filter((each) => panels.has(each.panel.id))) {
-    const key = `${warning.title}\n${warning.body}`;
-    alike.set(key, [...(alike.get(key) ?? []), warning]);
-  }
-  for (const group of alike.values()) {
-    const names = sentenceList(group.map((warning) => warning.panel.name));
-    result.push({ title: `${names}: ${group[0]!.title}`, text: warningBody(group[0]!.panel, group.length) });
-  }
+  const warning = warningFor(site, cupboard);
+  if (warning) result.push({ title: warning.title, text: warning.body });
   if (site.isolation_instructions) result.push({ title: "Isolation", text: site.isolation_instructions });
   if (inside.some((device) => device.kind === "spd")) {
     result.push({

@@ -257,6 +257,24 @@ class PanelDetail(PanelOut):
     rows: list[RowOut]
 
 
+class CupboardDetail(BaseModel):
+    """A cupboard: the panels with the same cupboard name, or a panel in none on its own, and
+    whether it needs the second-power-source warning, which belongs to the cupboard (beside its
+    main switch or on its door) rather than to each of its panels."""
+
+    #: The name its panels share; "" for a panel that is a cupboard of its own.
+    name: str
+    #: Its panels' ids, in the site's order.
+    panel_ids: list[int]
+    needs_warning: bool
+    #: The ids of the source nodes on whose path back to the grid anything in it lies, in the
+    #: site's order of nodes; the warning names them.
+    warning_sources: list[int]
+    #: Whether anything in it lies on a source's path upstream of a backup unit on that path:
+    #: switching off the grid supply leaves it live, kept so by the backup unit.
+    backup_sourced: bool
+
+
 class SupplyIn(In):
     """What a device or node is fed from: a device or a node of the same site, or nothing."""
 
@@ -392,10 +410,12 @@ class NodeDetail(NodeOut, Derived):
 
 
 class SiteDetail(SiteOut):
-    """A whole site in one answer: its settings, panels with their rows, devices in rail order,
-    and nodes, each with its derived values."""
+    """A whole site in one answer: its settings, panels with their rows, its cupboards, devices
+    in rail order, and nodes, each with its derived values."""
 
     panels: list[PanelDetail]
+    #: The site's cupboards, in the order of their first panels.
+    cupboards: list[CupboardDetail]
     devices: list[DeviceDetail]
     nodes: list[NodeDetail]
 
