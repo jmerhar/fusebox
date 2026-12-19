@@ -17,7 +17,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.52",
     "aiosqlite>=0.22",
     "alembic>=1.19",
-    "pydantic>=2.13",
+    "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     # Time zones for TZ, which the slim base image may not carry.
     "tzdata>=2026.6",
