@@ -245,13 +245,14 @@ class PanelDetail(PanelOut):
     """A panel with its rows, and whether it needs the second-power-source warning."""
 
     needs_warning: bool
-    #: The ids of the source nodes (inverters, batteries…) that can keep part of it live with
-    #: its supply switched off, in the site's order of nodes; the warning names them.
+    #: The ids of the source nodes (inverters, batteries…) on whose path back to the grid
+    #: anything in it lies, so that switching off its supply does not make it dead, in the
+    #: site's order of nodes; the warning names them.
     warning_sources: list[int]
     #: Whether a backup unit is upstream of anything in it.
     backed_up: bool
-    #: Whether a backup unit with a source connected into it, or into anything it feeds, is
-    #: upstream of anything in it: switching off the grid supply leaves the panel live.
+    #: Whether anything in it lies on a source's path upstream of a backup unit on that path:
+    #: switching off the grid supply leaves the panel live, kept so by the backup unit.
     backup_sourced: bool
     rows: list[RowOut]
 

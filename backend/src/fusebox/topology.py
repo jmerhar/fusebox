@@ -126,15 +126,11 @@ class Topology:
         self._depths: dict[Ref, int] = {}
         self._protectors: dict[Ref, int | None] = {}
         self._backed: dict[Ref, bool] = {}
-        self._behind_sourced: dict[Ref, bool] = {}
         self._phases: dict[Ref, str | None] = {}
         self._site_maps: dict[Ref, dict[str, str | None] | None] = {}
         self._order: list[DeviceLike] | None = None
         self._numbers: dict[int, str | None] | None = None
-        self._entries: list[tuple[Ref, int]] | None = None
         self._children: dict[Ref, list[Ref]] | None = None
-        self._behind: dict[Ref, set[Ref]] = {}
-        self._sourced: set[int] | None = None
 
     def item(self, ref: Ref) -> Supplied:
         """The device or node ``ref`` names."""
@@ -425,57 +421,57 @@ class Topology:
 
     def second_source(self, ref: Ref) -> bool:
         """Whether ``ref`` can be live from a power source (an inverter, a battery…) with its
-        supply switched off: whether any source is behind it (``sources``)."""
+        supply switched off: whether it lies on a source's path (``sources``)."""
         return bool(self.sources(ref))
 
     def sources(self, ref: Ref) -> list[int]:
-        """The ids of the source nodes ``ref`` can be live from with its supply switched off,
-        in the site's order of nodes.
+        """The ids of the source nodes on whose path back towards the grid ``ref`` lies, in
+        the site's order of nodes: the source itself, its connection point and everything
+        upstream of that, through any backup unit, which does not cut that path. A source counts
+        only once it is connected into something.
 
-        A source is behind ``ref`` when it is connected into ``ref`` or anything in its
-        upstream chain; when ``ref`` lies on the source's path back towards the grid: its
-        connection point and everything upstream of that, through any backup unit, which
-        exports through the main switch while the grid is on; and when ``ref`` is supplied by a
-        backup unit on that path, which keeps everything it supplies live from the source with
-        the grid side off. Something fed from a point on the path, away from it, is not: its
-        own feed isolates it. A grid connection, where the path ends, is the grid's side and
-        never has one behind it.
+        Something fed from a point on the path, away from it, is not on it, nor is what a
+        backup unit on the path supplies: its own feed isolates it from the grid and the source
+        alike. A grid connection, where the path ends, is the grid's side and never has one.
         """
         return list(self._sources.get(ref, ()))
 
     @cached_property
+    def _paths(self) -> list[tuple[int, list[Ref]]]:
+        """Each source node connected into something, with its path back towards the grid:
+        the source, then its upstream chain, nearest first, each element once."""
+        paths: list[tuple[int, list[Ref]]] = []
+        for node in self.nodes.values():
+            ref: Ref = ("node", node.id)
+            if node.kind in SOURCE_KINDS and self.parent(ref) is not None:
+                paths.append((node.id, list(dict.fromkeys([ref, *self.upstream(ref)]))))
+        return paths
+
+    def _is_grid(self, ref: Ref) -> bool:
+        """Whether ``ref`` is a grid connection."""
+        return ref[0] == "node" and self.nodes[ref[1]].kind == "grid"
+
+    @cached_property
     def _sources(self) -> dict[Ref, list[int]]:
-        """The sources behind each element (``sources``), gathered once for the site: each
-        connection point's reach is walked once, so the work is the size of the answers."""
+        """The sources on each element's path (``sources``), gathered once for the site."""
         found: dict[Ref, list[int]] = {}
-        for entry, node_id in self._source_entries():
-            for ref in self._behind_of(entry):
-                if ref[0] == "device" or self.nodes[ref[1]].kind != "grid":
+        for node_id, path in self._paths:
+            for ref in path:
+                if not self._is_grid(ref):
                     found.setdefault(ref, []).append(node_id)
         return found
 
-    def _source_entries(self) -> list[tuple[Ref, int]]:
-        """Each source node that is connected into something, as (connection point, node id)."""
-        if self._entries is None:
-            self._entries = []
-            for node in self.nodes.values():
-                entry = self.parent(("node", node.id)) if node.kind in SOURCE_KINDS else None
-                if entry is not None:
-                    self._entries.append((entry, node.id))
-        return self._entries
-
-    def _behind_of(self, entry: Ref) -> set[Ref]:
-        """What a source connected into ``entry`` is behind: ``entry``, everything upstream of it,
-        everything fed through it, and everything fed through a backup unit among those
-        upstream of it or ``entry`` itself. Gathered once for each connection point."""
-        if entry not in self._behind:
-            path = [entry, *self.upstream(entry)]
-            behind = {*path, *self.downstream(entry)}
-            for ref in path:
+    @cached_property
+    def _kept_live(self) -> frozenset[Ref]:
+        """What lies on a source's path upstream of a backup unit on that path, which keeps it
+        live from the source with the grid switched off."""
+        found: set[Ref] = set()
+        for _, path in self._paths:
+            for index, ref in enumerate(path):
                 if ref[0] == "node" and self.nodes[ref[1]].kind == "backup_unit":
-                    behind.update(self.downstream(ref))
-            self._behind[entry] = behind
-        return self._behind[entry]
+                    found.update(path[index + 1 :])
+                    break
+        return frozenset(found)
 
     @cached_property
     def _panel_devices(self) -> dict[int, list[Ref]]:
@@ -508,39 +504,9 @@ class Topology:
         return any(self.backed_up(ref) for ref in self._panel_devices.get(panel_id, ()))
 
     def panel_backup_sourced(self, panel_id: int) -> bool:
-        """Whether a backup unit that has a source is upstream of anything in a panel: one
-        with a source connected into it or into anything downstream of it, which keeps the
-        panel live with the grid supply switched off."""
-        sourced = self._sourced_backups()
-
-        def step(_element: Ref, parent: Ref | None, above: bool | None) -> bool:
-            """Whether what feeds it is such a backup unit, or has one upstream."""
-            if parent is None:
-                return False
-            return (parent[0] == "node" and parent[1] in sourced) or bool(above)
-
-        return any(
-            self._fold(self._behind_sourced, ref, step)
-            for ref in self._panel_devices.get(panel_id, ())
-        )
-
-    def _sourced_backups(self) -> set[int]:
-        """The ids of the backup units with a source connected into them or into anything they
-        feed: those on a source's path back towards the grid."""
-        if self._sourced is None:
-            paths: set[Ref] = set()
-            for entry, _ in self._source_entries():
-                # Everything upstream of an element already met is already met.
-                current: Ref | None = entry
-                while current is not None and current not in paths:
-                    paths.add(current)
-                    current = self.parent(current)
-            self._sourced = {
-                ident
-                for ident, node in self.nodes.items()
-                if node.kind == "backup_unit" and ("node", ident) in paths
-            }
-        return self._sourced
+        """Whether anything in a panel lies on a source's path upstream of a backup unit on
+        that path: switching off the grid supply leaves it live, kept so by the backup unit."""
+        return any(ref in self._kept_live for ref in self._panel_devices.get(panel_id, ()))
 
     def rail_order(self) -> list[DeviceLike]:
         """Every device in physical order: panels in order, then their rows, then left to right."""

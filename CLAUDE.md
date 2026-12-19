@@ -164,13 +164,13 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   apart from SPDs, meters and terminal blocks); the printed phase (its own, else "3-phase" for 3
   or 4 poles, else a single-phase supply device's, carried back through the link's map); the
   site phase (through every map on the way up); backed up (a backup unit upstream); second
-  source (a source connected into its chain, itself included, or itself on a source's path back
-  to the grid: the connection point and everything upstream of it, through backup units, or
-  supplied by a backup unit on that path, which keeps its island live from the source with the
-  grid side off; something fed from a point on the path, away from it, is not; a grid
-  connection never), and which sources those are; a panel's warning, the sources it names and
-  whether anything in it is backed up, or behind a backup unit that has a source connected into
-  it or into anything it feeds (which keeps the panel live with the grid supply off); the
+  source (on a source's path back to the grid: the source itself, its connection point and
+  everything upstream of that, through backup units; what is fed from a point on the path, away
+  from it, is not, nor is what a backup unit supplies, which its own feed isolates from the grid
+  and the source alike; a grid connection never), and which sources those are; a panel's
+  warning (anything in it on a source's path, so switching off its own supply does not make it
+  dead), the sources it names and whether anything in it is backed up, or on a path upstream
+  of a backup unit on it (which keeps the panel live with the grid supply off); the
   numbering (below); and the graph's shape (what each element feeds, whether a link is a feed
   between places, which phases it crosses). If the interface or a new endpoint needs one of
   these, it asks the topology.
@@ -198,9 +198,8 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the interface never cuts it. The two counters answer alike for the shared list in
   `fixtures/text-cells.json`, which `make fixtures` writes and `text-cells.test.ts` checks.
 - **The diagram's lightning mark is not a safety indicator.** It marks the topology's second
-  source: an element on a power source's path to the grid connection (never the grid
-  connection itself, which is the grid's side), fed from where one connects, or
-  supplied by a backup unit on that path, and its legend says exactly that. Anything else can
+  source: a power source and every element on its path to the grid connection (never the grid
+  connection itself, which is the grid's side), and its legend says exactly that. Anything else can
   be live too, so a site with any power source (`power_sources` on the diagram) carries a note on
   screen and on every printed page that parts of it can be live with the grid switched off.
   Never word the mark as all that can be live.

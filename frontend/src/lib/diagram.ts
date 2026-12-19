@@ -33,11 +33,10 @@ export const INSIDE = {
   badgeInset: 6,
 } as const;
 
-/** What the lightning mark marks: an element on a power source's path back to the grid connection
- * (the connection itself, the grid's side, is never marked), fed from where a source connects, or
- * supplied by a backup unit on that path, which keeps it live from the source with the grid side
- * off. Other elements can be live too, so it never means "safe". */
-export const LIVE_MEANING = "On a power source's path to the grid connection, fed from where it connects, or supplied by a backup unit on that path";
+/** What the lightning mark marks: a power source and everything on its path back to the grid
+ * connection, through any backup unit (the connection itself, the grid's side, is never marked).
+ * Other elements can be live too, so it never means "safe". */
+export const LIVE_MEANING = "On a power source's path to the grid connection";
 
 /** The warning a site with a power source carries, on screen and on every printed page. */
 export const SOURCES_NOTE =
@@ -114,8 +113,7 @@ export interface Drawn {
   kind: string;
   /** A power source (an inverter, a battery…). */
   source: boolean;
-  /** On a power source's path to the grid connection, fed from where one connects, or supplied by a backup
-   * unit on that path (`LIVE_MEANING`). */
+  /** On a power source's path to the grid connection (`LIVE_MEANING`). */
   live: boolean;
   colour: string | null;
   /** What keeps it supplied when it is backed up ("kept supplied by Backup unit"), else "". */

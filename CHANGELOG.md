@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A board a backup unit supplies no longer gets the second-power-source warning** or the
+  lightning mark: its own main switch, or the feed upstream of it, isolates it from the grid and
+  the source alike, so it is shown as backed up only. The warning and the mark follow a power
+  source's path back to the grid: the source, the point it connects into and everything upstream
+  of that, through any backup unit, such as a meter cupboard whose main switch feeds the backup
+  unit. "The backup unit keeps it live" is said only of a board on that path upstream of a
+  backup unit.
+
 ## 0.1.0 — 2026-12-19
 
 ### Added

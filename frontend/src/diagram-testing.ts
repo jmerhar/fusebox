@@ -28,12 +28,12 @@ const supplyNode = (fields: Partial<SupplyNode> & Pick<SupplyNode, "id" | "kind"
  */
 export const DIAGRAM_SITE: SiteDetail = {
   ...SITE_DETAIL,
-  // The Hall's warning names the battery, which this site numbers 32.
-  panels: [{ ...SITE_DETAIL.panels[0]!, warning_sources: [32] }, SITE_DETAIL.panels[1]!],
+  // The Hall is fed from the backup unit, away from the battery's path: no warning.
+  panels: [{ ...SITE_DETAIL.panels[0]!, needs_warning: false, warning_sources: [], backup_sourced: false }, SITE_DETAIL.panels[1]!],
   devices: [
-    { ...SITE_DETAIL.devices[0]!, poles: 4, supply_node_id: 31, supply_phase_map: { L1: "L3", L2: "L2", L3: "L1" }, sensitivity_ma: 30, rcd_type: "A", backed_up: true, second_source: true, printed_phase: "3-phase" },
-    { ...SITE_DETAIL.devices[1]!, phase: "L1", supply_device_id: 20, backed_up: true, second_source: true, printed_phase: "L1", site_phase: "L3" },
-    { ...SITE_DETAIL.devices[2]!, span: 1, poles: 1, details: "", printed_phase: null, site_phase: null, supply_device_id: 20, backed_up: true, second_source: true },
+    { ...SITE_DETAIL.devices[0]!, poles: 4, supply_node_id: 31, supply_phase_map: { L1: "L3", L2: "L2", L3: "L1" }, sensitivity_ma: 30, rcd_type: "A", backed_up: true, second_source: false, printed_phase: "3-phase" },
+    { ...SITE_DETAIL.devices[1]!, phase: "L1", supply_device_id: 20, backed_up: true, printed_phase: "L1", site_phase: "L3" },
+    { ...SITE_DETAIL.devices[2]!, span: 1, poles: 1, details: "", printed_phase: null, site_phase: null, supply_device_id: 20, backed_up: true },
     device({ id: 23, row_id: 11, position: 0, kind: "breaker", name: "Spare", number: "3", display_label: "3" }),
   ],
   nodes: [

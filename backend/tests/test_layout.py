@@ -735,28 +735,28 @@ class TestSupply:
 
 
 async def test_the_site_answers_with_every_derived_value(client, site) -> None:
-    """A small house: grid → backup unit (with an inverter) → main switch → an RCD on L3 and an
-    RCBO; a sub-panel numbered by module, fed with L1 and L3 crossed."""
+    """A small house: grid → main switch → backup unit (with an inverter) → an RCD on L3 and an
+    RCBO; a sub-panel numbered by module, fed from the backup unit with L1 and L3 crossed."""
     grid = await site.node("grid")
-    backup = await site.node("backup_unit", supply_node_id=grid["id"])
-    inverter = await site.node("inverter", supply_node_id=backup["id"])
     house = await site.panel("House")
     shed = await site.panel("Shed", numbering="module")
     row = await site.row(house["id"], 12)
     shed_top, shed_row = await site.row(shed["id"], 4), await site.row(shed["id"], 6)
     main = await site.device(
         row["id"], 0, "isolator", span=4, poles=4, name="Main", phase="3-phase",
-        supply_node_id=backup["id"],
+        supply_node_id=grid["id"],
     )  # fmt: skip
-    rcd = await site.device(row["id"], 4, "rcd", span=2, phase="L3", supply_device_id=main["id"])
+    backup = await site.node("backup_unit", supply_device_id=main["id"])
+    inverter = await site.node("inverter", supply_node_id=backup["id"])
+    rcd = await site.device(row["id"], 4, "rcd", span=2, phase="L3", supply_node_id=backup["id"])
     lights = await site.device(row["id"], 6, name="Lights", supply_device_id=rcd["id"])
     rcbo = await site.device(
-        row["id"], 7, "rcbo", name="Oven", phase="L1", supply_device_id=main["id"]
+        row["id"], 7, "rcbo", name="Oven", phase="L1", supply_node_id=backup["id"]
     )
     crossed = {"L1": "L3", "L2": "L2", "L3": "L1"}
     feed = await site.device(
         shed_top["id"], 0, "isolator", span=4, poles=4, name="Shed feed", phase="3-phase",
-        supply_device_id=main["id"], supply_phase_map=crossed,
+        supply_node_id=backup["id"], supply_phase_map=crossed,
     )  # fmt: skip
     pump = await site.device(
         shed_row["id"], 2, name="Pump", phase="L1", supply_device_id=feed["id"]
@@ -784,7 +784,7 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
         "printed_phase": "L3",
         "site_phase": "L3",
         "backed_up": True,
-        "second_source": True,
+        "second_source": False,
         "protects": [],
     }
     assert {key: devices[lights["id"]][key] for key in expected_lights} == expected_lights
@@ -795,13 +795,15 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     )
     assert (devices[pump["id"]]["number"], devices[pump["id"]]["site_phase"]) == ("7", "L3")
     assert devices[main["id"]]["group"] is None and devices[main["id"]]["group_colour"] is None
-    assert [p["needs_warning"] for p in whole["panels"]] == [True, True, False]
-    assert [p["warning_sources"] for p in whole["panels"]] == [[inverter["id"]]] * 2 + [[]]
+    # The inverter feeds back through the backup unit and the main switch to the grid
+    # connection; what the backup unit supplies is isolated by its own feed.
+    assert devices[main["id"]]["second_source"] is True
+    assert [p["needs_warning"] for p in whole["panels"]] == [True, False, False]
+    assert [p["warning_sources"] for p in whole["panels"]] == [[inverter["id"]], [], []]
     assert [p["backed_up"] for p in whole["panels"]] == [True, True, False]
-    assert [p["backup_sourced"] for p in whole["panels"]] == [True, True, False]
+    assert [p["backup_sourced"] for p in whole["panels"]] == [True, False, False]
     nodes = {n["id"]: n for n in whole["nodes"]}
     assert (nodes[backup["id"]]["backed_up"], nodes[backup["id"]]["second_source"]) == (False, True)
-    # The inverter feeds back through the backup unit to the grid connection.
     assert nodes[grid["id"]]["second_source"] is False
 
 

@@ -175,11 +175,13 @@ group("describing the drawn elements", () => {
     expect(rcd.text.heading).toBe("Hall");
     expect(drawn[1]!.text.heading).toBe("");
     expect(rcd.colour).toBe("#e8a33d");
-    expect(rcd.live).toBe(true);
+    // Fed from the backup unit, away from the battery's path, the RCD carries no mark.
+    expect(rcd.live).toBe(false);
+    expect(drawn.find((item) => item.key === "node:31")!.live).toBe(true);
     expect(rcd.backup).toBe("kept supplied by Backup box");
     expect(drawn.find((item) => item.key === "node:30")!.backup).toBe("");
     expect(rcd.tooltip).toBe(
-      "Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nKept supplied by Backup box\nOn a power source's path to the grid connection, fed from where it connects, or supplied by a backup unit on that path",
+      "Hall\nRCD 1\n3-phase\n40 A · 30 mA · type A\nKept supplied by Backup box",
     );
     expect(drawn.find((item) => item.key === "node:32")!.source).toBe(true);
     expect(drawn.find((item) => item.key === "node:31")!.source).toBe(false);

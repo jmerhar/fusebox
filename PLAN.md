@@ -55,11 +55,11 @@ storage.
   microinverters, a battery, a generator) are connected into the graph where they feed in, and
   everything downstream of a backup unit is backed up. A source also feeds back towards the
   grid through everything between its connection point and the grid connection, backup units
-  included, so that path has a second power source behind it, as does everything a backup unit
-  on that path supplies, which the unit keeps live from the source with the grid side off. Every
-  panel with a second power source behind it gets the warning sticker and a line on the door map
-  without being told (NEN 1010 and IEC 60364-7-712 want it at the origin and at every board on
-  the way).
+  included, so that path has a second power source behind it: switching off a board on it does
+  not make the board dead. Every panel with something on that path gets the warning sticker and
+  a line on the door map without being told (NEN 1010 and IEC 60364-7-712 want it at the origin
+  and at every board on the way). A board a backup unit supplies is backed up but needs no
+  warning, since its own feed isolates it from the grid and the source alike.
 - **Numbering:** every breaker, RCBO and RCD in one cupboard has a number of its own, so the door
   map on that cupboard's door names each one unambiguously. Circuits (breakers and RCBOs) count
   on across the cupboard's panels in order, each panel either in order along its rails or by

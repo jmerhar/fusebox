@@ -281,9 +281,8 @@ class TestTheFarmhouse:
     def test_what_has_a_second_power_source_behind_it(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
 
-        for ident in (f.house, f.kitchen, f.annex_main, f.studio):
-            assert t.second_source(dev(ident)), ident
         assert t.second_source(node(f.backup))
+        assert all(t.second_source(node(n)) for n in (f.inverter, f.battery, f.micro))
         # The sources feed back towards the grid through the backup unit, which does not cut
         # that path: the main switch and the meter have them behind them. The grid connection,
         # where the path ends, is the grid's, not a board's.
@@ -291,28 +290,33 @@ class TestTheFarmhouse:
         assert t.second_source(node(f.meter))
         assert not t.second_source(node(f.grid))
         assert t.sources(node(f.grid)) == []
-        # The surge protector hangs off the main switch, on neither side of the path.
-        assert not t.second_source(dev(f.spd))
+        # What the backup unit supplies is isolated by its own feed, and the surge protector
+        # hangs off the main switch, on neither side of the path.
+        for ident in (f.house, f.kitchen, f.annex_switch, f.annex_main, f.studio, f.spd):
+            assert not t.second_source(dev(ident)), ident
         assert (t.needs_warning(f.hall), t.needs_warning(f.utility), t.needs_warning(f.annex)) == (
             True,
-            True,
-            True,
+            False,
+            False,
         )
 
     def test_each_panels_warning_names_the_sources_behind_it(self, farmhouse: Farmhouse) -> None:
         t, f = farmhouse.site.topology(), farmhouse
         every_source = [f.inverter, f.battery, f.micro]
 
-        for panel in (f.hall, f.utility, f.annex):
-            assert t.warning_sources(panel) == every_source, panel
+        assert [t.warning_sources(p) for p in (f.hall, f.utility, f.annex)] == [
+            every_source,
+            [],
+            [],
+        ]
         assert t.sources(dev(f.spd)) == []
         # The backup unit is downstream of the hall's main switch and upstream of the rest.
         assert [t.panel_backed_up(p) for p in (f.hall, f.utility, f.annex)] == [False, True, True]
-        # Its battery keeps what it feeds live with the grid off.
+        # With the grid switched off at the main switch, the backup unit keeps the hall live.
         assert [t.panel_backup_sourced(p) for p in (f.hall, f.utility, f.annex)] == [
+            True,
             False,
-            True,
-            True,
+            False,
         ]
 
     def test_numbering_in_rail_order_and_by_module(self, farmhouse: Farmhouse) -> None:
@@ -349,15 +353,17 @@ class TestTheFarmhouse:
         ]
 
 
-def test_a_source_connected_into_the_grid_connection_marks_what_it_feeds_but_not_it() -> None:
+def test_a_source_connected_into_the_grid_connection_marks_only_itself() -> None:
     s = Installation()
-    row = s.row(s.panel())
+    panel = s.panel()
     grid = s.node("grid")
-    main = s.device(row, 0, "isolator", span=2, supply_node_id=grid)
+    main = s.device(s.row(panel), 0, "isolator", span=2, supply_node_id=grid)
     battery = s.node("battery", supply_node_id=grid)
     t = s.topology()
 
-    assert t.sources(dev(main)) == [battery]
+    assert t.sources(node(battery)) == [battery]
+    # The main switch is fed from the grid connection, away from the battery's path.
+    assert (t.sources(dev(main)), t.needs_warning(panel)) == ([], False)
     assert not t.second_source(node(grid))
 
 
@@ -431,62 +437,108 @@ def test_a_panel_partly_behind_a_backup_unit_is_backed_up() -> None:
     assert (t.panel_backed_up(hall), t.panel_backed_up(garage)) == (True, False)
 
 
-def test_a_backup_unit_keeps_a_panel_live_only_with_a_source_in_it_or_behind_it() -> None:
+def test_a_backup_unit_keeps_live_what_is_upstream_of_it_on_a_sources_path() -> None:
     """Grid → main switch, with a generator connected into it → three backup units, each
     feeding a panel: the first with nothing connected, the second with a battery in it, the
     third with solar panels connected into a breaker in its panel."""
     s = Installation()
     grid = s.node("grid")
-    main = s.device(s.row(s.panel()), 0, "isolator", span=2, supply_node_id=grid)
-    s.node("generator", supply_device_id=main)
+    first = s.panel()
+    main = s.device(s.row(first), 0, "isolator", span=2, supply_node_id=grid)
+    generator = s.node("generator", supply_device_id=main)
     panels, backups, circuits = [], [], []
     for _ in range(3):
         panels.append(s.panel())
         backups.append(s.node("backup_unit", supply_device_id=main))
         circuits.append(s.device(s.row(panels[-1]), 0, "breaker", supply_node_id=backups[-1]))
-    s.node("battery", supply_node_id=backups[1])
-    s.node("microinverters", supply_device_id=circuits[2])
+    battery = s.node("battery", supply_node_id=backups[1])
+    micro = s.node("microinverters", supply_device_id=circuits[2])
     t = s.topology()
 
     assert [t.panel_backed_up(p) for p in panels] == [True, True, True]
-    assert [t.panel_backup_sourced(p) for p in panels] == [False, True, True]
-    # The generator, ahead of every backup unit, is behind each panel all the same.
-    assert all(t.needs_warning(p) for p in panels)
+    # Only the third panel holds a source's connection point, which no backup unit keeps live.
+    assert [t.warning_sources(p) for p in panels] == [[], [], [micro]]
+    assert [t.panel_backup_sourced(p) for p in panels] == [False, False, False]
+    # The main switch is on every source's path, two of them through a backup unit.
+    assert t.warning_sources(first) == [generator, battery, micro]
+    assert t.panel_backup_sourced(first)
 
 
-def test_a_backup_unit_keeps_everything_it_supplies_live_from_a_source_behind_it() -> None:
-    """Grid → main switch → backup unit → an RCD in each of two panels; a battery connected
-    into a breaker behind the second panel's RCD. A third panel is fed from the main switch
-    alone, ahead of the backup unit."""
+def test_a_board_supplied_by_a_backup_unit_is_isolated_by_its_own_feed() -> None:
+    """A meter cupboard of two enclosures: grid → meter → main switch → backup unit (an
+    inverter and a battery connected into it) → house switch → an RCD and its circuit, and the
+    studio's feed. The studio, a cupboard of its own, is fed from that: its main switch → a
+    circuit."""
     s = Installation()
-    hall, kitchen, garage = s.panel(), s.panel(), s.panel()
+    meter_a = s.panel(cupboard="Meter cupboard")
+    meter_b = s.panel(cupboard="Meter cupboard")
+    studio = s.panel()
+    grid = s.node("grid")
+    meter = s.node("meter", supply_node_id=grid)
+    main = s.device(s.row(meter_a), 0, "isolator", span=4, supply_node_id=meter)
+    backup = s.node("backup_unit", supply_device_id=main)
+    inverter = s.node("inverter", supply_node_id=backup)
+    battery = s.node("battery", supply_node_id=backup)
+    row = s.row(meter_b)
+    house = s.device(row, 0, "isolator", span=4, supply_node_id=backup)
+    rcd = s.device(row, 4, "rcd", span=2, supply_device_id=house)
+    circuit = s.device(row, 6, "breaker", supply_device_id=rcd)
+    feed = s.device(row, 7, "breaker", supply_device_id=house)
+    studio_row = s.row(studio)
+    studio_main = s.device(studio_row, 0, "isolator", span=2, supply_device_id=feed)
+    studio_circuit = s.device(studio_row, 2, "breaker", supply_device_id=studio_main)
+    t = s.topology()
+
+    # The sources feed back to the grid through the backup unit and the main switch, which
+    # cuts only the grid.
+    for ref in (dev(main), node(backup), node(meter)):
+        assert t.sources(ref) == [inverter, battery], ref
+    assert t.sources(node(grid)) == []
+    # What the backup unit supplies is backed up, and its own feed isolates it from both.
+    for ident in (house, rcd, circuit, feed, studio_main, studio_circuit):
+        assert t.backed_up(dev(ident)), ident
+        assert t.sources(dev(ident)) == [], ident
+    assert [panel_derived(t, p) for p in (meter_a, meter_b, studio)] == [
+        {
+            "needs_warning": True,
+            "warning_sources": [inverter, battery],
+            "backed_up": False,
+            "backup_sourced": True,
+        },
+        {
+            "needs_warning": False,
+            "warning_sources": [],
+            "backed_up": True,
+            "backup_sourced": False,
+        },
+        {
+            "needs_warning": False,
+            "warning_sources": [],
+            "backed_up": True,
+            "backup_sourced": False,
+        },
+    ]
+
+
+def test_only_a_board_upstream_of_a_backup_unit_on_the_path_is_kept_live_by_it() -> None:
+    """Grid → main switch → backup unit → an RCD in the kitchen panel, with a battery
+    connected into a breaker behind it."""
+    s = Installation()
+    hall, kitchen = s.panel(), s.panel()
     grid = s.node("grid")
     main = s.device(s.row(hall), 0, "isolator", span=2, supply_node_id=grid)
     backup = s.node("backup_unit", supply_device_id=main)
-    rcds, circuits = [], []
-    for panel in (hall, kitchen):
-        row = s.row(panel)
-        rcds.append(s.device(row, 2, "rcd", span=2, supply_node_id=backup))
-        circuits.append(s.device(row, 4, "breaker", supply_device_id=rcds[-1]))
-    battery = s.node("battery", supply_device_id=circuits[1])
-    beside = s.device(s.row(garage), 0, "breaker", supply_device_id=main)
+    row = s.row(kitchen)
+    rcd = s.device(row, 0, "rcd", span=2, supply_node_id=backup)
+    circuit = s.device(row, 2, "breaker", supply_device_id=rcd)
+    battery = s.node("battery", supply_device_id=circuit)
     t = s.topology()
 
-    # With the grid side off, the backup unit keeps the hall's circuits live from the battery
-    # in the kitchen, though they are on no path of the battery's.
-    for ident in (*rcds, *circuits, main):
-        assert t.sources(dev(ident)) == [battery], ident
-    assert t.sources(node(backup)) == [battery]
-    assert [panel_derived(t, p) for p in (hall, kitchen)] == [
-        {
-            "needs_warning": True,
-            "warning_sources": [battery],
-            "backed_up": True,
-            "backup_sourced": True,
-        }
-    ] * 2
-    # The garage hangs off the main switch beside the backup unit: the grid side, off.
-    assert (t.sources(dev(beside)), t.warning_sources(garage)) == ([], [])
+    for ref in (node(battery), dev(circuit), dev(rcd), node(backup), dev(main)):
+        assert t.sources(ref) == [battery], ref
+    # The battery is in the kitchen itself; the hall is kept live through the backup unit.
+    assert [t.panel_backup_sourced(p) for p in (hall, kitchen)] == [True, False]
+    assert [t.warning_sources(p) for p in (hall, kitchen)] == [[battery]] * 2
 
 
 def test_a_panel_fed_from_a_bus_a_source_feeds_back_into_is_not_behind_it() -> None:
@@ -606,12 +658,12 @@ class TestTheChain:
         entries = [(t.parent(node(n.id)), n.id) for n in s.nodes if n.kind == "battery"]
 
         for ref in refs:
-            # A source is behind its connection point, what that is fed through and what is fed
-            # through it, apart from a grid connection.
+            # A source is behind itself, its connection point and what that is fed through,
+            # apart from a grid connection.
             expected = [
                 ident
                 for entry, ident in entries
-                if entry == ref or entry in t.upstream(ref) or ref in t.upstream(entry)
+                if ref in (node(ident), entry) or ref in t.upstream(entry)
             ]
             grid = ref[0] == "node" and t.nodes[ref[1]].kind == "grid"
             assert t.sources(ref) == ([] if grid else expected), ref

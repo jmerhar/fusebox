@@ -275,7 +275,7 @@
    "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
-   "second_source": true,
+   "second_source": false,
    "number": "RCD 1",
    "display_label": "RCD 1",
    "printed_phase": "3-phase",
@@ -290,7 +290,7 @@
    "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
-   "second_source": true,
+   "second_source": false,
    "number": "1",
    "display_label": "1",
    "printed_phase": "L1",
@@ -302,7 +302,7 @@
    "group": 20,
    "group_colour": "#e8a33d",
    "backed_up": true,
-   "second_source": true,
+   "second_source": false,
    "number": "2",
    "display_label": "Hob",
    "printed_phase": null,
@@ -352,12 +352,10 @@
  },
  "panels": {
   "1": {
-   "needs_warning": true,
-   "warning_sources": [
-    32
-   ],
+   "needs_warning": false,
+   "warning_sources": [],
    "backed_up": true,
-   "backup_sourced": true
+   "backup_sourced": false
   },
   "2": {
    "needs_warning": false,

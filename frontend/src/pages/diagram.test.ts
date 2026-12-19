@@ -39,11 +39,12 @@ describe("Diagram", () => {
     expect(rcd.getAttribute("transform")).toBe("translate(46 352)");
     expect([...rcd.querySelectorAll("text")].map((text) => text.textContent)).toEqual(["Hall", "RCD 1", "3-phase", "40 A · 30 mA · type A"]);
     expect(rcd.querySelector(".group-band")).toHaveAttribute("fill", "#e8a33d");
-    expect(rcd.querySelector(".live-mark")).not.toBeNull();
-    expect(rcd.querySelector("title")!.textContent).toContain("On a power source's path to the grid connection, fed from where it connects, or supplied by a backup unit on that path");
-    // The grid connection, where a source's path ends, carries no mark; the backup unit does.
+    // The RCD, fed from the backup unit away from the battery's path, carries no mark; the
+    // backup unit, on the path, does; the grid connection, where the path ends, does not.
+    expect(rcd.querySelector(".live-mark")).toBeNull();
     expect(boxes[3]!.querySelector(".live-mark")).toBeNull();
     expect(boxes[4]!.querySelector(".live-mark")).not.toBeNull();
+    expect(boxes[4]!.querySelector("title")!.textContent).toContain("On a power source's path to the grid connection");
     expect(boxes[5]!.classList.contains("source")).toBe(true);
     expect(boxes[3]!.querySelector(".group-band")).toBeNull();
 
@@ -78,7 +79,7 @@ describe("Diagram", () => {
     expect(sheets).toHaveLength(2);
     for (const sheet of sheets) expect(sheet).toHaveTextContent(note);
     // The mark says what it marks, and no more: an unmarked circuit is not said to be safe.
-    expect(screen.getAllByText("On a power source's path to the grid connection, fed from where it connects, or supplied by a backup unit on that path")[0]).toBeInTheDocument();
+    expect(screen.getAllByText("On a power source's path to the grid connection")[0]).toBeInTheDocument();
     expect(screen.queryByText(/Can be live/)).not.toBeInTheDocument();
   });
 
@@ -128,19 +129,19 @@ describe("Diagram", () => {
     const text = (item: Element) => item.querySelector(":scope > .entry")!.textContent;
     // What the lightning mark means is said once, above the tree.
     expect(screen.getAllByText(/On a power source's path to the grid connection/)).toHaveLength(2);
-    expect(screen.getByText("Lightning mark: On a power source's path to the grid connection, fed from where it connects, or supplied by a backup unit on that path.")).toBeInTheDocument();
+    expect(screen.getByText("Lightning mark: On a power source's path to the grid connection.")).toBeInTheDocument();
     expect(text(top[0]!)).toBe("Grid · Grid connection");
     const unit = top[0]!.querySelector(":scope > ul > li")!;
     expect(text(unit)).toBe("Backup box · Backup unit · lightning mark");
     const fed = [...unit.querySelectorAll(":scope > ul > li")];
     // The RCD, a device, comes before the battery beside it, a node.
     expect(fed.map(text)).toEqual([
-      "Hall: RCD 1 · 40 A · 30 mA · type A · 3-phase · kept supplied by Backup box · lightning mark · phases crossed L3→L1 L1→L3",
+      "Hall: RCD 1 · 40 A · 30 mA · type A · 3-phase · kept supplied by Backup box · phases crossed L3→L1 L1→L3",
       "Battery · Power source · kept supplied by Backup box · lightning mark",
     ]);
     expect([...fed[0]!.querySelectorAll(":scope > ul > li")].map(text)).toEqual([
-      "1 · Kitchen · B16 · L1 (site L3) · kept supplied by Backup box · lightning mark",
-      "Hob · kept supplied by Backup box · lightning mark",
+      "1 · Kitchen · B16 · L1 (site L3) · kept supplied by Backup box",
+      "Hob · kept supplied by Backup box",
     ]);
 
     await fireEvent.click(toggle);
