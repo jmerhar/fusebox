@@ -13,5 +13,5 @@ own time, so this can take a few days.
 
 ## Supported versions
 
-Fusebox has no release yet. Fixes go into `main` and the `edge` image built from it; once
-releases are published, into the latest release.
+Fixes go into `main`, the `edge` image built from it, and the next release of the latest
+release line.

@@ -7,9 +7,9 @@ the residual-current device (RCD) that protects each circuit, warning stickers f
 second power source behind them, a door map for the inside of the cabinet door, and a
 single-line wiring diagram of the whole installation.
 
-**Fusebox is in early development, and no release is published yet.** The
-[CHANGELOG](CHANGELOG.md) lists what exists; [PLAN.md](PLAN.md) describes what it is meant to
-become and how far each milestone has got.
+**Fusebox is in early development.** The [CHANGELOG](CHANGELOG.md) lists what each release
+brought; [PLAN.md](PLAN.md) describes what it is meant to become and how far each milestone has
+got.
 
 ## Safety
 
@@ -28,13 +28,12 @@ file:
 ```bash
 mkdir -p fusebox/data && cd fusebox
 curl -O https://raw.githubusercontent.com/jmerhar/fusebox/main/docker-compose.yml
-sed -i.orig 's/fusebox:0.1/fusebox:edge/' docker-compose.yml
 docker compose up -d
 ```
 
-- **The `edge` image** is the build of the latest commit on `main`; the `0.1` tag the compose
-  file names arrives with the first release. Read [Upgrading](#upgrading) before pulling a newer
-  `edge`.
+- **The image** the compose file names, `ghcr.io/jmerhar/fusebox:0.1`, follows the 0.1
+  releases. `edge` is the build of the latest commit on `main`, for what is not released yet.
+  Read [Upgrading](#upgrading) before pulling a newer image of either.
 - **The image is built for amd64 (x86-64) only.** On an ARM machine (a Raspberry Pi, a Mac with
   Apple silicon), build it from a clone of this repository with `make up`, or add
   `platform: linux/amd64` to the service to run it under emulation.
@@ -161,7 +160,7 @@ Before pulling a newer image, export every site from the Sites page and back up 
 precaution. Note the image you are running, so you can go back to it:
 
 ```bash
-docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/jmerhar/fusebox:edge
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/jmerhar/fusebox:0.1
 docker compose pull && docker compose up -d
 ```
 
