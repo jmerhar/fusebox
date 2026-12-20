@@ -87,7 +87,7 @@
 
   /** What protects a device, in words. */
   function protectedBy(device: Device): string {
-    if (device.protecting_device_id === null) return "No RCD";
+    if (device.protecting_device_id === null) return device.kind === "rcd" ? "Heads its group" : "No RCD";
     if (device.protecting_device_id === device.id) return "Itself";
     return siteLabel(site, editor.device(device.protecting_device_id)!, deviceCupboard(site, device));
   }

@@ -6,7 +6,7 @@
  */
 
 import type { Device, Panel, Row, SiteDetail } from "./api";
-import { deviceCupboard, protectsText, siteLabel } from "./labels";
+import { protectsText } from "./labels";
 import { DEVICE_KINDS } from "./words";
 
 /** CSS pixels in a millimetre. */
@@ -100,8 +100,6 @@ export interface LabelFace {
   colour: string;
   /** The band's text colour, dark or light by `inkOn`. */
   ink: string;
-  /** Beside the number on a wide label: the RCD protecting it ("own RCD" for an RCBO). */
-  tag: string;
   /** The large text, and the small print under it. */
   name: string;
   details: string;
@@ -127,26 +125,16 @@ export function labelFace(device: Device, site: SiteDetail, panel: Panel, row: R
   const bandHeight = Math.min(Math.max(Math.min(6.5, height * 0.15), BAND_MIN_MM), height * LINE_MAX_SHARE);
   const footHeight = Math.min(Math.max(Math.min(4.4, height * 0.1), FOOT_MIN_MM), height * LINE_MAX_SHARE);
   const band = device.display_label === device.name ? "" : device.display_label;
-  const home = deviceCupboard(site, device);
-  const label = (id: number) => {
-    const other = site.devices.find((each) => each.id === id);
-    return other ? siteLabel(site, other, home) : "";
-  };
   const protects = protectsText(site, device);
   const automatic = protects ? `Protects ${protects}` : "";
   const phase = device.printed_phase === "3-phase" && device.span === 1 ? "3~" : device.printed_phase;
   const foot = [site.show_rating && device.rating, site.show_phase && phase].filter(Boolean).join(" · ");
   const available = height - bandHeight - (foot ? footHeight : 0);
-  let tag = "";
-  if (device.span > 1 && device.kind !== "rcd" && device.protecting_device_id !== null) {
-    tag = device.protecting_device_id === device.id ? "own RCD" : label(device.protecting_device_id);
-  }
   const colour = device.group_colour ?? NO_GROUP_COLOUR;
   return {
     band,
     colour,
     ink: inkOn(colour),
-    tag,
     name: device.name || (band ? "" : DEVICE_KINDS[device.kind]),
     details: site.show_details ? device.details || automatic : "",
     foot,

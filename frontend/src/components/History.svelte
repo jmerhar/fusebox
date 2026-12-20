@@ -34,6 +34,14 @@
     return queue;
   }
 
+  /**
+   * Whether a change belongs to the site's first batch, which nothing is older than: its
+   * creation, or the import that made it (every change of an import carries its summary).
+   */
+  const first = (change: Change) => (change.summary ?? null) !== null || (change.entity === "site" && change.action === "create");
+  /** Whether there may be older changes than `page`'s: it is full, and does not reach the first batch. */
+  const olderThan = (page: Change[]) => page.length === CHANGES_PAGE && !first(page.at(-1)!);
+
   /** Fetch the newest changes again, as many pages of them as are shown, and at least one. */
   async function newest(): Promise<void> {
     const pages = Math.max(1, Math.ceil(changes.length / CHANGES_PAGE));
@@ -44,14 +52,14 @@
       fetched = [...fetched, ...page];
     }
     changes = fetched;
-    more = page.length === CHANGES_PAGE;
+    more = olderThan(page);
   }
 
   /** Fetch the page before the last change shown. */
   async function older(): Promise<void> {
     const page = await editor.api.changes(editor.id, changes.at(-1)!.id);
     changes = [...changes, ...page];
-    more = page.length === CHANGES_PAGE;
+    more = olderThan(page);
   }
 
   // Fetched when shown, and again whenever the site is fetched.

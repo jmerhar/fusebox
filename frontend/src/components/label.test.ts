@@ -4,7 +4,7 @@ import { LINE_MIN_MM, type LabelFace } from "../lib/drawing";
 import Label from "./Label.svelte";
 
 const FACE: LabelFace = {
-  band: "1", colour: "#e8a33d", tag: "", name: "Kitchen", details: "Hob and oven", foot: "B16 · L1",
+  band: "1", colour: "#e8a33d", name: "Kitchen", details: "Hob and oven", foot: "B16 · L1",
   width: 17.5, bandHeight: 6.5, footHeight: 4.4, base: 5, vertical: false, ink: "#111111", bandFont: 4.03, footFont: 2.9,
 };
 

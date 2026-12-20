@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SITE_DETAIL, device, inCupboards } from "../testing";
+import { SITE_DETAIL, device } from "../testing";
 import type { Device } from "./api";
 import { BAND_MIN_MM, FOOT_MIN_MM, INK, MIN_PLATE_MM, MIN_SCALE, MM, NO_GROUP_COLOUR, cells, inkOn, labelFace, panelWidth, scaleToFit } from "./drawing";
 import { ranges, sentenceList } from "./format";
@@ -75,7 +75,6 @@ describe("labelFace", () => {
     expect(face(byId(21))).toMatchObject({
       band: "1",
       colour: "#e8a33d",
-      tag: "",
       name: "Kitchen",
       details: "",
       foot: "B16 · L1",
@@ -98,18 +97,19 @@ describe("labelFace", () => {
     expect(labelFace(rcd, TWO_PANELS, hall, top).details).toBe("Protects 1, Hob; Shed · 2");
   });
 
-  it("names the protecting RCD on a wide label, and writes 3-phase short on a narrow one", () => {
+  it("bands a wide label with its label alone, and writes 3-phase short on a narrow one", () => {
     const hob = face(byId(22));
-    expect(hob).toMatchObject({ band: "", name: "Hob", details: "Induction", tag: "RCD 1", foot: "3-phase", vertical: false });
+    expect(hob).toMatchObject({ band: "", name: "Hob", details: "Induction", foot: "3-phase", vertical: false });
     expect(hob.base).toBeCloseTo(Math.min(5.8, (57 - 6.5 - 4.4) * 0.22, 35 * 0.16));
     expect(face({ ...byId(22), span: 1 }).foot).toBe("3~");
-    expect(face({ ...byId(23), span: 2 }, SITE_DETAIL, bottom).tag).toBe("own RCD");
-    expect(face({ ...byId(20), span: 3 }).tag).toBe("");
+    // The band's colour says which RCD protects it, whatever its width.
+    expect(face({ ...byId(21), span: 3 }).band).toBe("1");
+    expect(face({ ...byId(23), span: 2 }, SITE_DETAIL, bottom).band).toBe("3");
   });
 
   it("shows a device in no group in the neutral colour, and an unnamed, unnumbered one by its kind", () => {
     const main = face(byId(24), SITE_DETAIL, bottom);
-    expect(main).toMatchObject({ band: "", name: "Main switch", colour: NO_GROUP_COLOUR, tag: "", foot: "" });
+    expect(main).toMatchObject({ band: "", name: "Main switch", colour: NO_GROUP_COLOUR, foot: "" });
     expect(face(device({ id: 99, row_id: 10, position: 9, kind: "isolator" })).name).toBe("Isolator");
   });
 
@@ -137,14 +137,6 @@ describe("labelFace", () => {
     expect([tiny.bandHeight, tiny.footHeight]).toEqual([3, 3]);
     // A tall label's band and foot stop at their usual most.
     expect(face(byId(22), SITE_DETAIL, { ...top, label_height_mm: 200 })).toMatchObject({ bandHeight: 6.5, footHeight: 4.4 });
-  });
-
-  it("names the cupboard of a protecting RCD in another cupboard on a wide label", () => {
-    const shedHob = { ...TWO_PANELS.devices.find((d) => d.id === 52)!, span: 2 };
-    const shed = TWO_PANELS.panels[1]!;
-    expect(labelFace(shedHob, TWO_PANELS, shed, shed.rows[0]!).tag).toBe("Hall · RCD 1");
-    const together = inCupboards(TWO_PANELS, [["Meter cupboard", [1, 2]]]);
-    expect(labelFace(shedHob, together, together.panels[1]!, together.panels[1]!.rows[0]!).tag).toBe("RCD 1");
   });
 
   it("gives a footless label the foot's room", () => {

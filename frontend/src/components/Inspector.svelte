@@ -69,7 +69,7 @@
 
   /** What protects a device or node, in words. */
   function protectedBy(record: { id: number; protecting_device_id: number | null }, kind: "device" | "node"): string {
-    if (record.protecting_device_id === null) return "No RCD";
+    if (record.protecting_device_id === null) return kind === "device" && editor.device(record.id)?.kind === "rcd" ? "Heads its group" : "No RCD";
     if (kind === "device" && record.protecting_device_id === record.id) return "Itself";
     const own = kind === "device" ? editor.device(record.id) : undefined;
     const home = own && deviceCupboard(editor.site!, own);

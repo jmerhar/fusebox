@@ -137,6 +137,17 @@ describe("Change history", () => {
     expect(items[0]!.textContent).toMatch(/^Imported from the earlier label maker: 2 panels and 17 devices/);
   });
 
+  it("offers no older changes past the import that made the site, however many pages it fills", async () => {
+    const summary = { source: "document" as const, panels: 3, devices: 48, nodes: 7 };
+    const imported = Array.from({ length: 50 }, (_, index) =>
+      change({ id: 200 - index, batch: "i", entity: "device", action: "create", after: { name: `Device ${index}` }, summary }),
+    );
+    await openSettings(() => ({ "GET /sites/3/changes": imported }));
+    const history = screen.getByRole("region", { name: "Change history" });
+    expect(await within(history).findAllByRole("listitem")).toHaveLength(1);
+    expect(within(history).queryByRole("button", { name: "Show older changes" })).not.toBeInTheDocument();
+  });
+
   it("fetches older changes a page at a time", async () => {
     const page = Array.from({ length: 50 }, (_, index) =>
       change({ id: 100 - index, batch: `b${100 - index}`, before: { ...KITCHEN, rating: "B16" }, after: { ...KITCHEN, rating: "B20" } }),

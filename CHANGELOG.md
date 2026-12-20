@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **The change history no longer offers older changes past the site's first batch**, which an
+  import of more than a page of changes made it do, though there was nothing older to show.
+
 - **A board a backup unit supplies no longer gets the second-power-source warning** or the
   lightning mark: its own main switch, or the feed upstream of it, isolates it from the grid and
   the source alike, so it is shown as backed up only. The warning and the mark follow a power
@@ -49,6 +52,9 @@
   name on their label, a letter for their kind and a number counted within the cupboard (Q1,
   P1, F1, X1, as IEC 81346 designates them), so every label is short and the name can go
   beside it.
+- **A label's band holds its label alone**, without the protecting RCD that wide labels added
+  ("14 RCD 4", "own RCD"); the band's colour and the door map's legend say which RCD it is.
+- **An RCD's "Protected by" says "Heads its group"** in the devices list and the inspector.
 - **The door map writes every device's name under its label**, shrunk to fit its cell, and an
   unnamed RCD says what it protects; a name too long even at the smallest size is cut short and
   listed on the page. The door map's table names an RCD by what it protects.

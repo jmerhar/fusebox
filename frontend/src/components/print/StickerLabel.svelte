@@ -21,7 +21,7 @@
     style:background={face.colour}
     style:color={face.ink}
   >
-    {face.band}{#if face.tag}<span>{face.tag}</span>{/if}
+    {face.band}
   </div>
   <div class="fit" data-base={face.base.toFixed(2)} data-part="name">
     <div class="nm">{face.name}</div>

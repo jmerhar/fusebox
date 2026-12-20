@@ -40,7 +40,7 @@ describe("Print stickers", () => {
       "Warning sticker · Shed, beside its main switch or on its door",
     ]);
     const labels = [...document.querySelectorAll(".pc .lbl")].map((label) => label.textContent?.replace(/\s+/g, " ").trim());
-    expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "RCD 1 Hob Induction 3-phase"]);
+    expect(labels).toEqual(["RCD 1 Protects 1, Hob 40 A · 3-phase", "1 Kitchen B16 · L1", "Hob Induction 3-phase"]);
     // The light orange band takes dark ink.
     expect(document.querySelector<HTMLElement>(".pc .lbl .bd")!.style.color).toBe("rgb(17, 17, 17)");
     const warning = screen.getByRole("note", { name: /^Warning sticker for Hall/ });

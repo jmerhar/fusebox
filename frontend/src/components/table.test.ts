@@ -37,7 +37,7 @@ describe("Circuit table", () => {
     const rows = deviceRows();
     expect(table().querySelector("tr.group")).toBeNull();
     expect(rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent?.replace(/\s+/g, " ").trim()))).toEqual([
-      ["RCD 1", "Hall, row 1", "", "", any, "", any, "No RCD", any, "3-phase"],
+      ["RCD 1", "Hall, row 1", "", "", any, "", any, "Heads its group", any, "3-phase"],
       ["1", "Hall, row 1", "", "", any, "", any, "RCD 1", any, "L3"],
       ["Hob", "Hall, row 1", "", "", any, "", any, "RCD 1", any, "3-phase"],
       ["3", "Hall, row 2", "", "", any, "", any, "Itself", any, "L2"],

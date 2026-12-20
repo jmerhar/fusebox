@@ -25,7 +25,7 @@
     if (box) fit(box);
   });
   $effect(() => {
-    void [face.band, face.tag, face.bandFont, face.width];
+    void [face.band, face.bandFont, face.width];
     if (band) fitLine(band);
   });
   $effect(() => {
@@ -56,7 +56,7 @@
     style:background={face.colour}
     style:color={face.ink}
   >
-    {face.band}{#if face.tag}<span class="tag-rcd">{face.tag}</span>{/if}
+    {face.band}
   </span>
   <span class="fit" data-base={face.base.toFixed(2)} bind:this={box}>
     <span class="nm">{face.name}</span>

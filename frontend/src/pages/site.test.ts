@@ -28,7 +28,8 @@ describe("Site drawing", () => {
     expect(kitchen).toHaveClass("v");
     const rcd = within(hall).getByRole("button", { name: "RCD 1" });
     expect(rcd.querySelector(".dt")).toHaveTextContent("Protects 1, Hob");
-    expect(within(hall).getByRole("button", { name: "Hob" }).querySelector(".bd")).toHaveTextContent("RCD 1");
+    // The band holds the label alone; its colour says which RCD protects it.
+    expect(within(hall).getByRole("button", { name: "Hob" }).querySelector(".bd")).toHaveTextContent(/^$/);
 
     const strip = kitchen.parentElement!;
     expect([strip.style.width, strip.style.height]).toEqual(["210mm", "57mm"]);
@@ -72,7 +73,7 @@ describe("Site drawing", () => {
     expect(within(inspector()).getAllByRole("definition").at(-1)).toHaveTextContent(/^3-phase$/);
 
     await fireEvent.click(screen.getByRole("button", { name: "RCD 1" }));
-    expect(within(inspector()).getByText("No RCD")).toBeInTheDocument();
+    expect(within(inspector()).getByText("Heads its group")).toBeInTheDocument();
     expect(within(inspector()).getByText("1, Hob")).toBeInTheDocument();
     expect(within(inspector()).getByText("Backed up")).toBeInTheDocument();
     expect(within(inspector()).queryByText("Second power source")).not.toBeInTheDocument();
