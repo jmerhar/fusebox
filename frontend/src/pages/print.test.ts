@@ -585,6 +585,9 @@ describe("Print test page, door map and instructions", () => {
       expect(parseFloat(kitchen.style.fontSize)).toBeGreaterThanOrEqual(1.4);
       expect(parseFloat(kitchen.style.fontSize) * 0.94).toBeLessThan(1.4);
       expect(document.querySelector<HTMLElement>('[data-map-name="Garden"] .nm')!.style.fontSize).toBe("2.1mm");
+      // Only the name cut short may break inside a word.
+      expect(document.querySelector<HTMLElement>('[data-map-name="Kitchen"]')!.style.overflowWrap).toBe("anywhere");
+      expect(document.querySelector<HTMLElement>('[data-map-name="Garden"]')!.style.overflowWrap).toBe("");
     } finally {
       room.mockRestore();
       tall.mockRestore();

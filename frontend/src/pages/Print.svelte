@@ -426,7 +426,15 @@
       const entry = short.find((each) => each.caption === caption) ?? short[short.push({ caption, parts: [] }) - 1]!;
       if (!entry.parts.includes(part)) entry.parts.push(part);
     };
-    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) note(box, fit(box));
+    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) {
+      // A door map's name is fitted with its words whole, so a word too wide for its cell counts
+      // as not fitting; only a name cut short even at its smallest may break inside a word.
+      const name = box.dataset.mapName !== undefined;
+      if (name) box.style.overflowWrap = "normal";
+      const fits = fit(box);
+      if (name) box.style.overflowWrap = fits ? "" : "anywhere";
+      note(box, fits);
+    }
     for (const line of pages?.querySelectorAll<HTMLElement>(".fit-line") ?? []) note(line, fitLine(line));
     illegible = short.map(({ caption, parts }) => `${caption}: ${parts.join(", ")}`);
     mapCut = cut;

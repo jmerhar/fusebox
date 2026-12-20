@@ -90,7 +90,7 @@
             <td class="details">{line.details}</td>
             <td class="short">{line.equipment}</td>
             <td class="short">{line.rcd}</td>
-            <td class="short">{line.phase}</td>
+            <td class="short phase">{line.phase}</td>
           </tr>
         {/each}
       </tbody>
@@ -193,8 +193,6 @@
     font-weight: 600;
     line-height: 1.1;
     text-align: center;
-    overflow-wrap: anywhere;
-    hyphens: auto;
   }
 
   .free {
@@ -234,7 +232,7 @@
   }
 
   .c-label {
-    width: 17mm;
+    width: 12mm;
   }
 
   .c-name {
@@ -250,8 +248,13 @@
     width: 26mm;
   }
 
+  /* Room for a phase with its grid connection's name on one line: "L3 (site L1)". */
   .c-phase {
-    width: 13mm;
+    width: 18mm;
+  }
+
+  td.phase {
+    white-space: nowrap;
   }
 
   tr {
