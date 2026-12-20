@@ -520,10 +520,16 @@ describe("Print test page, door map and instructions", () => {
     // The 8-module row draws two thirds as long as the 12-module one; light bands take dark ink.
     expect([...hall.querySelectorAll<HTMLElement>(".row")].map((row) => row.style.width)).toEqual(["100%", `${(8 / 12) * 100}%`]);
     expect(hall.querySelector<HTMLElement>(".b")!.style.color).toBe("rgb(17, 17, 17)");
-    // Seven free modules on the top row and five on the bottom, hatched; no wide cell needs its
-    // name under its label, which already is the name.
+    // Seven free modules on the top row and five on the bottom, hatched; every device's name
+    // under its label, where it says more than the label.
     expect(hall.querySelectorAll(".cell.free")).toHaveLength(12);
-    expect(hall.querySelectorAll(".cell .n")).toHaveLength(0);
+    expect([...hall.querySelectorAll<HTMLElement>(".cell:not(.free) .n")].map((name) => name.textContent)).toEqual([
+      "1, Hob",
+      "Kitchen",
+      "",
+      "Garden",
+      "",
+    ]);
     expect([...hall.querySelectorAll<HTMLElement>(".cell:not(.free) .b")].map((band) => band.textContent)).toEqual([
       "RCD 1",
       "1",
@@ -562,6 +568,27 @@ describe("Print test page, door map and instructions", () => {
     expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
     expect(location.hash).toBe("#/sites/3/map?maps=all");
     expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
+  });
+
+  it("shrinks a door map name to fit its cell, and lists one cut short even at its smallest", async () => {
+    // jsdom lays nothing out: the Kitchen's name overflows its cell at any size, the rest fit.
+    const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.mapName === "Kitchen" ? 1000 : 0;
+    });
+    try {
+      await open({}, WITH_SOURCES, "view=map");
+      const alert = await screen.findByText(/^Names too long for their cell on the door map/);
+      expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Kitchen"]);
+      // Shrunk no further than the least a name takes.
+      const kitchen = document.querySelector<HTMLElement>('[data-map-name="Kitchen"] .nm')!;
+      expect(parseFloat(kitchen.style.fontSize)).toBeGreaterThanOrEqual(1.4);
+      expect(parseFloat(kitchen.style.fontSize) * 0.94).toBeLessThan(1.4);
+      expect(document.querySelector<HTMLElement>('[data-map-name="Garden"] .nm')!.style.fontSize).toBe("2.1mm");
+    } finally {
+      room.mockRestore();
+      tall.mockRestore();
+    }
   });
 
   it("prints the door map's panels and legend unless unticked", async () => {

@@ -20,8 +20,10 @@ describe("mapRows", () => {
     const [top, bottom] = mapRows(SITE_DETAIL, hall);
     expect(top!.number).toBe(1);
     expect(top!.cells.slice(0, 4)).toEqual([
-      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
-      { position: 2, span: 1, band: "1", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
+      // An RCD without a name of its own says what it protects; a device whose name is its
+      // label says it once.
+      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", ink: INK.dark, name: "1, Hob", free: false },
+      { position: 2, span: 1, band: "1", colour: "#e8a33d", ink: INK.dark, name: "Kitchen", free: false },
       { position: 3, span: 2, band: "Hob", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
       { position: 5, span: 1, band: "", colour: "", ink: "", name: "", free: true },
     ]);
@@ -129,8 +131,8 @@ describe("table", () => {
       {
         colour: "#e8a33d",
         label: "RCD 1",
-        name: "RCD",
-        details: "Protects 1, Hob",
+        name: "Protects 1, Hob",
+        details: "",
         equipment: "RCD 4P 40 A 30 mA type A",
         rcd: "–",
         phase: "3-phase",

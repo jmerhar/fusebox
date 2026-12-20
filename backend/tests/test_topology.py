@@ -350,19 +350,51 @@ class TestTheFarmhouse:
             "14",
         ]
         assert t.number(f.annex_rcd) == "RCD 1"
-        assert [t.number(i) for i in (f.main, f.spd, f.bell, f.house)] == [None] * 4
+        # Isolators, surge protectors and the like take a letter for their kind, each letter
+        # counting on in rail order within its cupboard; "other" goes by its name.
+        assert [t.number(i) for i in (f.main, f.spd, f.house, f.annex_switch, f.annex_main)] == [
+            "Q1",
+            "F1",
+            "Q1",
+            "Q2",
+            "Q1",
+        ]
+        assert t.number(f.bell) is None
 
     def test_a_label_is_typed_or_numbered_or_named(self, farmhouse: Farmhouse) -> None:
         f = farmhouse
         farmhouse.site.devices[f.oven - 1].label = "2a"
         t = farmhouse.site.topology()
 
-        assert [t.label(i) for i in (f.kitchen, f.oven, f.rcd2, f.main)] == [
+        assert [t.label(i) for i in (f.kitchen, f.oven, f.rcd2, f.main, f.bell)] == [
             "1",
             "2a",
             "RCD 2",
-            "Main switch",
+            "Q1",
+            "Bell transformer",
         ]
+
+
+def test_every_designated_kind_takes_its_own_letter_in_each_cupboard() -> None:
+    s = Installation()
+    meter_a, meter_b = s.panel(cupboard="Meter cupboard"), s.panel(cupboard="Meter cupboard")
+    shed = s.panel()
+    a, b, c = s.row(meter_a), s.row(meter_b), s.row(shed)
+    first = s.device(a, 0, "meter")
+    terminal = s.device(a, 1, "terminal")
+    spd = s.device(a, 2, "spd", span=2)
+    second = s.device(b, 0, "meter")
+    shed_meter = s.device(c, 0, "meter")
+    t = s.topology()
+
+    # The two panels of one cupboard count on together; another cupboard starts again.
+    assert [t.number(i) for i in (first, terminal, spd, second, shed_meter)] == [
+        "P1",
+        "X1",
+        "F1",
+        "P2",
+        "P1",
+    ]
 
 
 def test_a_source_connected_into_the_grid_connection_marks_only_itself() -> None:

@@ -404,13 +404,22 @@
     start = value;
   }
 
+  /** The names on the door map too long for their cell even at their smallest, cut short there. */
+  let mapCut = $state<string[]>([]);
+
   /**
    * Fit the text of every label, sticker and warning shown, and list the pieces holding text
-   * that does not fit even at the smallest size it may take.
+   * that does not fit even at the smallest size it may take, and the door map's names cut short.
    */
   function fitAll(): void {
     const short: { caption: string; parts: string[] }[] = [];
+    const cut: string[] = [];
     const note = (element: HTMLElement, fits: boolean) => {
+      const name = element.dataset.mapName;
+      if (name !== undefined) {
+        if (!fits && !cut.includes(name)) cut.push(name);
+        return;
+      }
       const caption = element.closest<HTMLElement>(".pw")?.dataset.caption;
       const part = PARTS[element.dataset.part ?? ""];
       if (fits || caption === undefined || !part) return;
@@ -420,6 +429,7 @@
     for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) note(box, fit(box));
     for (const line of pages?.querySelectorAll<HTMLElement>(".fit-line") ?? []) note(line, fitLine(line));
     illegible = short.map(({ caption, parts }) => `${caption}: ${parts.join(", ")}`);
+    mapCut = cut;
   }
 
   // Refit whenever what is shown changes, once it is drawn.
@@ -500,6 +510,14 @@
           <label class="check"><input type="checkbox" bind:checked={showLegend} /> Legend</label>
         </div>
         <p class="muted hint" id="cupboard-hint">Each cupboard's door map goes on its own door. Panels in the same cupboard share one.</p>
+        {#if mapCut.length > 0}
+          <div role="alert">
+            Names too long for their cell on the door map, so cut short there; the table under the panels gives them in full:
+            <ul>
+              {#each mapCut as name (name)}<li>{name}</li>{/each}
+            </ul>
+          </div>
+        {/if}
         {#if mapClashes.length > 0}
           <div role="alert">
             Labels shown by more than one device in a cupboard, which its door map cannot tell apart; change one of each:

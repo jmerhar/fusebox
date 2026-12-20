@@ -776,11 +776,11 @@ async def test_the_site_answers_with_every_derived_value(client, site) -> None:
     devices = {d["id"]: d for d in whole["devices"]}
 
     assert [d["display_label"] for d in whole["devices"]] == [
-        "Main",
+        "Q1",
         "RCD 1",
         "1",
         "2",
-        "Shed feed",
+        "Q1",
         "7",
         "1",
     ]

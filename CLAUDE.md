@@ -187,9 +187,13 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   door map names each device unambiguously. The numbering (`Topology.number`) runs across a
   cupboard's panels in the site's panel order, then rows, then rails: breakers and RCBOs count
   on, each panel's scheme (`sequential` or `module`, its module positions offset) starting after
-  the highest number given in the cupboard before it, and RCDs continue "RCD n"; other kinds go
-  by their name. Numbers repeat across cupboards. A label typed by hand can still repeat one,
-  which the editor and the print view warn of (`labels.clashes`).
+  the highest number given in the cupboard before it, and RCDs continue "RCD n". Isolators,
+  meters, surge protectors and terminal blocks take an IEC 81346 reference designation, a letter
+  for their kind and a count of that letter in the cupboard ("Q1", "P1", "F1", "X1",
+  `topology.DESIGNATION_LETTERS`); "other" goes by its name. A door map writes each device's
+  label in its band and its name under it (an unnamed RCD: what it protects), shrunk to fit,
+  and lists a name cut short. Numbers repeat across cupboards. A label typed by hand can still
+  repeat one, which the editor and the print view warn of (`labels.clashes`).
 - **The wiring diagram is laid out on the server, in `diagram.py`,** and the interface only
   draws it. The layout reads every fact about the model from the topology and adds geometry
   alone, so it stays beside the one place that derives the model, is tested with pytest against

@@ -37,6 +37,9 @@ UNPROTECTED_KINDS = frozenset({"spd", "meter", "terminal"})
 THREE_PHASE_POLES = 3
 #: Devices a cupboard's numbering counts as circuits.
 CIRCUIT_KINDS = frozenset({"breaker", "rcbo"})
+#: The letter of the reference designation (IEC 81346) a cupboard gives devices that are not
+#: circuits or RCDs, counted on per letter: "Q1" for the first isolator, "P1" for the first meter.
+DESIGNATION_LETTERS = {"isolator": "Q", "meter": "P", "spd": "F", "terminal": "X"}
 #: Nodes that generate or store power; their supply link is what they are connected into.
 SOURCE_KINDS = frozenset({"inverter", "microinverters", "battery", "generator"})
 #: RCD band colours, handed out by each RCD's order in the site and repeating after the last.
@@ -568,8 +571,10 @@ class Topology:
         "sequential" numbering, or by their module position counted across the panel's rows
         (1-based, each row starting where the rows before it end) under "module"; either way a
         panel's numbers start after the highest number given in the cupboard's panels before it.
-        RCDs are "RCD 1", "RCD 2"… in rail order across the cupboard. Other kinds go by their
-        name.
+        RCDs are "RCD 1", "RCD 2"… in rail order across the cupboard. Isolators, meters, surge
+        protectors and terminal blocks take a reference designation in rail order across the
+        cupboard, a letter for their kind and a number counting each letter on ("Q1", "P1",
+        `DESIGNATION_LETTERS`). Devices of the kind "other" go by their name.
         """
         if self._numbers is None:
             self._numbers = self._number_all()
@@ -587,7 +592,8 @@ class Topology:
 
         Rail order takes the panels in the site's order, so a panel's devices come after those
         of the cupboard's panels before it: ``highest`` holds the highest circuit number its
-        cupboard has given when its panel starts (``start``), and ``rcds`` its RCDs so far.
+        cupboard has given when its panel starts (``start``), ``rcds`` its RCDs so far, and
+        ``designated`` how many of each designation letter it has given.
         """
         offsets: dict[int, int] = {}
         filled: dict[int, int] = {}
@@ -596,6 +602,7 @@ class Topology:
             filled[row.panel_id] = offsets[row.id] + row.modules
         highest: dict[str | int, int] = {}
         rcds: dict[str | int, int] = {}
+        designated: dict[tuple[str | int, str], int] = {}
         start: dict[int, int] = {}
         numbers: dict[int, str | None] = {}
         for device in self.rail_order():
@@ -612,6 +619,10 @@ class Topology:
             elif device.kind == "rcd":
                 rcds[cupboard] = rcds.get(cupboard, 0) + 1
                 numbers[device.id] = f"RCD {rcds[cupboard]}"
+            elif device.kind in DESIGNATION_LETTERS:
+                letter = DESIGNATION_LETTERS[device.kind]
+                count = designated[cupboard, letter] = designated.get((cupboard, letter), 0) + 1
+                numbers[device.id] = f"{letter}{count}"
             else:
                 numbers[device.id] = None
         return numbers

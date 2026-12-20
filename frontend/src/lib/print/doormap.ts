@@ -9,7 +9,7 @@
 import type { Device, Panel, Row, SiteDetail } from "../api";
 import { phaseText } from "../diagram";
 import { cells, inkOn, labelFace, NO_GROUP_COLOUR } from "../drawing";
-import { type Cupboard, cupboards, deviceCupboard, labelsByCupboard, siteLabel } from "../labels";
+import { type Cupboard, cupboards, deviceCupboard, labelsByCupboard, protectsText, siteLabel } from "../labels";
 import { DEVICE_KINDS } from "../words";
 
 /** The margin kept clear on every side of each printed page of the door map. */
@@ -24,7 +24,7 @@ export interface MapCell {
   colour: string;
   /** The band's text colour (`inkOn`). */
   ink: string;
-  /** The name, shown only where the cell is wider than one module. */
+  /** What goes under the band (`cellName`): the device's name, or what an unnamed RCD protects. */
   name: string;
   free: boolean;
 }
@@ -87,6 +87,24 @@ export const mapsOf = (site: SiteDetail, only?: Cupboard): Cupboard[] =>
   (only ? [only] : cupboards(site)).filter((cupboard) => cupboard.panels.length > 0);
 
 /**
+ * What the door map writes under a device's band, which holds its label: its name where that
+ * says more than the label, and for an RCD without a name of its own, what it protects ("1–4").
+ */
+function cellName(site: SiteDetail, device: Device): string {
+  if (device.kind === "rcd" && !device.name) return protectsText(site, device);
+  return device.name !== device.display_label ? device.name : "";
+}
+
+/**
+ * The name column of an RCD without a name of its own in the door map's table: what it
+ * protects, else what it is.
+ */
+function rcdName(site: SiteDetail, device: Device): string {
+  const protects = protectsText(site, device);
+  return protects ? `Protects ${protects}` : DEVICE_KINDS.rcd;
+}
+
+/**
  * A panel's rows as the door map draws them: every device, and every free module hatched, each
  * row as wide as its modules make it beside the panel's widest.
  */
@@ -107,7 +125,7 @@ export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
             band: device.display_label,
             colour: device.group_colour ?? NO_GROUP_COLOUR,
             ink: inkOn(device.group_colour ?? NO_GROUP_COLOUR),
-            name: device.span > 1 && device.name !== device.display_label ? device.name : "",
+            name: cellName(site, device),
             free: false,
           }
         : { position, span: 1, band: "", colour: "", ink: "", name: "", free: true },
@@ -186,12 +204,13 @@ export function table(site: SiteDetail, cupboard: Cupboard): TableGroup[] {
           let rcd = "–";
           if (device.protecting_device_id === device.id) rcd = "own";
           else if (protector) rcd = siteLabel(site, protector, cupboard);
+          const name = device.name || (device.kind === "rcd" ? rcdName(site, device) : DEVICE_KINDS[device.kind]);
           return {
             device,
             colour: face.colour,
             label: device.display_label,
-            name: device.name || DEVICE_KINDS[device.kind],
-            details: face.details === face.name ? "" : face.details,
+            name,
+            details: face.details === face.name || face.details === name ? "" : face.details,
             equipment: equipment(device),
             rcd,
             phase: phaseText(device),

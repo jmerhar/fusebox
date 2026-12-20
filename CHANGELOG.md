@@ -45,6 +45,13 @@
   that change.
 - **Warning stickers are set larger and less tightly**, with room around the words, growing
   taller on the label as their words ask.
+- **Switches, meters, surge protectors and terminal blocks get a short code** in place of their
+  name on their label, a letter for their kind and a number counted within the cupboard (Q1,
+  P1, F1, X1, as IEC 81346 designates them), so every label is short and the name can go
+  beside it.
+- **The door map writes every device's name under its label**, shrunk to fit its cell, and an
+  unnamed RCD says what it protects; a name too long even at the smallest size is cut short and
+  listed on the page. The door map's table names an RCD by what it protects.
 - **The devices list is grouped by cupboard**, and a label is named with its cupboard only where
   it is read from another cupboard (a supply or an RCD there, a supply select's choices), so a
   cupboard's own numbers are never prefixed. The history and the supply equipment, which belong

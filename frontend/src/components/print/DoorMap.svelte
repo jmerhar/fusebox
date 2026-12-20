@@ -1,7 +1,8 @@
 <!--
   A cupboard's door map: a page (A4 unless `paper` says otherwise) for a sleeve inside that
   cupboard's door, headed with its name, with each of its panels drawn small and coloured by RCD
-  group (each row as long as its modules beside the panel's widest), the legend, the table of its
+  group (each row as long as its modules beside the panel's widest; each device's label in its
+  band and its name under it, shrunk to fit, `doormap.cellName`), the legend, the table of its
   devices (long text wrapped), and the tips; `showPanels` and `showLegend` leave out the panels and
   the legend. In print the page's margin (`MAP_MARGIN_MM`) is the @page margin, so a site that
   runs onto more pages keeps it on every one, and no panel, table line, legend entry
@@ -15,6 +16,9 @@
 
   /** The band's font size, which a label too long for its cell shrinks from. */
   const BAND_FONT_MM = 2.2;
+  /** The size a name under a band starts at, and the smallest it shrinks to before it is cut short. */
+  const NAME_FONT_MM = 2.1;
+  const NAME_MIN_MM = 1.4;
 
   let {
     site,
@@ -52,7 +56,7 @@
                 {:else}
                   <div class="cell" style:flex={cell.span}>
                     <div class="b fit-line" data-base={BAND_FONT_MM} data-min={LINE_MIN_MM} style:background={cell.colour} style:color={cell.ink}>{cell.band}</div>
-                    {#if cell.name}<div class="n">{cell.name}</div>{/if}
+                    <div class="n fit" data-base={NAME_FONT_MM} data-min={NAME_MIN_MM} data-map-name={cell.name}><div class="nm">{cell.name}</div></div>
                   </div>
                 {/if}
               {/each}
@@ -181,10 +185,16 @@
   }
 
   .n {
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
-    padding: 0.6mm;
-    font: 600 6pt/1.1 "Barlow Condensed", "Arial Narrow", sans-serif;
+    padding: 0.4mm 0.5mm;
+    font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+    font-weight: 600;
+    line-height: 1.1;
     text-align: center;
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
 
   .free {

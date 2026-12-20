@@ -186,6 +186,8 @@ is the way back.
    that sit behind one door together, select a cupboard by its name in the drawing and add the
    panel there, or choose its *Cupboard* in the panel's inspector. A cupboard's circuits and
    RCDs are numbered in one run, so every number in it is its own, and it has one door map.
+   Switches, meters, surge protectors and terminal blocks get a short code instead, a letter for
+   their kind and a number: Q1 for the first switch, P1 for the first meter, F1 and X1.
 3. **Devices.** Select a free module in the drawing, or a row and then *Add a device*, and add
    the device there: its kind, width in modules, poles, rating, phase and name. The inspector
    beside the drawing edits whatever is selected, and the *Devices* tab edits every device at
