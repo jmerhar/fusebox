@@ -46,7 +46,7 @@
    * is not a page here. The editor's tabs' addresses may name what to select:
    * #/sites/<id>?select=device:<id>. The stickers and the door map are the print view's, its query
    * saying what it shows: #/sites/<id>/stickers?test for a test print, and
-   * #/sites/<id>/map?cupboard=<name> or ?maps=all for the door maps.
+   * #/sites/<id>/map for every cupboard's door map, ?cupboard=<name> for one.
    */
   function pageOf(hash: string): Page {
     if (hash === "" || hash === "#" || hash === "#/") return { name: "sites" };

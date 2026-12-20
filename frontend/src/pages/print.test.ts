@@ -502,14 +502,14 @@ describe("Print test page, door map and instructions", () => {
   it("shows the door map on the paper of the sticker sheets, or the other, with the panels, legend, table and tips", async () => {
     const { page } = await open({}, { ...WITH_SOURCES, default_template_id: 2 });
     expect(pageSize()).toContain("215.9mm");
-    await page.rerender({ query: "view=map" });
+    await page.rerender({ query: "view=map&cupboard=Hall" });
     // The sticker sheets are Letter, so the door map takes Letter until A4 is chosen.
     expect(pageSize()).toBe("@page { size: 215.9mm 279.4mm; margin: 10mm; }");
     expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("215.9mm");
     await fireEvent.change(screen.getByRole("combobox", { name: "Paper" }), { target: { value: "A4" } });
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     expect(document.querySelector<HTMLElement>(".map")!.style.width).toBe("210mm");
-    // The first cupboard's: the Hall, a panel that is a cupboard of its own.
+    // The Hall's, chosen: a panel that is a cupboard of its own.
     expect(screen.getByRole("combobox", { name: "Cupboard" })).toHaveDisplayValue("Hall");
     expect(screen.getByRole("heading", { name: "Hall: circuit map" })).toBeInTheDocument();
     expect(screen.getByText("Farmhouse · updated 18 December 2026 · the colour shows which RCD protects a circuit")).toBeInTheDocument();
@@ -520,16 +520,10 @@ describe("Print test page, door map and instructions", () => {
     // The 8-module row draws two thirds as long as the 12-module one; light bands take dark ink.
     expect([...hall.querySelectorAll<HTMLElement>(".row")].map((row) => row.style.width)).toEqual(["100%", `${(8 / 12) * 100}%`]);
     expect(hall.querySelector<HTMLElement>(".b")!.style.color).toBe("rgb(17, 17, 17)");
-    // Seven free modules on the top row and five on the bottom, hatched; every device's name
-    // under its label, where it says more than the label.
+    // Seven free modules on the top row and five on the bottom, hatched; each device by its
+    // label alone, which the table names.
     expect(hall.querySelectorAll(".cell.free")).toHaveLength(12);
-    expect([...hall.querySelectorAll<HTMLElement>(".cell:not(.free) .n")].map((name) => name.textContent)).toEqual([
-      "1, Hob",
-      "Kitchen",
-      "",
-      "Garden",
-      "",
-    ]);
+    expect(hall.querySelectorAll(".cell .n")).toHaveLength(0);
     expect([...hall.querySelectorAll<HTMLElement>(".cell:not(.free) .b")].map((band) => band.textContent)).toEqual([
       "RCD 1",
       "1",
@@ -544,14 +538,20 @@ describe("Print test page, door map and instructions", () => {
     expect(sheets()).toHaveLength(0);
   });
 
-  it("prints one cupboard's door map, the one chosen, or each cupboard's on a page of its own", async () => {
+  it("prints each cupboard's door map on a page of its own, or the one chosen", async () => {
     const { page } = await open({}, { ...TWO_PANELS, name: "Farmhouse" });
     await page.rerender({ query: "view=map" });
     // On the A4 of its sticker sheets.
     expect(pageSize()).toBe("@page { size: 210mm 297mm; margin: 10mm; }");
     const choice = screen.getByRole("combobox", { name: "Cupboard" });
-    expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Hall", "Shed", "All cupboards, each on its own page"]);
+    expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["All cupboards, each on its own page", "Hall", "Shed"]);
     const maps = () => screen.queryAllByRole("region", { name: /^Door map of/ }).map((map) => map.getAttribute("aria-label"));
+    expect(choice).toHaveValue("all");
+    expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
+    expect(location.hash).toBe("#/sites/3/map");
+    expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
+
+    await fireEvent.change(choice, { target: { value: "cupboard:1" } });
     expect(maps()).toEqual(["Door map of Hall"]);
     expect(location.hash).toBe("#/sites/3/map?cupboard=Hall");
     // The Hall's RCD 1 also protects the Shed's 2, which its map names with its cupboard.
@@ -566,32 +566,7 @@ describe("Print test page, door map and instructions", () => {
 
     await fireEvent.change(choice, { target: { value: "all" } });
     expect(maps()).toEqual(["Door map of Hall", "Door map of Shed"]);
-    expect(location.hash).toBe("#/sites/3/map?maps=all");
-    expect(document.querySelectorAll(".pages > .page")).toHaveLength(2);
-  });
-
-  it("shrinks a door map name to fit its cell, and lists one cut short even at its smallest", async () => {
-    // jsdom lays nothing out: the Kitchen's name overflows its cell at any size, the rest fit.
-    const room = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
-    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-      return this.dataset.mapName === "Kitchen" ? 1000 : 0;
-    });
-    try {
-      await open({}, WITH_SOURCES, "view=map");
-      const alert = await screen.findByText(/^Names too long for their cell on the door map/);
-      expect([...alert.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Kitchen"]);
-      // Shrunk no further than the least a name takes.
-      const kitchen = document.querySelector<HTMLElement>('[data-map-name="Kitchen"] .nm')!;
-      expect(parseFloat(kitchen.style.fontSize)).toBeGreaterThanOrEqual(1.4);
-      expect(parseFloat(kitchen.style.fontSize) * 0.94).toBeLessThan(1.4);
-      expect(document.querySelector<HTMLElement>('[data-map-name="Garden"] .nm')!.style.fontSize).toBe("2.1mm");
-      // Only the name cut short may break inside a word.
-      expect(document.querySelector<HTMLElement>('[data-map-name="Kitchen"]')!.style.overflowWrap).toBe("anywhere");
-      expect(document.querySelector<HTMLElement>('[data-map-name="Garden"]')!.style.overflowWrap).toBe("");
-    } finally {
-      room.mockRestore();
-      tall.mockRestore();
-    }
+    expect(location.hash).toBe("#/sites/3/map");
   });
 
   it("prints the door map's panels and legend unless unticked", async () => {
@@ -640,7 +615,8 @@ describe("Print test page, door map and instructions", () => {
     await fireEvent.click(screen.getByLabelText("Test print on plain paper"));
     expect(location.hash).toBe("#/sites/3/stickers");
     cleanup();
-    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map&maps=all");
+    // An address naming no cupboard shows every cupboard's.
+    await open({}, { ...TWO_PANELS, name: "Farmhouse" }, "view=map");
     expect(screen.getAllByRole("region", { name: /^Door map of/ })).toHaveLength(2);
     cleanup();
     // An address naming no cupboard of the site, or nothing to show, opens on the first or the stickers.

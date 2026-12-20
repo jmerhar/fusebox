@@ -55,9 +55,11 @@
 - **A label's band holds its label alone**, without the protecting RCD that wide labels added
   ("14 RCD 4", "own RCD"); the band's colour and the door map's legend say which RCD it is.
 - **An RCD's "Protected by" says "Heads its group"** in the devices list and the inspector.
-- **The door map writes every device's name under its label**, shrunk to fit its cell, and an
-  unnamed RCD says what it protects; a name too long even at the smallest size is cut short and
-  listed on the page. The door map's table names an RCD by what it protects.
+- **The door map's drawing shows each device by its label alone**, in rows only as tall as the
+  coloured band, and its table names every device; an RCD without a name of its own is named
+  there by what it protects.
+- **The door map prints every cupboard's map by default**, each on its own page; one cupboard's
+  is chosen from the list, which offers all cupboards first.
 - **The devices list is grouped by cupboard**, and a label is named with its cupboard only where
   it is read from another cupboard (a supply or an RCD there, a supply select's choices), so a
   cupboard's own numbers are never prefixed. The history and the supply equipment, which belong

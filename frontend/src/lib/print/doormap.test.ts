@@ -20,12 +20,10 @@ describe("mapRows", () => {
     const [top, bottom] = mapRows(SITE_DETAIL, hall);
     expect(top!.number).toBe(1);
     expect(top!.cells.slice(0, 4)).toEqual([
-      // An RCD without a name of its own says what it protects; a device whose name is its
-      // label says it once.
-      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", ink: INK.dark, name: "1, Hob", free: false },
-      { position: 2, span: 1, band: "1", colour: "#e8a33d", ink: INK.dark, name: "Kitchen", free: false },
-      { position: 3, span: 2, band: "Hob", colour: "#e8a33d", ink: INK.dark, name: "", free: false },
-      { position: 5, span: 1, band: "", colour: "", ink: "", name: "", free: true },
+      { position: 0, span: 2, band: "RCD 1", colour: "#e8a33d", ink: INK.dark, free: false },
+      { position: 2, span: 1, band: "1", colour: "#e8a33d", ink: INK.dark, free: false },
+      { position: 3, span: 2, band: "Hob", colour: "#e8a33d", ink: INK.dark, free: false },
+      { position: 5, span: 1, band: "", colour: "", ink: "", free: true },
     ]);
     expect(top!.cells).toHaveLength(3 + 7);
     expect(bottom!.cells.map((cell) => [cell.position, cell.band || null])).toEqual([
@@ -44,11 +42,6 @@ describe("mapRows", () => {
     const [top, bottom] = mapRows(SITE_DETAIL, hall);
     expect([top!.row.modules, bottom!.row.modules]).toEqual([12, 8]);
     expect([top!.share, bottom!.share]).toEqual([1, 8 / 12]);
-  });
-
-  it("names a device wider than a module when its name is not already its label", () => {
-    const named = withDevice({ ...SITE_DETAIL.devices[2]!, display_label: "2" });
-    expect(mapRows(named, hall)[0]!.cells[2]).toMatchObject({ band: "2", name: "Hob" });
   });
 });
 

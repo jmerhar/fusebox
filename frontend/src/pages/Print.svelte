@@ -9,10 +9,9 @@
   fit once the page is drawn and its fonts are loaded, and the page lists the pieces whose text
   it could not fit legibly, and those printing off the paper or into the edge a printer cannot
   reach. The sheets can start at a later label of the first sheet, for one partly used, which
-  is not saved. Each cupboard has a door map of its own, for its own door: one cupboard's is
-  printed, the first unless another is chosen, or every cupboard's, each from a new page. The
-  address names what is shown (`?view=map&cupboard=Studio`, `?view=map&maps=all`, `?view=test`)
-  and follows it, so a link opens the same.
+  is not saved. Each cupboard has a door map of its own, for its own door: every cupboard's is
+  printed, each from a new page, unless one is chosen. The address names what is shown
+  (`?view=map&cupboard=Studio`, `?view=test`) and follows it, so a link opens the same.
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
@@ -42,7 +41,7 @@
   }: {
     api: Api;
     id: number;
-    /** The address's query: what to show, `view` (stickers, test or map), and which door maps, `cupboard` or `maps=all`. */
+    /** The address's query: what to show, `view` (stickers, test or map), and which door map, `cupboard`. */
     query?: string;
     today?: Date;
     printPage?: () => void;
@@ -78,10 +77,10 @@
   let templates = $state<Template[]>([]);
   let error = $state("");
   let view = $state<View>("stickers");
-  /** The cupboard whose door map is chosen, by name; null for the first. */
+  /** The cupboard whose door map alone is chosen, by name; null for every cupboard's. */
   let cupboardName = $state<string | null>(null);
   /** Whether every cupboard's door map is printed, rather than one. */
-  let allMaps = $state(false);
+  const allMaps = $derived(cupboardName === null);
   /** The select's value for every cupboard's door map, which no cupboard's key can be. */
   const ALL_MAPS = "all";
 
@@ -91,7 +90,6 @@
     const named = params.get("view");
     view = VIEWS.includes(named as View) ? (named as View) : "stickers";
     cupboardName = params.get("cupboard");
-    allMaps = params.get("maps") === "all";
   }
 
   /** The query already followed, so the address following the page does not follow it back. */
@@ -169,7 +167,7 @@
   const mapPaper = $derived<MapPaper>(
     chosenPaper ?? (template && Math.abs(template.page_width_mm - MAP_PAPER.Letter.width) < 1 && Math.abs(template.page_height_mm - MAP_PAPER.Letter.height) < 1 ? "Letter" : "A4"),
   );
-  /** The cupboard whose door map is shown when one is: the one chosen, else the first. */
+  /** The cupboard whose door map is shown when one is chosen: that one, else the first with panels. */
   const cupboard = $derived(site ? cupboardNamed(site, cupboardName) : undefined);
   /** The cupboards whose door maps are shown and printed, each from a new page. */
   const maps = $derived(site ? mapsOf(site, allMaps ? undefined : cupboard) : []);
@@ -186,7 +184,7 @@
       address += "?test";
       followed = "view=test";
     } else if (view === "map") {
-      const maps = allMaps ? "maps=all" : cupboard ? `cupboard=${encodeURIComponent(cupboard.name)}` : "";
+      const maps = !allMaps && cupboard ? `cupboard=${encodeURIComponent(cupboard.name)}` : "";
       address = `#/sites/${id}/map${maps ? `?${maps}` : ""}`;
       followed = maps ? `view=map&${maps}` : "view=map";
     }
@@ -404,40 +402,22 @@
     start = value;
   }
 
-  /** The names on the door map too long for their cell even at their smallest, cut short there. */
-  let mapCut = $state<string[]>([]);
-
   /**
    * Fit the text of every label, sticker and warning shown, and list the pieces holding text
-   * that does not fit even at the smallest size it may take, and the door map's names cut short.
+   * that does not fit even at the smallest size it may take.
    */
   function fitAll(): void {
     const short: { caption: string; parts: string[] }[] = [];
-    const cut: string[] = [];
     const note = (element: HTMLElement, fits: boolean) => {
-      const name = element.dataset.mapName;
-      if (name !== undefined) {
-        if (!fits && !cut.includes(name)) cut.push(name);
-        return;
-      }
       const caption = element.closest<HTMLElement>(".pw")?.dataset.caption;
       const part = PARTS[element.dataset.part ?? ""];
       if (fits || caption === undefined || !part) return;
       const entry = short.find((each) => each.caption === caption) ?? short[short.push({ caption, parts: [] }) - 1]!;
       if (!entry.parts.includes(part)) entry.parts.push(part);
     };
-    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) {
-      // A door map's name is fitted with its words whole, so a word too wide for its cell counts
-      // as not fitting; only a name cut short even at its smallest may break inside a word.
-      const name = box.dataset.mapName !== undefined;
-      if (name) box.style.overflowWrap = "normal";
-      const fits = fit(box);
-      if (name) box.style.overflowWrap = fits ? "" : "anywhere";
-      note(box, fits);
-    }
+    for (const box of pages?.querySelectorAll<HTMLElement>(".fit") ?? []) note(box, fit(box));
     for (const line of pages?.querySelectorAll<HTMLElement>(".fit-line") ?? []) note(line, fitLine(line));
     illegible = short.map(({ caption, parts }) => `${caption}: ${parts.join(", ")}`);
-    mapCut = cut;
   }
 
   // Refit whenever what is shown changes, once it is drawn.
@@ -496,16 +476,15 @@
           <label
             >Cupboard
             <select
-              value={allMaps ? ALL_MAPS : cupboard?.key}
+              value={allMaps && cupboards(site).length > 1 ? ALL_MAPS : cupboard?.key}
               aria-describedby="cupboard-hint"
               onchange={(event) => {
                 const value = event.currentTarget.value;
-                allMaps = value === ALL_MAPS;
-                if (!allMaps) cupboardName = cupboards(site!).find((each) => each.key === value)?.name ?? null;
+                cupboardName = value === ALL_MAPS ? null : (cupboards(site!).find((each) => each.key === value)?.name ?? null);
               }}
             >
-              {#each cupboards(site) as each (each.key)}<option value={each.key}>{each.name}</option>{/each}
               {#if cupboards(site).length > 1}<option value={ALL_MAPS}>All cupboards, each on its own page</option>{/if}
+              {#each cupboards(site) as each (each.key)}<option value={each.key}>{each.name}</option>{/each}
             </select>
           </label>
           <label
@@ -518,14 +497,6 @@
           <label class="check"><input type="checkbox" bind:checked={showLegend} /> Legend</label>
         </div>
         <p class="muted hint" id="cupboard-hint">Each cupboard's door map goes on its own door. Panels in the same cupboard share one.</p>
-        {#if mapCut.length > 0}
-          <div role="alert">
-            Names too long for their cell on the door map, so cut short there; the table under the panels gives them in full:
-            <ul>
-              {#each mapCut as name (name)}<li>{name}</li>{/each}
-            </ul>
-          </div>
-        {/if}
         {#if mapClashes.length > 0}
           <div role="alert">
             Labels shown by more than one device in a cupboard, which its door map cannot tell apart; change one of each:

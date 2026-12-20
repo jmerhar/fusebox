@@ -70,7 +70,7 @@ frontend/          Svelte 5, Vite, TypeScript, in English
   src/App.svelte   setup, login, then the hash routes: #/ (sites), a site's tabs at
                    #/sites/<id> (panels), /devices, /equipment and /settings (each with
                    ?select=device:<id> to open it with that selected), /stickers (?test for
-                   the test print), /map (?cupboard=<name> or ?maps=all) and /diagram,
+                   the test print), /map (?cupboard=<name> for one cupboard's) and /diagram,
                    #/account; any other address shows NotFound
   src/pages/       Sites.svelte (list, add, rename, delete, export, import), Site.svelte (the
                    editor's tabs: panels, devices, equipment, settings and history, with what
@@ -182,18 +182,17 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   the graph's shape (what each element feeds, whether a link is a feed between places, which
   phases it crosses). If the interface or a new endpoint needs one of these, it asks the
   topology.
-- **A cupboard is the panels with the same `cupboard` name** (a panel with none is a cupboard of
-  its own, called by the panel's name), and **every number in a cupboard is its own**, so its
-  door map names each device unambiguously. The numbering (`Topology.number`) runs across a
-  cupboard's panels in the site's panel order, then rows, then rails: breakers and RCBOs count
-  on, each panel's scheme (`sequential` or `module`, its module positions offset) starting after
-  the highest number given in the cupboard before it, and RCDs continue "RCD n". Isolators,
-  meters, surge protectors and terminal blocks take an IEC 81346 reference designation, a letter
-  for their kind and a count of that letter in the cupboard ("Q1", "P1", "F1", "X1",
-  `topology.DESIGNATION_LETTERS`); "other" goes by its name. A door map writes each device's
-  label in its band and its name under it (an unnamed RCD: what it protects), shrunk to fit,
-  and lists a name cut short. Numbers repeat across cupboards. A label typed by hand can still
-  repeat one, which the editor and the print view warn of (`labels.clashes`).
+- **A cupboard is the panels with the same `cupboard` name** (a panel with none is a cupboard of its
+  own, called by the panel's name), and **every number in a cupboard is its own**, so its door map
+  names each device unambiguously. The numbering (`Topology.number`) runs across a cupboard's panels
+  in the site's panel order, then rows, then rails: breakers and RCBOs count on, each panel's scheme
+  (`sequential` or `module`, its module positions offset) starting after the highest number given in
+  the cupboard before it, and RCDs continue "RCD n". Isolators, meters, surge protectors and
+  terminal blocks take an IEC 81346 reference designation, a letter for their kind and a count of
+  that letter in the cupboard ("Q1", "P1", "F1", "X1", `topology.DESIGNATION_LETTERS`); "other" goes
+  by its name. A door map's drawing shows each device by its label alone, and its table names them.
+  Numbers repeat across cupboards. A label typed by hand can still repeat one, which the editor and
+  the print view warn of (`labels.clashes`).
 - **The wiring diagram is laid out on the server, in `diagram.py`,** and the interface only
   draws it. The layout reads every fact about the model from the topology and adds geometry
   alone, so it stays beside the one place that derives the model, is tested with pytest against
@@ -432,26 +431,25 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   panel and row titles' 24 px) divides by `--zoom`, which the drawing sets beside `zoom`. A
   plate is never narrower than `MIN_PLATE_MM`, so an empty panel shows its name and "No rows
   yet."; a longer name is cut short with an ellipsis.
-- **Printing stays in the browser.** The print view draws every sheet at true size in
-  millimetres, adds `@page { size: <shown page>; margin: 0 }` while it is open (the door map
-  takes a `MAP_MARGIN_MM` margin instead, kept on every page it runs onto, and splits no panel,
-  table line or tip between pages), and hides the app around the pages in print. Labels take
-  `labelFace` (the drawing's) and `fit`, run once the pages are drawn and again when the fonts
-  have loaded, so the stickers say what the drawing says. A one-line text (a caption, a label's
-  band or foot) is fitted by its width (`fitLine`), never below 1.2 mm, and the page lists each
-  piece whose text does not fit at that size, or whose warning would go below 2 mm; it also
-  lists pieces the printer nudge takes off the paper or within `PRINTER_MARGIN_MM` of its edge.
-  A piece too large for the template's labels is listed on the page, never printed
-  overflowing, and a warning sticker is never shrunk below 60 × 25 mm (`WARNING_MIN_MM`): a
-  smaller label lists it with them. It is 110 × 40 mm while its words fit, and grows, taller
-  then as wide as the label, as an estimate of their length asks (`warningSize`). The sheets
-  can start at a later label of the first sheet, for one partly used, which is not saved. The
-  warning stickers are the cupboard's own (`lib/print/warning.ts`), each printed when ticked;
-  a cupboard that `needs_warning` without one is pointed out (`missing`), and a new one starts
-  with a sentence from its `backup_sourced` (`defaultText`), for the owner to change. The door
-  map leaves the warning to the stickers. Each cupboard has a door map of its own, for its own door:
-  one cupboard's prints (the first unless another is chosen), or each cupboard's, each from a
-  new page. A door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
+- **Printing stays in the browser.** The print view draws every sheet at true size in millimetres,
+  adds `@page { size: <shown page>; margin: 0 }` while it is open (the door map takes a
+  `MAP_MARGIN_MM` margin instead, kept on every page it runs onto, and splits no panel, table line
+  or tip between pages), and hides the app around the pages in print. Labels take `labelFace` (the
+  drawing's) and `fit`, run once the pages are drawn and again when the fonts have loaded, so the
+  stickers say what the drawing says. A one-line text (a caption, a label's band or foot) is fitted
+  by its width (`fitLine`), never below 1.2 mm, and the page lists each piece whose text does not
+  fit at that size, or whose warning would go below 2 mm; it also lists pieces the printer nudge
+  takes off the paper or within `PRINTER_MARGIN_MM` of its edge. A piece too large for the
+  template's labels is listed on the page, never printed overflowing, and a warning sticker is never
+  shrunk below 60 × 25 mm (`WARNING_MIN_MM`): a smaller label lists it with them. It is 110 × 40 mm
+  while its words fit, and grows, taller then as wide as the label, as an estimate of their length
+  asks (`warningSize`). The sheets can start at a later label of the first sheet, for one partly
+  used, which is not saved. The warning stickers are the cupboard's own (`lib/print/warning.ts`),
+  each printed when ticked; a cupboard that `needs_warning` without one is pointed out (`missing`),
+  and a new one starts with a sentence from its `backup_sourced` (`defaultText`), for the owner to
+  change. The door map leaves the warning to the stickers. Each cupboard has a door map of its own,
+  for its own door: every cupboard's prints, each from a new page, unless one cupboard is chosen. A
+  door map prints on A4 or Letter, the sticker sheets' paper unless chosen.
 - **Print waits for the changes being saved**: a control saves when it loses focus, which
   pressing Print does, so the button prints once the last of them is answered, and not at all
   when it is refused. The print view's changes take turns (`ChangeRunner`), each built from the

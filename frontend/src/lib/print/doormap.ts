@@ -24,8 +24,6 @@ export interface MapCell {
   colour: string;
   /** The band's text colour (`inkOn`). */
   ink: string;
-  /** What goes under the band (`cellName`): the device's name, or what an unnamed RCD protects. */
-  name: string;
   free: boolean;
 }
 
@@ -87,15 +85,6 @@ export const mapsOf = (site: SiteDetail, only?: Cupboard): Cupboard[] =>
   (only ? [only] : cupboards(site)).filter((cupboard) => cupboard.panels.length > 0);
 
 /**
- * What the door map writes under a device's band, which holds its label: its name where that
- * says more than the label, and for an RCD without a name of its own, what it protects ("1–4").
- */
-function cellName(site: SiteDetail, device: Device): string {
-  if (device.kind === "rcd" && !device.name) return protectsText(site, device);
-  return device.name !== device.display_label ? device.name : "";
-}
-
-/**
  * The name column of an RCD without a name of its own in the door map's table: what it
  * protects, else what it is.
  */
@@ -125,10 +114,9 @@ export function mapRows(site: SiteDetail, panel: Panel): MapRow[] {
             band: device.display_label,
             colour: device.group_colour ?? NO_GROUP_COLOUR,
             ink: inkOn(device.group_colour ?? NO_GROUP_COLOUR),
-            name: cellName(site, device),
             free: false,
           }
-        : { position, span: 1, band: "", colour: "", ink: "", name: "", free: true },
+        : { position, span: 1, band: "", colour: "", ink: "", free: true },
     ),
   }));
 }

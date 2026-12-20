@@ -208,7 +208,7 @@ is the way back.
    of your own, and tick which to print.
 7. **The door map and the wiring diagram.** The *Door map* tab prints a cupboard's
    panels, their RCD groups and a table of their devices for the inside of that cupboard's door;
-   choose the cupboard there, or print every cupboard's, each on its own page. *Diagram*
+   it prints every cupboard's, each on its own page, unless you choose one there. *Diagram*
    shows the single-line diagram, which prints on A4, A3 or Letter.
 8. **Keep an export.** *Export* on the Sites page saves a site as a JSON file you can import
    again, here or on another server.
