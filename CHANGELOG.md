@@ -23,6 +23,9 @@
 
 ### Changed
 
+- **An electric look**: cool neutrals with an electric-blue accent in place of the green, a live
+  wire from blue to amber under the app bar, an amber bolt beside the name, and a new icon, an
+  amber lightning bolt on blue.
 - **Cupboards are records of their own:** a site holds cupboards, in order, and each holds its
   panels, in order. A cupboard is renamed, moved and deleted (once empty) from the drawing,
   where it is selected by its name, and a panel moves to another cupboard from its inspector. A

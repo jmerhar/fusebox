@@ -1,8 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- The favicon's page on an opaque square: home screens fill a transparent icon with a colour
+  <!-- The favicon's bolt on an opaque square: home screens fill a transparent icon with a colour
        of their own. The drawing stays within the central circle Android keeps when it crops an
        icon to its own shape (radius 40% of the side). `make app-icons` renders the PNGs. -->
-  <rect width="512" height="512" fill="#2f6f5e"/>
-  <path d="M188 150h100l52 52v160H188z" fill="#ffffff"/>
-  <path d="M288 150v52h52" fill="#cfe5dd"/>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a6cf0"/>
+      <stop offset="1" stop-color="#1a45b0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <path d="M36 7 14 37h15l-4 20 25-32H35z" transform="translate(96 96) scale(5)" fill="#ffc31f"/>
 </svg>

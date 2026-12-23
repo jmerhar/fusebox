@@ -49,8 +49,8 @@ API_PREFIX = "/api"
 APP_NAME = "Fusebox"
 WORDS = {"en": (APP_NAME, __summary__)}
 #: The splash screen behind the icon while the app opens, and the colour of the system bars.
-BACKGROUND = "#f7f6f2"
-THEME = "#2f6f5e"
+BACKGROUND = "#f3f5f9"
+THEME = "#1f5bd1"
 #: The largest request body a route takes unless ``BODY_LIMITS`` says otherwise, in bytes: many
 #: times the largest record or setting, and small enough that parsing any body this size stays
 #: cheap.

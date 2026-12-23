@@ -6,6 +6,68 @@
 
 @import "@jmerhar/jigkit/styles/base.css";
 
+/*
+ * The palette: cool neutrals with an electric-blue accent, and the amber of a spark kept for the
+ * lightning bolt of the brand and the icon, never for text.
+ */
+:root {
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --text: #172030;
+  --muted: #566275;
+  --line: #d5dbe5;
+  --accent: #1f5bd1;
+  --accent-text: #ffffff;
+  --accent-soft: #e7eefc;
+  --spark: #f2b200;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23566275' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151b;
+    --surface: #1a1f27;
+    --text: #e5e9f0;
+    --muted: #96a2b4;
+    --line: #2b333f;
+    --accent: #7aadff;
+    --accent-text: #0b1424;
+    --accent-soft: #17243a;
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2396a2b4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #11151b;
+  --surface: #1a1f27;
+  --text: #e5e9f0;
+  --muted: #96a2b4;
+  --line: #2b333f;
+  --accent: #7aadff;
+  --accent-text: #0b1424;
+  --accent-soft: #17243a;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2396a2b4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+
+/* A live wire under the app bar, from the accent to the spark, and the brand's bolt. */
+.app-bar {
+  border-bottom: 2px solid;
+  border-image: linear-gradient(90deg, var(--accent), var(--spark)) 1;
+}
+
+.app-bar .brand {
+  padding-left: 1.1rem;
+  background: no-repeat left center / 0.8rem
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 52'%3E%3Cpath d='M22 0 0 30h15l-4 22 25-32H20z' fill='%23f2b200'/%3E%3C/svg%3E");
+}
+
+/* A primary button glows faintly when pointed at, as a lit switch. */
+button:not(.secondary, .danger, .link):hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 /* A long name without spaces wraps where it must, rather than widening the page. */
 h1,
 h2,
