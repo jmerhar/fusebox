@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- **Redo**: the editor brings back the change undone last, named on its button beside Undo, until
+  something else is changed. `GET /sites/{id}/redo` answers what it would bring back and `POST
+  /sites/{id}/redo` brings it back; upgrading adds an undo mark to the change history.
+
 ### Fixed
 
 - **The change history no longer offers older changes past the site's first batch**, which an

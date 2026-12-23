@@ -5361,6 +5361,127 @@
         ]
       }
     },
+    "/api/sites/{site_id}/redo": {
+      "get": {
+        "description": "The changes redo would bring back next, newest first: the batch undone last, up to\n``limit`` of them. Empty when nothing was undone, or something was changed since.",
+        "operationId": "next_redo_api_sites__site_id__redo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response Next Redo Api Sites  Site Id  Redo Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Redo",
+        "tags": [
+          "sites"
+        ]
+      },
+      "post": {
+        "description": "Bring back the batch undone last, as it was made, if nothing was changed since.\n\nIt carries the site's revision as read: 409 ``site_changed`` when the site has changed since.\nThe changes come back no longer undone. 409 ``nothing_to_redo`` when there is none.",
+        "operationId": "redo_change_api_sites__site_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Site Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The site's revision as read; 409 site_changed when it has changed since.",
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "description": "The site's revision as read; 409 site_changed when it has changed since.",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeOut"
+                  },
+                  "title": "Response Redo Change Api Sites  Site Id  Redo Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redo Change",
+        "tags": [
+          "sites"
+        ]
+      }
+    },
     "/api/sites/{site_id}/undo": {
       "get": {
         "description": "The changes undo would revert next, newest first: the site's newest batch not yet undone,\nup to ``limit`` of them. Empty when nothing is left to undo but the site's own creation.",

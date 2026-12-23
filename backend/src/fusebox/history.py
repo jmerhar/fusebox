@@ -13,7 +13,7 @@ import copy
 import uuid
 from typing import Any
 
-from sqlalchemy import inspect, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import (
@@ -48,6 +48,10 @@ MAINTAINED = frozenset({"created_at", "updated_at", "revision"})
 
 class NothingToUndo(Exception):
     """The site has no change left that undo can revert."""
+
+
+class NothingToRedo(Exception):
+    """The site has no undone change that redo can bring back."""
 
 
 def snapshot(record: Base) -> dict[str, Any]:
@@ -146,20 +150,77 @@ async def undo(db: AsyncSession, site: Site) -> list[Change]:
     undone.
 
     Undo records nothing new; the batch's changes are marked undone and stay in the history,
-    and the site's revision counts the undo.
-    The site's own creation is where undo stops (``NothingToUndo``); deleting a site removes
-    it and its history.
+    with the site's newest change id as their ``undo_mark`` for redo, and the site's revision
+    counts the undo. The site's own creation is where undo stops (``NothingToUndo``); deleting a
+    site removes it and its history.
     """
     batch = await undoable(db, site.id)
     if not batch:
         raise NothingToUndo
+    mark = await db.scalar(select(func.max(Change.id)).where(Change.site_id == site.id))
     for change in batch:
         await _revert(db, change)
         change.undone = True
+        change.undo_mark = mark
         await db.flush()
     site.updated_at = utcnow()
     site.revision += 1
     return list(batch)
+
+
+async def redoable(db: AsyncSession, site_id: int, limit: int | None = None) -> list[Change]:
+    """The changes redo would bring back next, newest first: of the batches undone since the
+    site's newest change was made (their ``undo_mark`` is still its newest change id), the one
+    undone last, which is the oldest, as undo goes from the newest back; its first ``limit``
+    changes when given. Empty when nothing was undone, or something was changed since.
+    """
+    newest = await db.scalar(select(func.max(Change.id)).where(Change.site_id == site_id))
+    oldest = await db.scalar(
+        select(Change.batch)
+        .where(Change.site_id == site_id, Change.undone.is_(True), Change.undo_mark == newest)
+        .order_by(Change.id)
+        .limit(1)
+    )
+    if oldest is None:
+        return []
+    statement = select(Change).where(Change.batch == oldest).order_by(Change.id.desc())
+    if limit is not None:
+        statement = statement.limit(limit)
+    return list((await db.scalars(statement)).all())
+
+
+async def redo(db: AsyncSession, site: Site) -> list[Change]:
+    """Bring back the batch of ``site``'s changes undone last (``redoable``), in the order it was
+    first made, and mark it done again; ``NothingToRedo`` when there is none.
+
+    Like undo it records nothing new, and the site's revision counts it.
+    """
+    batch = await redoable(db, site.id)
+    if not batch:
+        raise NothingToRedo
+    for change in reversed(batch):
+        await _reapply(db, change)
+        change.undone = False
+        change.undo_mark = None
+        await db.flush()
+    site.updated_at = utcnow()
+    site.revision += 1
+    return list(batch)
+
+
+async def _reapply(db: AsyncSession, change: Change) -> None:
+    """Make the record ``change`` touched as it was after it."""
+    model = MODELS[change.entity]
+    if change.action == "delete":
+        await db.delete(await db.get_one(model, change.entity_id))
+        return
+    after = await _without_lost_template(db, change.after or {})
+    if change.action == "create":
+        db.add(model(**after))
+        return
+    record = await db.get_one(model, change.entity_id)
+    for key, value in after.items():
+        setattr(record, key, value)
 
 
 async def _revert(db: AsyncSession, change: Change) -> None:
@@ -168,14 +229,20 @@ async def _revert(db: AsyncSession, change: Change) -> None:
     if change.action == "create":
         await db.delete(await db.get_one(model, change.entity_id))
         return
-    before = dict(change.before or {})
-    template_id = before.get("default_template_id")
-    # Templates are shared and keep no history; one deleted since is left unset.
-    if template_id is not None and await db.get(StickerTemplate, template_id) is None:
-        before["default_template_id"] = None
+    before = await _without_lost_template(db, change.before or {})
     if change.action == "delete":
         db.add(model(**before))
         return
     record = await db.get_one(model, change.entity_id)
     for key, value in before.items():
         setattr(record, key, value)
+
+
+async def _without_lost_template(db: AsyncSession, state: dict[str, Any]) -> dict[str, Any]:
+    """A record's stored state to put back, its sticker template left unset when the template
+    has been deleted since: templates are shared and keep no history."""
+    result = dict(state)
+    template_id = result.get("default_template_id")
+    if template_id is not None and await db.get(StickerTemplate, template_id) is None:
+        result["default_template_id"] = None
+    return result

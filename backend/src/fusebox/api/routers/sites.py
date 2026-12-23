@@ -1,9 +1,18 @@
-"""Sites, their history, and undo."""
+"""Sites, their history, undo and redo."""
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from ...history import NothingToUndo, Recorder, snapshot, undo, undoable
+from ...history import (
+    NothingToRedo,
+    NothingToUndo,
+    Recorder,
+    redo,
+    redoable,
+    snapshot,
+    undo,
+    undoable,
+)
 from ...models import Change, Site, User
 from ...state import SiteState, load_site
 from ...validation import Invalid, check_phase_names
@@ -134,6 +143,33 @@ async def undo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[Ch
         changes = await undo(db, site)
     except NothingToUndo:
         raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_undo") from None
+    return await _answers(db, await _named(db, changes))
+
+
+@router.get("/sites/{site_id}/redo")
+async def next_redo(
+    site_id: PathId, db: DbDep, limit: int = Query(50, ge=1, le=200)
+) -> list[ChangeOut]:
+    """The changes redo would bring back next, newest first: the batch undone last, up to
+    ``limit`` of them. Empty when nothing was undone, or something was changed since."""
+    await get_or_404(db, Site, site_id)
+    changes = await redoable(db, site_id, limit)
+    return await _answers(db, await _named(db, changes))
+
+
+@router.post("/sites/{site_id}/redo")
+async def redo_change(site_id: PathId, revision: Revision, db: DbDep) -> list[ChangeOut]:
+    """Bring back the batch undone last, as it was made, if nothing was changed since.
+
+    It carries the site's revision as read: 409 ``site_changed`` when the site has changed since.
+    The changes come back no longer undone. 409 ``nothing_to_redo`` when there is none.
+    """
+    site = await lock(db, site_id)
+    check_revision(site, revision)
+    try:
+        changes = await redo(db, site)
+    except NothingToRedo:
+        raise HTTPException(status.HTTP_409_CONFLICT, "nothing_to_redo") from None
     return await _answers(db, await _named(db, changes))
 
 

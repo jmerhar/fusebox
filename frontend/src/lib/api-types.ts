@@ -813,6 +813,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Redo
+         * @description The changes redo would bring back next, newest first: the batch undone last, up to
+         *     ``limit`` of them. Empty when nothing was undone, or something was changed since.
+         */
+        get: operations["next_redo_api_sites__site_id__redo_get"];
+        put?: never;
+        /**
+         * Redo Change
+         * @description Bring back the batch undone last, as it was made, if nothing was changed since.
+         *
+         *     It carries the site's revision as read: 409 ``site_changed`` when the site has changed since.
+         *     The changes come back no longer undone. 409 ``nothing_to_redo`` when there is none.
+         */
+        post: operations["redo_change_api_sites__site_id__redo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site_id}/undo": {
         parameters: {
             query?: never;
@@ -3642,6 +3670,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PanelDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_redo_api_sites__site_id__redo_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redo_change_api_sites__site_id__redo_post: {
+        parameters: {
+            query: {
+                /** @description The site's revision as read; 409 site_changed when it has changed since. */
+                revision: number;
+            };
+            header?: never;
+            path: {
+                site_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
                 };
             };
             /** @description Validation Error */

@@ -301,11 +301,18 @@ CHANGELOG.md       every release's notes; new work goes under `## Unreleased`
   supply graph first, then the panel's rows go, then the panel; deleting a row is the same
   without the panel. Reverted in reverse, the panel comes back before its rows, a device before
   what it feeds, and the cut links last. Keep that order when adding a cascading write.
-- **Undo records nothing new**: it marks the batch undone. It stops at the site's own creation
-  (`nothing_to_undo`); deleting a site deletes its history and cannot be undone. There is no
-  redo. `GET /sites/{id}/undo` answers the batch undo would revert next (`history.undoable`, the
-  query undo itself uses), which the editor's Undo names. A template deleted since a site change
-  is left unset when that change is undone.
+- **Undo records nothing new**: it marks the batch undone, and gives its changes an `undo_mark`,
+  the site's newest change id then. It stops at the site's own creation (`nothing_to_undo`);
+  deleting a site deletes its history and cannot be undone. `GET /sites/{id}/undo` answers the
+  batch undo would revert next (`history.undoable`, the query undo itself uses), which the
+  editor's Undo names. A template deleted since a site change is left unset when that change is
+  undone, or redone.
+- **Redo brings back the batch undone last** (`history.redo`), in the order it was made, and only
+  while nothing was changed since: a batch is redoable while its `undo_mark` is still the site's
+  newest change id, so any new change ends redo without touching the undone rows, and of
+  several batches undone in a row the oldest was undone last. It records nothing new either;
+  `GET /sites/{id}/redo` answers what it would bring back, and `nothing_to_redo` refuses it when
+  there is none.
 - **Deleted rows never give their id to a new row** (`sqlite_autoincrement` on panel, row,
   device, node), so a change's `entity_id` names one thing and undo can restore it under its
   old id.

@@ -2,8 +2,8 @@
   The site editor, in tabs: the panels drawn to scale with adding panels, or the site's supply
   equipment, each beside an inspector that edits what is selected; the table of every device, the
   full width of the page; or the site's settings and its history. What the last change did, and
-  Undo, naming what it reverts, float at the foot of the window. The selection is kept from tab
-  to tab. `select` is the address's `select` value ("device:20"), which a link
+  Undo and Redo, each naming what it does, float at the foot of the window. The selection is
+  kept from tab to tab. `select` is the address's `select` value ("device:20"), which a link
   such as a box of the wiring diagram uses to open the editor with that record selected.
 -->
 <script lang="ts">
@@ -19,6 +19,7 @@
   import { SiteEditor, selectionOf } from "../lib/editor.svelte";
   import { LIMITS } from "../lib/limits";
   import { tabHref } from "../lib/tabs";
+  import Redo2 from "@lucide/svelte/icons/redo-2";
   import Undo2 from "@lucide/svelte/icons/undo-2";
 
   /** The editor's tabs. */
@@ -99,6 +100,13 @@
     if (typeof editor.undoable !== "string") heading?.focus();
   }
 
+  /** Redo the change undone last; when that leaves nothing to redo, the button goes and the heading takes the focus. */
+  async function redo(): Promise<void> {
+    if (editor.busy) return;
+    await editor.redo();
+    if (typeof editor.redoable !== "string") heading?.focus();
+  }
+
   /** The field for a new panel's name, which the skip past the drawing hands the focus to. */
   let panelField = $state<HTMLInputElement>();
 
@@ -127,7 +135,7 @@
     <button type="button" class="secondary small" bind:this={retry} onclick={() => editor.retry()}>Fetch it again</button>
   </div>
 {/if}
-<!-- What the last change did, and undoing it, at the foot of the window, so neither moves the page. -->
+<!-- What the last change did, and undoing or redoing it, at the foot of the window, so none of it moves the page. -->
 <div class="floating">
   <p role="status" class="editor-notice" class:alert={editor.notice !== ""} class:ok={editor.notice !== ""}>{editor.notice}</p>
   {#if typeof editor.undoable === "string" && editor.stale === ""}
@@ -139,6 +147,16 @@
       aria-label="Undo: {editor.undoable}"
       aria-disabled={editor.busy}
       onclick={undo}><Undo2 aria-hidden="true" /><span>Undo</span><span class="undo-what">{editor.undoable}</span></button
+    >
+  {/if}
+  {#if typeof editor.redoable === "string" && editor.stale === ""}
+    <button
+      type="button"
+      class="secondary undo"
+      title="Redo: {editor.redoable}"
+      aria-label="Redo: {editor.redoable}"
+      aria-disabled={editor.busy}
+      onclick={redo}><Redo2 aria-hidden="true" /><span>Redo</span><span class="undo-what">{editor.redoable}</span></button
     >
   {/if}
 </div>

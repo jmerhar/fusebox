@@ -37,6 +37,7 @@ const BY_CODE: Record<string, string> = {
   method_not_allowed: "The app does not take that request; reload the page.",
   site_changed: "Someone else changed this site meanwhile; it has been reloaded, so check it and try again.",
   nothing_to_undo: "There is nothing left to undo.",
+  nothing_to_redo: "There is nothing to redo: nothing was undone, or something was changed since.",
   template_in_use: "A site uses this sticker template; give it another one first.",
   template_not_found: "That sticker template is no longer here.",
   template_does_not_fit: "Those labels, with their margins and gaps, do not fit on the page.",

@@ -110,3 +110,8 @@ class Builder:
         """Undo the newest change, from the revision the site is at now."""
         url = f"/api/sites/{self.site_id}/undo"
         return await ok(self.client.post(url, params=await self.at()), status)
+
+    async def redo(self, status: int = 200) -> Any:
+        """Redo the change undone last, from the revision the site is at now."""
+        url = f"/api/sites/{self.site_id}/redo"
+        return await ok(self.client.post(url, params=await self.at()), status)

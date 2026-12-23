@@ -187,6 +187,13 @@ export class Api extends ApiClient {
    * answers its changes, marked undone. Refused with `site_changed` when the site moved on since.
    */
   undo = (siteId: number, revision: number) => this.request<Change[]>("POST", `/sites/${siteId}/undo${at(revision)}`);
+  /** The changes redo would bring back next, newest first, up to a page of them; empty when there are none. */
+  nextRedo = (siteId: number) => this.request<Change[]>("GET", `/sites/${siteId}/redo?limit=${CHANGES_PAGE}`);
+  /**
+   * Bring back the batch of changes undone last, from the site at `revision`; answers its
+   * changes. Refused with `nothing_to_redo` when there is none, or something changed since.
+   */
+  redo = (siteId: number, revision: number) => this.request<Change[]>("POST", `/sites/${siteId}/redo${at(revision)}`);
   templates = () => this.request<Template[]>("GET", "/templates");
   /** A new sticker template; refused with `template_does_not_fit` when its labels overflow the page. */
   createTemplate = (body: TemplateIn) => this.request<Template>("POST", "/templates", body);

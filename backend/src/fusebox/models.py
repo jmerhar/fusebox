@@ -284,6 +284,9 @@ class Change(Base):
     before: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     after: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     undone: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: For an undone change: the site's newest change id when its batch was undone. Redo brings
+    #: back only a batch whose mark is still the newest id, so any change made since ends it.
+    undo_mark: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: What the whole batch did, in place of listing its changes, held by the batch's first
     #: change: an import's source and how many panels, devices and nodes it made.
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)

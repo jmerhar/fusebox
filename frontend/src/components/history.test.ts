@@ -98,6 +98,25 @@ describe("Undo", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Farmhouse", level: 1 }));
   });
 
+  it("redoes the change undone last, naming it, and goes when nothing is left to redo", async () => {
+    let next = CHANGES.slice(0, 2);
+    const { writes } = await open(() => ({
+      "GET /sites/3/redo": () => next,
+      "POST /sites/3/redo": () => {
+        next = [];
+        return CHANGES.slice(0, 2);
+      },
+    }));
+    const redo = await screen.findByRole("button", { name: /^Redo/ });
+    expect(redo).toHaveAccessibleName("Redo: Changed Kitchen (name, rating); Added the panel Loft");
+    await fireEvent.click(redo);
+    await settle();
+    expect(writes()).toEqual([{ method: "POST", path: "/sites/3/redo", body: undefined }]);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Redone: Changed Kitchen (name, rating); Added the panel Loft."));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Redo/ })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Farmhouse", level: 1 }));
+  });
+
   it("shows no Undo when what it would revert could not be fetched", async () => {
     await open(() => ({ "GET /sites/3/undo": refuse(500, "boom") }));
     await screen.findByRole("region", { name: "Hall" });

@@ -8,6 +8,7 @@
 import {
   ApiError,
   type Api,
+  type Change as Recorded,
   type CupboardDetail,
   type Device,
   type DeviceIn,
@@ -74,7 +75,7 @@ export class SiteEditor {
   /** The changes, and the fetch after each, in turns, with the policy every page's changes share. */
   private readonly changes = new ChangeRunner(async () => {
     this.site = await this.api.site(this.id);
-    await this.findUndoable();
+    await this.findUndoAndRedo();
   });
   /**
    * What undo would revert, in words: the site's newest batch of changes not yet undone, found
@@ -82,7 +83,12 @@ export class SiteEditor {
    * undefined while it is not known: before it is found, or when it could not be.
    */
   undoable = $state<string | null | undefined>(undefined);
-  /** How many times what undo would revert has been looked for, so only the last answer counts. */
+  /**
+   * What redo would bring back, in words: the batch undone last, while nothing was changed
+   * since; null when there is none, undefined while it is not known.
+   */
+  redoable = $state<string | null | undefined>(undefined);
+  /** How many times what undo and redo would do has been looked for, so only the last answer counts. */
   private looked = 0;
   /**
    * What the last change did, in words: what was added, saved, moved or deleted, what an undo
@@ -141,7 +147,7 @@ export class SiteEditor {
   async load(): Promise<void> {
     try {
       this.site = await this.api.site(this.id);
-      await this.findUndoable();
+      await this.findUndoAndRedo();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) this.gone = true;
       else this.failed = errorMessage(failure);
@@ -212,17 +218,32 @@ export class SiteEditor {
     );
   }
 
-  /** Find what undo would revert, as the API says (`undoable`). */
-  private async findUndoable(): Promise<void> {
+  /**
+   * Bring back the batch of changes undone last, and say what it brought back; when the site
+   * changed since, `run` fetches it again and nothing is redone.
+   */
+  async redo(): Promise<void> {
+    await this.run(
+      () => this.api.redo(this.id, this.revision),
+      (changes) => `Redone: ${batchText(changes, this.site ?? undefined)}.`,
+    );
+  }
+
+  /** Find what undo would revert and redo would bring back, as the API says (`undoable`, `redoable`). */
+  private async findUndoAndRedo(): Promise<void> {
     const ticket = ++this.looked;
-    let found: string | null | undefined;
-    try {
-      const batch = await this.api.nextUndo(this.id);
-      found = batch.length > 0 ? batchText(batch, this.site ?? undefined) : null;
-    } catch {
-      found = undefined;
-    }
-    if (ticket === this.looked) this.undoable = found;
+    const words = async (next: Promise<Recorded[]>): Promise<string | null | undefined> => {
+      try {
+        const batch = await next;
+        return batch.length > 0 ? batchText(batch, this.site ?? undefined) : null;
+      } catch {
+        return undefined;
+      }
+    };
+    const [undoable, redoable] = await Promise.all([words(this.api.nextUndo(this.id)), words(this.api.nextRedo(this.id))]);
+    if (ticket !== this.looked) return;
+    this.undoable = undoable;
+    this.redoable = redoable;
   }
 
   /**

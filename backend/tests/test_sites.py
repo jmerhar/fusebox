@@ -211,6 +211,7 @@ class TestRevision:
             ("PUT", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", mains),
             ("DELETE", "/api/nodes/{node_id}", f"/api/nodes/{node['id']}", None),
             ("POST", "/api/sites/{site_id}/undo", f"{sites}/undo", None),
+            ("POST", "/api/sites/{site_id}/redo", f"{sites}/redo", None),
         ]  # fmt: skip
         for method, _, path, body in writes:
             await refused(
@@ -218,8 +219,8 @@ class TestRevision:
             )
         assert (await site.get(), await site.changes()) == (before, history)
 
-        # Every write to a site's records is among them: every one under a site, undo included,
-        # and every write to a cupboard, sticker, panel, row, device or node.
+        # Every write to a site's records is among them: every one under a site, undo and redo
+        # included, and every write to a cupboard, sticker, panel, row, device or node.
         records = re.compile(
             r"^/api/(sites/\{site_id\}/|cupboards/|stickers/|panels/|rows/|devices/|nodes/)"
         )
@@ -307,6 +308,74 @@ class TestHistory:
         async with app.state.services.sessionmaker() as db:
             change = (await db.execute(Change.__table__.select())).one()
         assert (change.site_id, change.user_id) == (site.site_id, None)
+
+
+class TestRedo:
+    async def test_brings_back_what_was_undone_last_in_the_order_it_was_made(self, client, user):
+        site = await Builder.new(client)
+        panel = await site.panel()
+        row = await site.row(panel["id"])
+        device = await site.device(row["id"], 0, name="Kitchen")
+        url = f"/api/devices/{device['id']}"
+        kept = ("row_id", "position", "span", "kind", "poles")
+        body = {**{k: device[k] for k in kept}, "name": "Cooker"}
+        await ok(client.put(url, params=await site.at(), json=body))
+        await ok(client.delete(url, params=await site.at()), 204)
+        preview = f"/api/sites/{site.site_id}/redo"
+        assert await ok(client.get(preview)) == []
+
+        await site.undo()  # the deletion
+        await site.undo()  # the rename
+        assert (await site.get())["devices"][0]["name"] == "Kitchen"
+        # The rename was undone last, so it comes back first.
+        coming = await ok(client.get(preview))
+        assert [(c["entity"], c["action"], c["user_name"]) for c in coming] == [
+            ("device", "update", "Ana")
+        ]
+        revision = (await site.get())["revision"]
+        redone = await site.redo()
+        assert [(c["action"], c["undone"]) for c in redone] == [("update", False)]
+        assert (await site.get())["devices"][0]["name"] == "Cooker"
+        assert (await site.get())["revision"] == revision + 1
+        await site.redo()
+        assert (await site.get())["devices"] == []
+        assert await ok(client.get(preview)) == []
+        await site.redo(409)
+        assert [c["undone"] for c in await site.changes()][:2] == [False, False]
+
+    async def test_brings_back_a_creation_and_a_batch_in_order(self, client, user):
+        site = await Builder.new(client)
+        panel = await site.panel()  # its cupboard and itself, in one batch
+        await site.undo()
+        assert (await site.get())["panels"] == []
+        await site.redo()
+        whole = await site.get()
+        assert [p["id"] for p in whole["panels"]] == [panel["id"]]
+        assert whole["cupboards"][0]["panel_ids"] == [panel["id"]]
+
+    async def test_a_change_made_since_the_undo_ends_redo(self, client, user):
+        site = await Builder.new(client)
+        await site.panel("A")
+        await site.undo()
+        await site.panel("C")
+        await site.redo(409)
+        # C undone too: the A undone before C was made is still past bringing back.
+        await site.undo()
+        coming = await ok(client.get(f"/api/sites/{site.site_id}/redo"))
+        assert {c["after"]["name"] for c in coming} == {"C"}
+        await site.redo()
+        await site.redo(409)
+        assert [p["name"] for p in (await site.get())["panels"]] == ["C"]
+
+    async def test_redo_carries_the_revision_it_read(self, client, user):
+        site = await Builder.new(client)
+        await site.panel()
+        await site.undo()
+        url = f"/api/sites/{site.site_id}/redo"
+        stale = {"revision": (await site.get())["revision"] - 1}
+        await refused(client.post(url, params=stale), 409, "site_changed")
+        await refused(client.post("/api/sites/99/redo", params=ANY_REVISION), 404, "not_found")
+        await refused(client.get("/api/sites/99/redo"), 404, "not_found")
 
 
 class TestUndo:
