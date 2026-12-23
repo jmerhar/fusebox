@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SiteDetail } from "../lib/api";
 import Site from "../pages/Site.svelte";
 import { type Answer, SITE_DETAIL, change, fakeApi, refuse, settle } from "../testing";
@@ -109,12 +109,18 @@ describe("Undo", () => {
     }));
     const redo = await screen.findByRole("button", { name: /^Redo/ });
     expect(redo).toHaveAccessibleName("Redo: Changed Kitchen (name, rating); Added the panel Loft");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
     await fireEvent.click(redo);
     await settle();
     expect(writes()).toEqual([{ method: "POST", path: "/sites/3/redo", body: undefined }]);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Redone: Changed Kitchen (name, rating); Added the panel Loft."));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Redo/ })).toBeNull());
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Farmhouse", level: 1 }));
+    const heading = screen.getByRole("heading", { name: "Farmhouse", level: 1 });
+    expect(document.activeElement).toBe(heading);
+    // The focus moves to the heading without scrolling the page up to it.
+    expect(focus.mock.contexts.at(-1)).toBe(heading);
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 
   it("shows no Undo when what it would revert could not be fetched", async () => {

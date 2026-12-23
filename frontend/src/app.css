@@ -63,11 +63,6 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 52'%3E%3Cpath d='M22 0 0 30h15l-4 22 25-32H20z' fill='%23f2b200'/%3E%3C/svg%3E");
 }
 
-/* A primary button glows faintly when pointed at, as a lit switch. */
-button:not(.secondary, .danger, .link):hover {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
 /* A long name without spaces wraps where it must, rather than widening the page. */
 h1,
 h2,

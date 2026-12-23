@@ -86,25 +86,28 @@
   $effect(() => {
     if (tab === "settings" && editor.handoffs > editor.handled) {
       editor.handled = editor.handoffs;
-      untrack(() => heading?.focus());
+      untrack(() => heading?.focus({ preventScroll: true }));
     }
   });
 
-  /** The page's heading, the site's name, which takes the focus when Undo goes with nothing left to undo. */
+  /**
+   * The page's heading, the site's name, which takes the focus when Undo or Redo goes with
+   * nothing left to do, without scrolling the page to it.
+   */
   let heading = $state<HTMLElement>();
 
   /** Undo the last change; when that leaves nothing to undo, the button goes and the heading takes the focus. */
   async function undo(): Promise<void> {
     if (editor.busy) return;
     await editor.undo();
-    if (typeof editor.undoable !== "string") heading?.focus();
+    if (typeof editor.undoable !== "string") heading?.focus({ preventScroll: true });
   }
 
   /** Redo the change undone last; when that leaves nothing to redo, the button goes and the heading takes the focus. */
   async function redo(): Promise<void> {
     if (editor.busy) return;
     await editor.redo();
-    if (typeof editor.redoable !== "string") heading?.focus();
+    if (typeof editor.redoable !== "string") heading?.focus({ preventScroll: true });
   }
 
   /** The field for a new panel's name, which the skip past the drawing hands the focus to. */
