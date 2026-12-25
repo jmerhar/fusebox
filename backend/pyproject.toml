@@ -30,7 +30,7 @@ test = [
     "pytest-asyncio>=1.4",
     "pytest-cov>=7.1",
     "httpx>=0.28",
-    "ruff>=0.16",
+    "ruff>=0.17.8",
 ]
 
 [project.urls]
