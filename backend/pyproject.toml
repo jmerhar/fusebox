@@ -14,7 +14,7 @@ dependencies = [
     "jigkit[auth,db,passkeys,web]==0.25.1",
     "fastapi>=0.141,<1",
     "uvicorn[standard]>=0.57.0",
-    "sqlalchemy[asyncio]>=2.0.52",
+    "sqlalchemy[asyncio]>=2.1.10",
     "aiosqlite>=0.22",
     "alembic>=1.19",
     "pydantic>=2.14.4",
