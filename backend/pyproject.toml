@@ -12,7 +12,7 @@ dependencies = [
     # Settings, database, migrations, logging, logins, passkeys and the web
     # building blocks. Pinned exactly; Dependabot proposes each new release.
     "jigkit[auth,db,passkeys,web]==0.25.1",
-    "fastapi>=0.141,<1",
+    "fastapi>=0.170.2,<1",
     "uvicorn[standard]>=0.58.0",
     "sqlalchemy[asyncio]>=2.0.52",
     "aiosqlite>=0.22",
